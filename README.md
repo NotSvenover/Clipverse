@@ -178,3 +178,38 @@ try {
 ```
 
 3. Open **Viral clips**, klap **Bronstatus** en **Twitch instellen** open en kies **Verbinding testen**. De test verifieert het token en de Client-ID en leest via Helix een openbaar kanaal en de clips. Stel bij een verlopen of ingetrokken token lokaal een nieuw app-token in voor de volgende start. [Tokenvalidatie](https://dev.twitch.tv/docs/authentication/validate-tokens/)
+## Onderzoeksverbeteringen en validatie
+
+De automatische selectie gebruikt dezelfde analyse voor opnamen en livevensters. Ze weegt een vraag vlak voor de reactie mee, kan een compleet snel antwoord als einde kiezen en kort een stille uitloop in wanneer ook het beeld rustig blijft. Bevestigde sponsor- en verkoopblokken vallen af. Bij livevensters kan de publieke chatreactie tot vier seconden na het moment meetellen. De bestaande overlap- en citaatfiltering blijft onderdeel van de selectie.
+
+De gelabelde NL/EN-regressieset bevat acht synthetische tijdlijnen van 85 seconden en drie gewenste momenten. Een uitvoer telt als bruikbaar als hij het gelabelde interval met maximaal 0,25 seconde tolerantie afdekt. De grensfout middelt de absolute afwijking van begin en einde bij de gevonden momenten.
+
+| Meting | Nulmeting | Huidig |
+|---|---:|---:|
+| Bruikbare clips per tien kandidaten | 6 | 10 |
+| Gewenste momenten gevonden | 3/3 | 3/3 |
+| Foutieve selecties | 2 | 0 |
+| Foutieve selecties per synthetisch uur | 10,59 | 0 |
+| Gemiddelde grensfout | 0,742 s | 0,525 s |
+| Selectietijd per set, afzonderlijke run | 6,18 ms | 6,04 ms |
+
+De tijden zijn het gemiddelde van 30 herhalingen en schommelen per run. De tijdmeting omvat kandidaatselectie en ontdubbeling. De fixtures bevatten vooraf ingevulde transcriptie- en mediametingen. Echte videokwaliteit, WER, end-to-end captionvertraging en herkenning van de juiste facecam vergen gelabelde opnamen. De bestaande Whisper-, caption- en kadreringsinstellingen zijn behouden op basis van de huidige regressiedekking.
+
+Voer de vergelijking vanuit de projectmap uit met PowerShell en Node 24.
+
+```powershell
+git show cbd4bf588968c7fb917d6c4c338fe09f707680db:lib/highlights.js | Set-Content -Encoding utf8 test-output/research-baseline.js
+$env:CLIPVERSE_HIGHLIGHT_BASELINE='test-output/research-baseline.js'
+node --test --test-isolation=none test/highlight-regression.test.js
+Remove-Item Env:CLIPVERSE_HIGHLIGHT_BASELINE
+```
+
+In de onafhankelijke testrun kostte selectie en ontdubbeling 5,82 ms per set voor de nulmeting en 5,60 ms per set voor de huidige code. De grensfout daalde van 0,742 s naar 0,525 s. Het aantal foutieve selecties daalde van twee naar nul, ofwel van 10,59 naar 0 per gesimuleerd uur. Deze extrapolatie gebruikt acht synthetische tijdlijnen van elk 85 seconden.
+
+De publicatiemock controleert ook een YouTube-antwoord met openbare zichtbaarheid, een verwerkt uploadrecord en een expliciet mislukte verwerking. Zowel bij directe als bij geplande uploads meldt CLIPVERSE dan de verwerkingsfout en toont het geen bevestigde openbare publicatie.
+
+- **Geïmplementeerd:** Viral clips en Mijn clips tonen linkstatus, bron, toestemming en lokale beschikbaarheid. Een opgeslagen link kan lokaal worden bewaard zonder providerverzoek. Koppel bevoegd materiaal via de bestandskiezer. Kies bij herstel het oorspronkelijke bestand met dezelfde SHA-256. De studio herstelt het bronpad onder hetzelfde ID, zodat montages en exports gekoppeld blijven. Oude bronnen zonder hash kunnen als aparte bron worden geïmporteerd.
+- **Lokaal gevalideerd:** FFmpeg-rendering en decodering, SQLite-herstart, bronherstel, HLS-vensters, reconnect en opslagpauze. De 24-uursklok is gesimuleerd. Publicatiefeedback onderscheidt het lokale concept, een voltooide upload, levering aan TikTok-inbox en bevestigde openbare publicatie. Overdracht, planning en platformbewijs zijn met mocks getest. MP4-export blijft beschikbaar.
+- **Optioneel en mock-getest:** OBS WebSocket 5 op `127.0.0.1:4455` gebruikt het ingestelde OBS-wachtwoord in de browser. Een opgeslagen replay geeft een melding en opent op verzoek de lokale bestandskiezer. Zie het [OBS WebSocket-protocol](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md#replaybuffersaved).
+- **Optioneel en mock-getest:** een vertrouwde lokale collector kan Twitch EventSub `channel.chat.message` of Kick `chat.message.sent` doorgeven aan `POST /api/monitors/:id/chat` als JSON met `captureId`, `start`, `length` (16–120 seconden) en `events` met `second`, `type` en `event`. Gebruik hele opnameseconden vanaf nul in de huidige `captureId`. Laat de collector platformtoegang, eventverificatie en tijdsuitlijning afhandelen. CLIPVERSE telt unieke afzenders per seconde en verwerkt emotes en pieken binnen het huidige opnamevenster. Zie [Twitch EventSub](https://dev.twitch.tv/docs/eventsub/eventsub-reference/#channelchatmessage) en [Kick-webhookpayloads](https://github.com/KickEngineering/KickDevDocs/blob/main/events/event-types.md#chat-message).
+- **Open:** echte OBS- en platformvalidatie, een collector die platformabonnementen beheert, langdurige productieruns en kwaliteitsmetingen op echte NL/EN-opnamen. De bestaande openbare feedbronnen en expliciete importfuncties zijn nog aanwezig. Het lokale linkpad vermijdt automatische media-import. De geïsoleerde DOM-test slaagt. Edge startte in deze sessie niet door een sandboxblokkade, waardoor de volledige browsertest openstaat.

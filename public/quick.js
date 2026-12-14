@@ -66,7 +66,7 @@ function recoverLink(url,reason,prepareOnly=false){
 }
 $('#pasteLink').onclick=async()=>{
  const input=$('#url');input.focus();
- try{input.value=await navigator.clipboard.readText();input.dispatchEvent(new Event('input'))}
+ const version=inputVersion;try{const value=await navigator.clipboard.readText();if(version!==inputVersion)return;input.value=value;input.dispatchEvent(new Event('input'))}
  catch{$('#recognized').textContent='Plak de link in het veld met Ctrl+V of houd het veld ingedrukt.'}
 };
 const quickFile=$('#import input[type=file]');
@@ -76,7 +76,7 @@ $('#quickImport').ondrop=e=>{
  e.preventDefault();
  if(e.dataTransfer.files.length>1)return error(Error('Sleep één video tegelijk naar dit veld.'));
  if(e.dataTransfer.files.length){quickFile.files=e.dataTransfer.files;quickFile.onchange()}
- else if(!pendingImport){$('#url').value=e.dataTransfer.getData('text/plain');$('#url').dispatchEvent(new Event('input'))}
+ else {$('#url').value=e.dataTransfer.getData('text/plain');$('#url').dispatchEvent(new Event('input'))}
 };
 
 function offerPreview(match){

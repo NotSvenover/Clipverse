@@ -1,7 +1,32 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {accounts,scopes}=require('../lib/accounts');
-const {register,metadata,transfer}=require('../lib/publish');
+const {register,metadata,transfer,status}=require('../lib/publish');
 const express=require('express'),fs=require('node:fs'),path=require('node:path');
+test('Pas platformbewijs bevestigt openbare publicatie',async()=>{
+ const tik={platform:'tiktok',remote:'fixture'};
+ for(const [state,ids,delivery] of [
+  ['SEND_TO_USER_INBOX',[],'inbox'],['PUBLISH_COMPLETE',[],'completed'],['PUBLISH_COMPLETE',['123'],'published']
+ ]){
+  await status(tik,'mock',async()=>({body:{data:{status:state,publicaly_available_post_id:ids}}}));
+  assert.equal(tik.delivery,delivery);
+ }
+ const yt={platform:'youtube',remote:'fixture'};
+ for(const [privacyStatus,uploadStatus,delivery] of [
+  ['private','processed','uploaded'],['public','uploaded','uploaded'],['public','processed','published']
+ ]){
+  await status(yt,'mock',async()=>({body:{items:[{status:{privacyStatus,uploadStatus}}]}}));
+  assert.equal(yt.delivery,delivery);
+ }
+ for(const at of [undefined,Date.now()+60000]){
+  const scheduled={...yt,at};
+  await status(scheduled,'mock',async()=>({body:{items:[{
+   status:{privacyStatus:'public',uploadStatus:'processed'},
+   processingDetails:{processingStatus:'failed'}
+  }]}}));
+  assert.equal(scheduled.delivery,'uploaded');
+  assert.match(scheduled.status,/Mislukt bij YouTube/);
+ }
+});
 for(const p of ['youtube','tiktok'])test(p+' OAuth · weigering, vervalsing, PKCE, hergebruik, refresh en verwijderen',async()=>{
  let c={client:'sample',secret:'fixture',approved:true},tokens=0;
  const a=accounts(async(_,v)=>v?c=v:c,async(url,o)=>{

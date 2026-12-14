@@ -40,6 +40,8 @@ async function run(){
   await api('discovery/save',{url:item.url});
  }
  const form=new FormData();form.set('video',new Blob([bytes]),'own.mp4');form.set('origin',urls[0]);
+ await assert.rejects(api('sources',form),/Bevestig/);
+ form.set('authorized','yes');
  const {id}=await api('sources',form);
  const draft=await api('sources/'+id+'/draft',{});
  const edit=await fetch(base+'/api/clips/'+draft.id,{method:'PATCH',headers:{'content-type':'application/json'},
@@ -55,6 +57,7 @@ async function run(){
  const state=await api('state');
  assert.equal(state.savedLinks.length,2);
  assert.match(state.sources[0].attributionUrl,/abcdefghijk/);
+ assert.equal(state.sources[0].authorization,'user-confirmed');
  assert.equal(state.clips[0].export.revision,2);
  const src=base+'/api/sources/'+id+'/video';
  assert.deepEqual(Buffer.from(await (await fetch(src)).arrayBuffer()),bytes);
@@ -82,6 +85,51 @@ async function run(){
  await fs.rename(stored.file,path.join(root,'missing.mp4'));
  assert.equal((await api('state')).sources[0].missing,true);
  assert.equal((await fetch(src)).status,404);
- console.log('OK: twee links, eigen video, SQLite-herstart, bereik, origineel, export met beeld en audio, ontbrekende bron.');
+ const replacement=new FormData();
+ replacement.set('video',new Blob([bytes]),'own.mp4');
+ replacement.set('replace',id);
+ replacement.set('authorized','yes');
+ assert.deepEqual(await api('sources',replacement),{id});
+ const relinked=await api('state');
+ assert.equal(relinked.sources.length,1);
+ assert.equal(relinked.sources[0].missing,false);
+ assert.equal(relinked.clips[0].revision,2);
+ assert.equal(relinked.clips[0].hook,'Eigen clip');
+ assert.equal((await fetch(src)).status,200);
+ form.set('reuse','yes');
+ assert.deepEqual(await api('sources',form),{id});
+ assert.equal((await api('state')).sources.length,1);
+ // Only the platform boundary is mocked. Use the actual queue, disk, FFmpeg and HTTP response.
+ global.fetch=(url,...args)=>String(url).startsWith('https://vm.tiktok.com/')?Response.redirect(urls[1]):realFetch(url,...args);
+ ingest.inspect=async url=>({meta:{...ingest.recognize(url),originalUrl:url,title:'../fixture:video?',liveStatus:'video'},raw:{is_ad:url.includes('adadadadad1'),formats:[{format_id:'download',url:'https://example.invalid'}]}});
+ ingest.download=async(meta,dir)=>{
+  const file=path.join(dir,'video.mp4');
+  await fs.writeFile(file,meta.url.includes('badbadbad12')?'<html>advert</html>':bytes);
+  return file;
+ };
+ async function acquire(url){
+  const job=await api('discovery/import',{url,authorized:true});
+  for(let i=0;i<100;i++){
+   const j=(await api('state')).jobs.find(x=>x.id===job.id);
+   if(['failed','done'].includes(j.status))return j;
+   await pause(100);
+  }
+  throw Error('timeout');
+ }
+ await assert.rejects(api('discovery/import',{url:urls[0]}),/Bevestig/);
+ for(const url of ['https://youtube.com/shorts/abcdefghij2','https://vm.tiktok.com/AbCd/']){
+  const j=await acquire(url);assert.equal(j.status,'done',j.error);
+  const response=await fetch(base+'/api/sources/'+j.sourceId+'/download');
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('content-disposition'),/^attachment; filename="?Clipverse-[-a-zA-Z0-9_]+\.mp4"?$/);
+  assert.equal(response.headers.get('content-type'),'video/mp4');
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
+  console.log('OK',url,bytes.length);
+ }
+ assert.match((await acquire('https://youtu.be/adadadadad1')).error,/advertentie/);
+ const rejected=await acquire('https://youtu.be/badbadbad12');
+ assert.equal(rejected.status,'failed');assert.match(rejected.error,/afspeelbare/);
+ assert.equal((await api('state')).sources.length,3);
+ console.log('OK: twee links, toestemmingscontrole, opgenomen montage, SQLite-herstart, export en bronherstel met dezelfde revisie.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(stop);

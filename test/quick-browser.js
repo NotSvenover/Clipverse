@@ -84,18 +84,33 @@ let browser;
  for(const url of ['https://youtube.com/shorts/abcdefghijk','https://www.tiktok.com/@maker/video/123456789012345']){
   await click('#library [data-addclip]');
   await p.fill('#clipLink',url);await click('#checkClip button:not([type])');
-  await p.waitForSelector('#clipSample iframe',{state:'attached'});
+  await p.waitForSelector('#clipSample video',{state:'attached'});
+  await click('#clipChoices button:last-child');
+  await wait(()=>document.querySelector('#clipNote').textContent.includes('Link opgeslagen'));
+  await click('#clipChoices button');
+  await p.setInputFiles('#clipFile',file);
   await click('#clipChoices button');
   await p.waitForSelector('#clipChoices [data-direct]');
   await wait(()=>document.querySelector('#clipSample video')?.videoWidth===270);
   await click('#leaveClip');
  }
- await p.reload();await click('#mine [data-watchsource]');
+ await p.reload();await click('#librarySources [data-watchsource]');
  await wait(()=>document.querySelector('#clipSample video')?.videoWidth===270);
  await click('#clipChoices [data-direct]');await wait(()=>location.hash==='#edit');
  for(const width of [1366,390]){
   await p.setViewportSize({width,height:844});
-  for(const name of ['home','create','library','edit','projects','templates','watermark','cinematic','queue','settings','insights','live','discover']){
+  await p.goto(base+'/mine');
+  await p.waitForSelector('#mineList video[controls]');
+  await p.fill('#mineSearch','geen-resultaat-123');assert.equal(await p.locator('#mineList article').count(),0);
+  await p.fill('#mineSearch','');await p.selectOption('#mineSort','old');
+  await click('nav a[href="#home"]');
+  await p.fill('#url','https://youtu.be/abcdefghijk');
+  const received=p.waitForEvent('download');await click('#downloadUrl');
+  assert.deepEqual(await fs.readFile(await (await received).path()),await fs.readFile(file));
+  await click('#clearUrl');assert.equal(await p.inputValue('#url'),'');
+  await p.keyboard.insertText('https://vm.tiktok.com/AbCd/');await p.keyboard.press('Backspace');
+  assert.equal(await p.inputValue('#url'),'https://vm.tiktok.com/AbCd');
+  for(const name of ['home','create','mine','library','edit','projects','templates','watermark','cinematic','queue','settings','insights','live','discover']){
    await p.goto(base+'/'+name);await p.waitForSelector('#'+name+':visible');
    assert.equal(new URL(p.url()).hash,'#'+name);
    const overflow=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);

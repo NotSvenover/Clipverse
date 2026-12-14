@@ -27,7 +27,7 @@ let autoRefresh, offline=false;
 window.setInterval=(callback,delay)=>{assert.equal(delay,15*60000);autoRefresh=callback;return 1;};
 window.clearInterval=()=>{autoRefresh=null;};
 const ctx=vm.createContext({window,document,$,location,state,source:id=>state.sources.find(s=>s.id===id),
- esc:x=>String(x??''),safeUrl:x=>x||'',when:x=>x,time:x=>x,image:()=>'',error:err=>{throw err;},
+ esc:x=>String(x??''),exported:c=>!!c.export,thumbnail:()=>'',safeUrl:x=>x||'',when:x=>x,time:x=>x,image:()=>'',error:err=>{throw err;},
  api:async url=>{
   feedCalls.push(url);
   if(offline)throw Error('offline');
@@ -39,8 +39,8 @@ const ctx=vm.createContext({window,document,$,location,state,source:id=>state.so
    {...tik,title:'Oude snapshot',published:'2000-01-01T00:00:00Z'}]};
  },
  post:async(url,body)=>{postCalls.push({url,body:structuredClone(body)});return url.includes('watermark')?{id:'render-test'}:tik;},
- submit:()=>{},refresh:async()=>{},showSource:()=>{},currentClip:()=>({sourceId:'one'}),prepared:'one',
- crypto,Option:window.Option,FormData:function(){return [];},URLSearchParams,AbortController,structuredClone,setTimeout,clearTimeout,Intl});
+ submit:()=>{},freshState:async()=>{},refresh:async()=>{},showSource:()=>{},currentClip:()=>({sourceId:'one'}),prepared:'one',
+ crypto,Option:window.Option,FormData:function(){return [];},URL,URLSearchParams,AbortController,structuredClone,setTimeout,clearTimeout,Intl});
 for(const name of ['quick','discovery','watermark'])vm.runInContext(fs.readFileSync('public/'+name+'.js','utf8'),ctx);
 (async()=>{
  await new Promise(setImmediate);
@@ -76,12 +76,35 @@ for(const name of ['quick','discovery','watermark'])vm.runInContext(fs.readFileS
  $('#discoverResults').onclick({target:item});
  await new Promise(setImmediate);
  assert.equal($('#discoverTitle').textContent,'Training');
+ assert.equal($('#discoverDetail iframe'),null);
+ assert.ok($('#discoverDetail [data-mode="watch"]'));
+ $('#discoverDetail .discovery-embed button:last-child').onclick();
  assert.match($('#discoverDetail iframe').src,/tiktok/);
- assert.equal($('#discoverDetail [data-mode="preview"]').textContent,'Importeren en hier kijken');
+ assert.match($('#discoverDetail').textContent,/Alleen link/);
+ assert.equal($('#discoverDetail [data-mode]').dataset.mode,'download');
  state.sources[0].attributionUrl=tik.url;
  $('#discoverResults').onclick({target:item});
  assert.equal($('#discoverDetail video').src,'/api/sources/one/video');
  assert.equal($('#discoverDetail iframe'),null);
+ state.sources[0].attributionUrl='https://m.youtube.com/shorts/abcdefghijk?feature=share';
+ const status=document.createElement('span');
+ const beforeDownload=postCalls.length;
+ assert.equal(await window.obtainVideo('https://www.youtube.com/watch?v=abcdefghijk',status),state.sources[0]);
+ assert.equal(status.textContent,'Lokaal beschikbaar.');
+ assert.equal(postCalls.length,beforeDownload);
+ const obtainVideo=window.obtainVideo;
+ let finishDownload,downloads=0;
+ window.obtainVideo=()=>new Promise(resolve=>{finishDownload=resolve});
+ window.downloadSource=()=>downloads++;
+ ctx.inputVersion=1;
+ $('#url').reportValidity=()=>true;
+ const pendingDownload=$('#downloadUrl').onclick({currentTarget:$('#downloadUrl')});
+ await new Promise(setImmediate);
+ ctx.inputVersion++;
+ finishDownload(state.sources[0]);
+ await pendingDownload;
+ assert.equal(downloads,0);
+ window.obtainVideo=obtainVideo;
  delete state.sources[0].attributionUrl;
  $('#discoverResults').onclick({target:item});
  assert.equal($('#discoverDetail a').getAttribute('href'),tik.url);
@@ -90,11 +113,11 @@ for(const name of ['quick','discovery','watermark'])vm.runInContext(fs.readFileS
  assert.equal(postCalls.at(-1).body.url,tik.url);
 
  state.sources[0].originalUrl=tik.url;
- state.clips=[{id:tik.id,sourceId:'one'}];
+ state.clips=[{id:tik.id,sourceId:'one',directDraft:true}];
  let opened;
  Object.assign(ctx,{refreshing:false,fetch:async()=>({ok:true}),studioOpen:id=>{opened=id}});
  for(const mode of ['edit','mark']){
-  $('#discoverResults').onclick({target:$('[data-'+mode+'viral]')});
+  $('#discoverResults').onclick({target:$('[data-look]')});
   await $('#discoverDetail').onclick({target:$('[data-mode="'+mode+'"]')});
   if(mode==='edit')assert.equal(opened,tik.id);
   else {assert.equal(location.hash,'watermark');assert.equal($('#wmBefore').src,'/api/sources/one/video');}
@@ -140,24 +163,26 @@ for(const name of ['quick','discovery','watermark'])vm.runInContext(fs.readFileS
  assert.equal(postCalls.at(-1).body.attributionId,'one');
  assert.match($('#wmAfter').src,/render-test\/video/);
  assert.match($('#wmDownload').getAttribute('href'),/render-test\/download/);
+ state.clips=[];
  Object.assign(ctx,{URL,confirm:()=>true,update:(selector,html)=>{$(selector).innerHTML=html}});
  state.savedLinks=[tik];
  $('#addClip').showModal=()=>$('#addClip').open=true;
  $('#addClip').close=()=>$('#addClip').open=false;
+ ctx.playSource=(player,item)=>{player.src='/api/sources/'+item.id+'/video'};
  vm.runInContext(fs.readFileSync('public/mine.js','utf8'),ctx);
  for(const page of ['library','discover']){
   $('#'+page+' [data-addclip]').click();
   assert.ok($('#addClip').open);
   $('#clipLink').value=tik.url;
   await $('#checkClip').onsubmit({preventDefault(){}});
-  assert.equal($('#clipSample iframe').src,tik.preview);
-  assert.match($('#clipChoices').textContent,/Opslaan in Mijn clips/);
+  assert.equal($('#clipSample video').src,'/api/sources/one/video');
+  assert.match($('#clipChoices').textContent,/Eigen bestand koppelen/);
   const post=ctx.post;
   ctx.post=async()=>{throw Error('Link opslaan mislukt');};
   const saveLink=$('#clipChoices button:last-child');
   await saveLink.onclick({currentTarget:saveLink});
   assert.equal($('#clipNote').textContent,'Link opslaan mislukt');
-  assert.equal($('#clipChoices button:first-child').textContent,'Opslaan in Mijn clips');
+  assert.equal($('#clipChoices button:first-child').textContent,'Eigen bestand koppelen');
   assert.equal($('#clipChoices button:last-child').textContent,'Opnieuw proberen');
   ctx.post=async(url,body)=>{
    assert.equal(url,'/api/discovery/save');
@@ -165,20 +190,26 @@ for(const name of ['quick','discovery','watermark'])vm.runInContext(fs.readFileS
   };
   await saveLink.onclick({currentTarget:saveLink});
   assert.match($('#clipNote').textContent,/Link opgeslagen/);
-  assert.equal(saveLink.textContent,'Alleen link opslaan');
+  assert.equal(saveLink.textContent,'Link opslaan');
   ctx.post=post;
   $('#leaveClip').click();
  }
  assert.match($('#mine').textContent,/Downloaden/);
- assert.equal($('#mine a[download]').getAttribute('href'),'/api/sources/one/video');
+ assert.equal($('#mine a[download]').getAttribute('href'),'/api/sources/one/download');
  assert.ok($('#discoverDetail [data-mode=download]'));
  state.sources[1].created='2026-03-01';state.sources[0].created='2026-01-02';
  window.renderMine();assert.equal($('#mine [data-place-source]').dataset.placeSource,'two');
- $('#clipSearch').value='schone';window.renderMine();assert.equal($('#mine').children.length,1);
+ $('#mineSort').value='old';$('#mineSort').onchange();
+ assert.equal($('#mineList [data-place-source]').dataset.placeSource,'one');
+ $('#mineSearch').value='schone';$('#mineSort').value='rank';$('#mineSearch').oninput();
+ assert.equal($('#mineList').children.length,1);
+ $('#mineSearch').value='';$('#mineSearch').oninput();
+ $('#clipSearch').value='schone';window.renderMine();assert.equal($('#librarySources').children.length,1);
  $('#clipSearch').value='';window.renderMine();
  Object.assign(ctx,{TextEncoder,localStorage:{getItem:()=>null}});
  const exportCheck=fs.readFileSync('public/app.js','utf8').match(/^const exported=.*;$/m)[0];
  vm.runInContext(exportCheck,ctx);
+ state.clips=[];
  const calls=[];
  ctx.post=async(route,body)=>{
   calls.push(route);
@@ -202,7 +233,8 @@ for(const name of ['quick','discovery','watermark'])vm.runInContext(fs.readFileS
  for(const d of document.querySelectorAll('dialog')){
   d.close=()=>{d.open=false;d.onclose?.()};d.showModal=()=>d.open=true;
  }
- await $('#discoverResults').onclick({target:$('[data-placeviral]')});
+ $('#discoverResults').onclick({target:$('[data-look]')});
+ await $('#discoverDetail').onclick({target:$('[data-mode=place]')});
  await new Promise(resolve=>setImmediate(resolve));
  assert.ok($('#publishDialog').open,$('#planNote')?.textContent);
  assert.ok($('#planForm [name=title]'),$('#planNote').textContent);
@@ -224,6 +256,50 @@ for(const name of ['quick','discovery','watermark'])vm.runInContext(fs.readFileS
  assert.equal(calls.filter(r=>r.endsWith('/export')).length,2);
  assert.equal(calls.filter(r=>r.endsWith('/planSave')).length,6);
  assert.ok(!calls.some(r=>r.endsWith('/planConfirm')));
+ const obsForm=$('#obsConnection');
+ Object.defineProperty(obsForm,'elements',{value:{password:obsForm.querySelector('input')}});
+ let ws;
+ Object.assign(ctx,{btoa:s=>Buffer.from(s,'binary').toString('base64'),WebSocket:class{
+  static OPEN=1;
+  constructor(url,protocol){assert.equal(url,'ws://127.0.0.1:4455');assert.equal(protocol,'obswebsocket.json');this.readyState=1;ws=this;}
+  send(message){this.identify=JSON.parse(message);}
+  close(){this.onclose();}
+ }});
+ vm.runInContext(fs.readFileSync('public/obs.js','utf8'),ctx);
+ obsForm.elements.password.value='mock';
+ obsForm.onsubmit({preventDefault(){}});
+ const msg=(op,d)=>ws.onmessage({data:JSON.stringify({op,d})});
+ await msg(0,{authentication:{salt:'salt',challenge:'challenge'}});
+ assert.equal(ws.identify.d.eventSubscriptions,64);
+ assert.ok(ws.identify.d.authentication);
+ assert.equal(obsForm.elements.password.value,'');
+ await msg(2,{});
+ await msg(5,{eventType:'ReplayBufferSaved',eventData:{savedReplayPath:'C:\\capture\\replay.mkv'}});
+ assert.equal($('#obsReplay').textContent,'Opgeslagen door OBS: replay.mkv');
+ assert.equal($('#obsImport').hidden,false);
+ ws.close();
+ const app=fs.readFileSync('public/app.js','utf8');
+ const queued=[];
+ let resolveJob;
+ Object.assign(ctx,{Event:window.Event,options:()=>({}),refresh:async()=>{},post:async(route,{url})=>{
+  if(route==='/api/urls/recognize')return {url,platform:'YouTube',liveStatus:'video'};
+  assert.equal(route,'/api/urls/generate');
+  queued.push(url);
+  return queued.length===1?new Promise(r=>resolveJob=r):{id:'second'};
+ }});
+ vm.runInContext('let inputVersion=0,lookupTimer,lookup,pendingImport,recognized;'+app.slice(app.indexOf("$('#clearUrl').onclick"),app.indexOf('function isRecording')),ctx);
+ const submitUrl=url=>{
+  $('#url').value=url;$('#url').dispatchEvent(new window.Event('input'));
+  return $('#linkForm').onsubmit({preventDefault(){},submitter:$('#generate')});
+ };
+ const first=submitUrl('https://youtu.be/abcdefghijk');
+ await new Promise(setImmediate);$('#clearUrl').click();
+ assert.equal($('#url').value,'');assert.equal($('#generate').disabled,false);
+ await submitUrl('https://youtu.be/abcdefghij2');
+ resolveJob({id:'first'});await first;
+ assert.equal(vm.runInContext('pendingImport',ctx),'second');
+ assert.match($('#recognized').textContent,/abcdefghij2/);
+ $('#clearUrl').click();assert.equal($('#recognized').textContent,'');assert.equal(queued.length,2);
  console.log('DOM: providerstatus, kaart, embed, batchdeduplicatie, keyframes, undo, bronvergelijking en MP4-acties geslaagd.');
 })().catch(err=>{console.error(err);process.exitCode=1;});
 

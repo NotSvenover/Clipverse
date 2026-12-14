@@ -78,7 +78,7 @@ const studioVersion=()=>[__filename,...fs.readdirSync(path.join(ROOT,'lib')).fil
 const loadedVersion=studioVersion();
 app.get('/api/studio-version',(req,res)=>res.json({current:loadedVersion===studioVersion()}));
 app.get('/favicon.ico',(req,res)=>res.status(204).end());
-for(const page of ['home','create','discover','live','projects','library','insights','edit','cinematic','watermark','templates','queue','settings']){
+for(const page of ['home','create','discover','live','projects','mine','library','insights','edit','cinematic','watermark','templates','queue','settings']){
  app.get('/'+page,(req,res)=>res.redirect('/#'+page));
 }
 app.use(express.static(path.join(ROOT,'public')));
@@ -579,9 +579,11 @@ app.get('/api/state',(req,res)=>{
  const monitorClips=Map.groupBy(clips.filter(clip=>clip.export&&!clip.trashedAt),clip=>clip.monitorId);
  const monitorState=all('monitor').sort(newest).map(monitor=>{
   const now=Date.now(), active=monitors.has(monitor.id);
+  const audience=liveAudience.get(monitor.id);
   const associated=monitorJobs.get(monitor.id)||[];
   const processing=associated.find(job=>['queued','running'].includes(job.status));
   return {...monitor,active,elapsedSeconds:Math.max(0,((active?now:monitor.finishedAt??now)-(monitor.startedAt??now))/1000),
+   chatEventsAt:active&&audience?.captureId===monitor.captureId?audience?.eventsAt:undefined,
    uptimeSeconds:monitor.status==='live'&&monitor.streamStartedAt?Math.max(0,(now-monitor.streamStartedAt)/1000):null,
    processing:processing?.stage,highlights:associated.reduce((sum,job)=>sum+(job.highlights||0),0),
    clips:monitorClips.get(monitor.id)?.length||0};
@@ -607,18 +609,30 @@ app.post('/api/sources',upload.single('video'),async(req,res,next)=>{
  try{
   if(!req.file)return res.status(400).json({error:'Videobestand ontbreekt.'});
   const source={id:crypto.randomUUID(),file:req.file.path,name:req.file.originalname,platform:'Lokaal',created:new Date().toISOString()};
+  if(req.body.authorized==='yes')source.authorization='user-confirmed';
   if(req.body.origin){
+   if(!source.authorization)throw Error('Bevestig dat je dit bestand mag opslaan en bewerken.');
    const ref=require('./lib/discovery').identity(req.body.origin);
    source.attributionUrl=ref.url;
+   source.originPlatform=ref.platform;
    source.creator=get(ref.platform+':'+ref.id,'discovery-link')?.item.creator;
   }
   source.media=await media.probe(source.file);
   const hash=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(source.file))hash.update(chunk);source.sha256=hash.digest('hex');
+  if(req.body.replace){
+   const previous=get(req.body.replace,'source');
+   if(!previous||previous.temporary||previous.file&&fs.existsSync(previous.file))throw Error('Alleen een ontbrekende bron kan opnieuw worden gekoppeld.');
+   if(!previous.sha256||previous.sha256!==source.sha256)throw Error('Kies het oorspronkelijke, identieke bestand. Importeer een andere versie apart om je montage te behouden.');
+   save('source',{...previous,file:source.file,authorization:source.authorization??previous.authorization});
+   return res.json({id:previous.id});
+  }
   await sourceThumbnail(source);
-  const same=all('source').find(s=>s.sha256===source.sha256&&!s.temporary&&fs.existsSync(s.file));
-  if(same&&same.attributionUrl===source.attributionUrl&&req.body.reuse==="yes"){
+  const same=req.body.reuse==='yes'&&all('source').find(s=>s.sha256===source.sha256&&
+   s.attributionUrl===source.attributionUrl&&!s.temporary&&s.file&&fs.existsSync(s.file));
+  if(same){
    await fsp.unlink(source.file);
    if(source.localThumbnail)await fsp.rm(path.join(DATA,'exports',source.localThumbnail),{force:true});
+   if(source.authorization&&!same.authorization)save('source',{...same,authorization:source.authorization});
    return res.json({id:same.id});
   }
   save('source',source);res.status(201).json({id:source.id});
@@ -702,7 +716,7 @@ function urlJob(body,source){
   const existing=all('job').find(j=>j.type==='url'&&!!j.prepareOnly===(body.prepareOnly===true)&&['running','queued'].includes(j.status)&&j.url===match.url&&JSON.stringify(j.signals)===JSON.stringify(signals));
   if(existing)return existing;
  }
- const job=newJob({type:'url',prepareOnly:body.prepareOnly===true,sourceId:source?.id,url:match.url,name:match.platform,options:optionsFor(body),progress:null,signals});
+ const job=newJob({type:'url',authorization:body.authorized===true?'user-confirmed':undefined,prepareOnly:body.prepareOnly===true,sourceId:source?.id,url:match.url,name:match.platform,options:optionsFor(body),progress:null,signals});
  event(job,'Link herkend',match.platform+' · '+match.kind);
  startUrlJob(job,source);
  return job;
@@ -727,6 +741,8 @@ function startUrlJob(job,source){
    const reuse=cachedVideo(link);
    if(reuse){job.sourceId=reuse.id;job.name=reuse.name;return afterImport(job,reuse,signal);}
    const {meta,raw}=await ingest.inspect(link.url,signal);
+   if(raw?.is_ad===true||raw?.is_advertisement===true||raw?.has_drm)
+    throw Error('Deze bron is gemarkeerd als advertentie of beveiligde media. Open de originele post.');
    job.name=meta.title;event(job,'Video-informatie opgehaald',meta.title);
    if(['live','offline','upcoming','processing'].includes(meta.liveStatus))throw Error('Gebruik Live Monitoring voor een actieve uitzending of wacht tot de replay beschikbaar is.');
    const cached=all('source').find(item=>!item.watermarkParent&&!item.temporary&&item.originalUrl===meta.originalUrl&&!item.liveWindow&&fs.existsSync(item.file));
@@ -745,15 +761,17 @@ function startUrlJob(job,source){
     }catch(error){if(error.code!=='CLIPVERSE_STORAGE')throw error;}
    }
    signal.throwIfAborted();
-   const info=await media.probe(acquired,signal);
+   const info=await media.verifyDownload(acquired,signal);
+   if(meta.duration>0 && Math.abs(info.duration-meta.duration)>Math.max(3,meta.duration*.05))
+    throw Error('De videoduur wijkt af van het origineel. Controleer de bron of kies een eigen bestand.');
    signal.throwIfAborted();
    id=crypto.randomUUID();file=path.join(DATA,'uploads',id+path.extname(acquired));
    await fsp.rename(acquired,file);
    signal.throwIfAborted();
    const duplicate=cachedVideo(link);
    if(duplicate){job.sourceId=duplicate.id;return afterImport(job,duplicate,signal);}
-   const item={...meta,providerBreaks:breaks.providerBreaks(raw),id,file,name:meta.title,created:new Date().toISOString(),media:info};
-   save('source',item);job.sourceId=id;event(job,'Video opgehaald','Lokale video gereed.');
+   const item={...meta,authorization:job.authorization,providerBreaks:breaks.providerBreaks(raw),id,file,name:meta.title,created:new Date().toISOString(),media:info};
+   await sourceThumbnail(item);signal.throwIfAborted();save('source',item);job.sourceId=id;event(job,'Video opgehaald','Lokale video gereed.');
   }finally{
    if(file&&!get(id,'source'))await fsp.rm(file,{force:true});
    await removeScratch(path.join(DATA,'tmp'),dir);
@@ -773,7 +791,7 @@ app.post('/api/discovery/import',async(req,res)=>{
  if(req.body.authorized!==true)throw Error('Bevestig dat je deze post mag importeren.');
  const match=await ingest.resolveLink(req.body.url,AbortSignal.timeout(12000));
  require('./lib/discovery').identity(match.url);
- res.status(202).json(urlJob({url:match.url,prepareOnly:true}));
+ res.status(202).json(urlJob({url:match.url,authorized:true,prepareOnly:true}));
 });
 app.post('/api/jobs/:id/cancel',(req,res)=>{
  const job=get(req.params.id,'job'),controller=controllers.get(req.params.id);
@@ -827,8 +845,10 @@ async function monitorStream(monitor,signal){
      const source=get(job.sourceId,'source');
      if(source)await processLiveJob(job,source,active);
     }
+    monitor.lastProbeAttemptAt=new Date().toISOString();
     status('connecting','Verbinding met de stream controleren.');
     const {meta,raw}=await ingest.inspect(monitor.url,active,true);
+    monitor.lastProbeAt=new Date().toISOString();
     monitor.meta=meta;
     if(meta.liveStatus!=='live'){
      monitor.streamStartedAt=null;monitor.broadcastId=null;
@@ -890,8 +910,10 @@ async function monitorStream(monitor,signal){
     if(/login|sign in|premium|subscriber|private|DRM|not available in your country|members.only/i.test(error.message)){
      monitor.enabled=false;status('failed',error.message);return;
     }
-    status(error.code==='CLIPVERSE_STORAGE'?'paused':'reconnecting',error.message);
     retry=Math.min(30000,retry*2);
+    status(error.code==='CLIPVERSE_STORAGE'?'paused':'reconnecting',
+     error.message+' '+(error.code==='CLIPVERSE_STORAGE'?'Maak schijfruimte vrij. ':'')+
+     'Volgende poging over '+retry/1000+' seconden.');
    }finally{
     if(acquired&&broadcasts.get(acquired)===monitor.id)broadcasts.delete(acquired);
     if(signal.aborted)monitor.enabled=false;
@@ -946,10 +968,17 @@ app.post('/api/monitors',(req,res)=>{
 app.post('/api/monitors/:id/chat',(req,res)=>{
  const monitor=get(req.params.id,'monitor');
  if(!monitor||!monitors.has(monitor.id)||monitor.status!=='live')return res.sendStatus(404);
- const {captureId,start,chat,emotes}=req.body;
- const length=Math.max(chat?.length??0,emotes?.length??0);
- if(captureId!==monitor.captureId||!Number.isSafeInteger(start)||start<0||
+ const {captureId,start,events}=req.body;
+ let {chat,emotes}=req.body;
+ const length=events===undefined?Math.max(chat?.length??0,emotes?.length??0):req.body.length;
+ if(captureId!==monitor.captureId||!Number.isSafeInteger(start)||start<0||!Number.isSafeInteger(length)||
   start+length>Math.ceil(monitor.capturedSeconds)+5)throw Error('Chatmetingen horen bij de huidige opname en gebruiken opnameseconden.');
+ if(events!==undefined){
+  if(!['127.0.0.1','::ffff:127.0.0.1','::1'].includes(req.socket.remoteAddress)||!req.is('application/json'))return res.sendStatus(403);
+  if(monitor.kind!=='channel')throw Error('Gebruik platformevents bij een kanaal op de volglijst.');
+  const channel=new URL(monitor.url).pathname.split('/').filter(Boolean)[0];
+  ({chat,emotes}=require('./lib/chat-events').counts(monitor.platform,channel,start,length,events));
+ }
  const batch=intelligence.signals({chat,emotes});
  if(!batch.hasChat)throw Error('Geef chattellingen of emotes per seconde op.');
  const current=liveAudience.get(monitor.id);
@@ -959,7 +988,9 @@ app.post('/api/monitors/:id/chat',(req,res)=>{
   if((peaks.get(at)?.z??0)<z)peaks.set(at,{time:at,z});
  }
  const oldest=Math.max(0,monitor.capturedSeconds-7200);
- liveAudience.set(monitor.id,{captureId,peaks:[...peaks.values()].filter(peak=>peak.time>=oldest)});
+ const eventsAt=events===undefined||!chat.some(Boolean)?
+  (current?.captureId===captureId?current.eventsAt:undefined):new Date().toISOString();
+ liveAudience.set(monitor.id,{captureId,eventsAt,peaks:[...peaks.values()].filter(peak=>peak.time>=oldest)});
  res.sendStatus(204);
 });
 app.post('/api/monitors/:id/stop',(req,res)=>{
@@ -1101,6 +1132,17 @@ app.post('/api/clips/:id/purge',(req,res)=>{
  res.json({id:purgeClips([req.params.id])[0]});
 });
 app.get('/api/sources/:id/thumbnail',(req,res)=>{const s=get(req.params.id,'source');if(!s?.localThumbnail)return res.sendStatus(404);res.sendFile(path.join(DATA,'exports',s.localThumbnail));});
+app.get('/api/sources/:id/download',async(req,res)=>{
+ const s=get(req.params.id,'source');
+ if(!s?.media||!fs.existsSync(s.file))return res.status(404).json({error:'Bestand ontbreekt. Koppel het opnieuw in Mijn clips.'});
+ const info=await media.verifyDownload(s.file);
+ const suffix=path.extname(s.file).toLowerCase();
+ const type=info.format==='video/webm'&&suffix==='.mkv'?'video/x-matroska':
+  info.format==='video/mp4'&&suffix==='.mov'?'video/quicktime':info.format;
+ const ext={'video/webm':'.webm','video/x-msvideo':'.avi','video/x-matroska':'.mkv','video/quicktime':'.mov'}[type]||'.mp4';
+ const title=String(s.title||s.name||'video').replace(/\.[a-z0-9]{2,5}$/i,'').replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,90);
+ res.set('X-Content-Type-Options','nosniff').type(type).download(s.file,'Clipverse-'+title+ext);
+});
 app.get('/api/sources/:id/video',(req,res)=>{const s=get(req.params.id,'source');if(!s)return res.sendStatus(404);
  if(req.query.browser==='1')return res.type('video/mp4').sendFile(path.join(DATA,'tmp','browser-'+s.id+'.mp4'));
  const type=s.media.format||(/\.webm$/i.test(s.name)?'video/webm':/\.mov$/i.test(s.name)?'video/quicktime':'video/mp4');

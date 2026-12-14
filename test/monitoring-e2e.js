@@ -93,6 +93,27 @@ test('Lange import, checkpoint, opslagpauze, HLS-reconnect en persistente volgli
   overnightForm.set('video',await require('node:fs').openAsBlob(overnight),'24-uur-en-30-seconden.mp4');
   const overnightSource=await api('/api/sources',overnightForm,'POST',201);
   assert.equal((await status()).sources.find(source=>source.id===overnightSource.id).media.duration,86430);
+  const missingId=randomUUID();
+  const original=JSON.parse(instance.db.prepare('SELECT body FROM records WHERE id=?').get(local.id).body);
+  instance.db.prepare('INSERT INTO records VALUES (?,?,?)').run(missingId,'source',JSON.stringify({
+   ...original,id:missingId,file:path.join(dir,'missing.mp4'),authorization:'user-confirmed'
+  }));
+  async function relink(name,expected){
+   const replacement=new FormData();
+   replacement.set('replace',missingId);
+   replacement.set('video',await require('node:fs').openAsBlob(name),'replacement.mp4');
+   return api('/api/sources',replacement,'POST',expected);
+  }
+  await relink(overnight,400);
+  assert.equal((await status()).sources.find(source=>source.id===missingId).missing,true);
+  assert.equal((await relink(fixture,200)).id,missingId);
+  const relinked=(await status()).sources.find(source=>source.id===missingId);
+  assert.equal(relinked.missing,false);
+  assert.equal(relinked.authorization,'user-confirmed');
+  await relink(fixture,400);
+  const link=await api('/api/discovery/save',{url:'https://youtube.com/shorts/abcdefghijk',referenceOnly:true});
+  assert.equal(link.platform,'YouTube');
+  assert.ok((await status()).savedLinks.some(item=>item.id===link.id));
 
   await api('/api/settings',{maxStorageGiB:0.000001},'PUT');
   const denied=new FormData();
@@ -151,8 +172,10 @@ test('Lange import, checkpoint, opslagpauze, HLS-reconnect en persistente volgli
     url:hlsBase+(count===1?'/lost.m3u8':'/playlist.m3u8'),protocol:'m3u8_native'}};
    return {meta:{...meta,liveStatus:'offline'}};
   };
-  ingest.capture=(raw,folder,signal,seconds,onWindow,size,segment,controls)=>
-   existingCapture(raw,folder,signal,raw.url.endsWith('/lost.m3u8')?seconds:6,onWindow,2,2,{...controls,stride:1});
+  ingest.capture=(raw,folder,signal,seconds,onWindow,size,segment,controls)=>{
+   if(raw.url.endsWith('/held.m3u8'))controls.progress(12,12);
+   return existingCapture(raw,folder,signal,raw.url.endsWith('/lost.m3u8')?seconds:6,onWindow,2,2,{...controls,stride:1});
+  };
   ingest.download=async(meta,folder,signal,progress,check)=>{
    check?.();
    const response=await fetch(hlsBase+'/long.mp4',{signal});
@@ -197,6 +220,17 @@ test('Lange import, checkpoint, opslagpauze, HLS-reconnect en persistente volgli
   const held=await api('/api/monitors',{url:'https://twitch.tv/held_fixture',asr:false});
   saved.push(held.id);
   await until(async()=>heldConnections===1&&(await monitorState(held.id)).status==='live');
+  const live=await monitorState(held.id);
+  assert.ok(live.lastProbeAt);
+  const chat=await fetch(base+'/api/monitors/'+held.id+'/chat',{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({captureId:live.captureId,start:0,length:16,events:[{
+    second:11,type:'channel.chat.message',
+    event:{broadcaster_user_login:'held_fixture',chatter_user_id:'1',message_id:'fixture'}
+   }]})
+  });
+  assert.equal(chat.status,204);
+  assert.ok((await monitorState(held.id)).chatEventsAt);
   await api('/api/monitors/'+held.id+'/stop',{});
   await until(async()=>{
    const state=await monitorState(held.id);

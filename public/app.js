@@ -46,6 +46,7 @@ function go(){
  for(const section of views)section.hidden=section!==target;
  for(const a of document.querySelectorAll('nav a'))a.toggleAttribute('aria-current',a.hash==='#'+(group?Object.keys(group)[0]:target.id));
  if(!['home','create'].includes(target.id))$('#platformPreview').replaceChildren();
+ if(target.id!=='mine')for(const v of document.querySelectorAll('#mine video'))v.pause();
  if(target.id!=='create')$('#originVideo')?.pause();
  if(target.id==='create'&&!$('#prepare').hidden)$('#prepare').scrollIntoView?.({block:'center'});
  else document.documentElement.scrollTop=0;
@@ -77,7 +78,7 @@ function monitorCard(monitor){
  const stop=monitor.active??active(monitor.status);
  const mode=monitor.minutes==null?'Tot handmatig gestopt':time(monitor.minutes*60);
  const uptime=monitor.uptimeSeconds==null?'':` · Stream ${time(monitor.uptimeSeconds)}${monitor.uptimeEstimated?' (sinds detectie)':''}`;
- return `<article class="project">${image(thumbnail(monitor.meta||monitor))}<div><span class="tag">${esc(monitor.platform)} · ${esc(statuses[monitor.status]||monitor.status)}</span><h3>${esc(monitor.meta?.title||monitor.url)}</h3><p>${esc(monitor.detail)}</p><p>${mode} · Verstreken ${time(monitor.elapsedSeconds)}${uptime}</p><p>Buffer ${time(monitor.bufferSeconds||0)}${monitor.skippedSeconds ? ' · Overgeslagen ' + time(monitor.skippedSeconds) : ''} · ${monitor.highlights||0} highlights · ${monitor.clips||0} clips${monitor.processing?' · '+esc(monitor.processing):''}</p>${stop||monitor.enabled?`<button data-stop="${monitor.id}">Stop monitoring</button>`:`<button data-restart="${monitor.id}">${monitor.watchlist?'Volgen inschakelen':'Opnieuw monitoren'}</button>`}</div></article>`;
+ return `<article class="project">${image(thumbnail(monitor.meta||monitor))}<div><span class="tag">${esc(monitor.platform)} · ${esc(statuses[monitor.status]||monitor.status)}</span><h3>${esc(monitor.meta?.title||monitor.url)}</h3><p>${esc(monitor.detail)}</p>${monitor.lastProbeAt?`<p>Laatste geslaagde broncontrole · ${when(monitor.lastProbeAt)}</p>`:""}${monitor.lastProbeAttemptAt?`<p>Laatste poging · ${when(monitor.lastProbeAttemptAt)}</p>`:''}${monitor.chatEventsAt?`<p>Laatste chatevents · ${when(monitor.chatEventsAt)}</p>`:''}<p>${mode} · Verstreken ${time(monitor.elapsedSeconds)}${uptime}</p><p>Buffer ${time(monitor.bufferSeconds||0)}${monitor.skippedSeconds ? ' · Overgeslagen ' + time(monitor.skippedSeconds) : ''} · ${monitor.highlights||0} highlights · ${monitor.clips||0} clips${monitor.processing?' · '+esc(monitor.processing):''}</p>${stop||monitor.enabled?`<button data-stop="${monitor.id}">Stop monitoring</button>`:`<button data-restart="${monitor.id}">${monitor.watchlist?'Volgen inschakelen':'Opnieuw monitoren'}</button>`}</div></article>`;
 
 }
 function jobCard(job){
@@ -135,9 +136,9 @@ function clipCard(clip){
  const src=source(clip.sourceId),available=exported(clip),original=safeUrl(src?.originalUrl);
  const description=clip.captions.find(segment=>segment.text.length>=8)?.text||src?.name||clip.title;
  const warnings=[...new Set([...(clip.warnings||[]),...(available?clip.export.warnings||[]:[])])];
- const hashtags='#Shorts #TikTok'+(clip.layout==='split'?' #Gaming':'')+(src?.platform==='Twitch'?' #Twitch':'');
- return `<article class="clip">${available?`<video controls playsinline preload="none" poster="${clipUrl(clip,'thumbnail')}" src="${clipUrl(clip,'video')}?v=${clip.revision}"></video>`:'<div class="imagePlaceholder">Concept - nog geen actuele MP4</div>'}<div class="clipBody"><div class="heading"><span class="score">${clip.score==null?'Eigen montage':clip.score+'<small>/100</small>'}</span><label class="selection"><input type="checkbox" data-select="${clip.id}" ${selected.has(clip.id)?'checked':''} > Selecteer</label></div><h3>${esc(clip.title)}</h3>${window.clipLibrary?.labels(clip.id)||''}<p>${esc(src?.platform||'Lokaal')} · ${esc(src?.creator||src?.owner||'')} · ${when(clip.created)}</p><p>${clip.monitorId?'Vanaf opname':'Bronpositie'} ${time(clip.liveStart??clip.start)} · ${Math.round(durationOf(clip))} sec.</p><p>${esc(clip.explanation)}</p>${available&&clip.export.needsReview?'<p class="problem">Render controleren</p>':''}
- ${clip.breakReview?`<p class="problem">${esc(clip.breakReview)}</p>`:""}<details data-key="${clip.id}"><summary>${clip.directDraft?"Montagegegevens":"Waarom geselecteerd?"}</summary>${clip.components?`${reasons(clip)}<dl><dt>Audioverandering</dt><dd>${clip.components.audioChange??"—"}</dd><dt>Beeldverandering</dt><dd>${clip.components.visualChange}</dd><dt>Transcriptgelijkenis</dt><dd>${clip.components.semanticSimilarity??'—'}</dd></dl>`:""}<p>YouTube Shorts · ${esc(clip.title)}</p><p>TikTok · ${esc(clip.title.slice(0,75))}</p><p>${esc(description)} ${hashtags}</p>${warnings.length?`<p class="problem">${esc(warnings.join(' '))}</p>`:''}</details>
+ const hashtags='#TikTok'+(clip.layout==='split'?' #Gaming':'')+(src?.platform==='Twitch'?' #Twitch':'');
+ return `<article class="clip">${available?`<video controls playsinline preload="none" poster="${clipUrl(clip,'thumbnail')}" src="${clipUrl(clip,'video')}?v=${clip.revision}"></video>`:'<div class="imagePlaceholder">Concept - nog geen actuele MP4</div>'}<div class="clipBody"><div class="heading"><span class="score" title="Selectiescore">${clip.score==null?'Eigen montage':clip.score+'<small>/100</small>'}</span><label class="selection"><input type="checkbox" data-select="${clip.id}" ${selected.has(clip.id)?'checked':''} > Selecteer</label></div><h3>${esc(clip.title)}</h3>${window.clipLibrary?.labels(clip.id)||''}<p>${esc(src?.platform||'Lokaal')} · ${esc(src?.creator||src?.owner||'')} · ${when(clip.created)}</p><p>${clip.monitorId?'Vanaf opname':'Bronpositie'} ${time(clip.liveStart??clip.start)} · ${Math.round(durationOf(clip))} sec.</p><p>${esc(clip.explanation)}</p>${available&&clip.export.needsReview?'<p class="problem">Render controleren</p>':''}
+ ${clip.breakReview?`<p class="problem">${esc(clip.breakReview)}</p>`:""}<details data-key="${clip.id}"><summary>${clip.directDraft?"Montagegegevens":"Waarom geselecteerd?"}</summary>${clip.components?`${reasons(clip)}<dl><dt>Audioverandering</dt><dd>${clip.components.audioChange??"—"}</dd><dt>Beeldverandering</dt><dd>${clip.components.visualChange}</dd><dt>Transcriptgelijkenis</dt><dd>${clip.components.semanticSimilarity??'—'}</dd></dl>`:""}<p>Titelvoorstel voor YouTube · ${esc(clip.title)}</p><p>Titelvoorstel voor TikTok · ${esc(clip.title.slice(0,75))}</p><p>${esc(description)} ${hashtags}</p>${warnings.length?`<p class="problem">${esc(warnings.join(' '))}</p>`:''}</details>
  <p>${available?(clip.layout==='speaker'&&clip.export.layout==='blur'?'Spreker onzeker · volledig beeld':clip.export.layout==='blur'?'Volledig beeld':clip.export.layout==='track'?'Gezichtsuitsnede':'MP4')+' · 1080 × 1920':'Nog niet geëxporteerd'}</p>
  <p>Opening · ${esc(clip.hook||'Geen tekst')}</p>
  <div class="actions"><button data-edit="${clip.id}">Bewerken</button><button class="primary" data-prepare="${clip.id}">Plaatsen</button><button data-wmclip="${clip.id}">Watermerk</button></div><details><summary>Meer acties</summary><div class="actions">${Object.entries({hook:'Opening wijzigen',layout:'Herkadreren',timing:'Timing',captionStyle:'Stijl'}).map(([field,label])=>'<button data-edit="'+clip.id+'" data-focus="'+field+'">'+label+'</button>').join('')}${available?`<a href="${clipUrl(clip,'download')}">MP4 downloaden</a>`:''}<button data-favorite="${clip.id}" aria-pressed="${Boolean(clip.favorite)}">${clip.favorite?'★':'☆'} Favoriet</button><button data-export="${clip.id}">${available?'Opnieuw genereren':'MP4 exporteren'}</button><button data-trash="${clip.id}">Naar prullenbak</button><button data-rename="${clip.id}">Hernoemen</button><button data-duplicate="${clip.id}">Dupliceren</button>${original?`<a href="${original}" target="_blank" rel="noreferrer">Open origineel</a>`:''}</div></details></div></article>`;
@@ -202,8 +203,6 @@ async function refresh(){
    }}
   if(pending&&['cancelled','failed'].includes(pending.status)){pendingImport=null;recoverLink(pending.url,pending.error||'Import gestopt.',pending.prepareOnly);}
   $('#generate').disabled=$('#prepareLink').disabled=Boolean(pendingImport);
-  $('#url').readOnly=Boolean(pendingImport);
-  $('#pasteLink').disabled=Boolean(pendingImport);
   update('#importProgress',pending&&active(pending.status)?jobCard(pending):'');
   const compatible=Array.isArray(state.monitors);
   for(const key of ['monitors','downloads','jobs','sources','clips'])if(!Array.isArray(state[key]))state[key]=[];
@@ -234,7 +233,7 @@ async function refresh(){
  })();
  try{await refreshing;}finally{refreshing=null;}
 }
-let lookupTimer,pendingImport,prepared;
+let lookupTimer,pendingImport,prepared,inputVersion=0;
 function showSource(id){
  const item=source(id);
  if(!item)throw Error('Open de bron opnieuw via Projecten.');
@@ -267,7 +266,15 @@ $('#createSet').onclick=event=>submit(event,async()=>{
  try{await post('/api/sources/'+prepared+'/analyze',options());$('#originVideo').pause();location.hash='queue';}
  finally{button.disabled=false;}
 });
+$('#clearUrl').onclick=()=>{
+ const input=$('#url');input.value='';input.dispatchEvent(new Event('input'));input.focus();
+};
 $('#url').addEventListener('input',()=>{
+ inputVersion++;pendingImport=null;
+ $('#generate').disabled=$('#prepareLink').disabled=false;
+ $('#importProgress').replaceChildren();$('#downloadStatus').replaceChildren();
+ $('#downloadUrl').disabled=false;$('#downloadUrl').textContent='Downloaden';
+ $('#prepare').hidden=true;$('#originVideo').pause();
  $('#platformPreview').replaceChildren();$('#recovery').hidden=true;clearTimeout(lookupTimer);lookup?.abort();recognized=null;$('#recognized').textContent='';
  const url=$('#url').value;
  if(!url)return;
@@ -292,19 +299,26 @@ async function submit(event,work){
 }
 $('#linkForm').onsubmit=event=>submit(event,async()=>{
  if(pendingImport)return;
+ const version=++inputVersion;
+ $('#downloadUrl').disabled=false;
  const url=$('#url').value;
  const prepareOnly=event.submitter?.id==='prepareLink';
  lookup?.abort();clearTimeout(lookupTimer);
- const match=recognized||await post('/api/urls/recognize',{url});
- const meta=match.liveStatus||match.kind==='channel'?match:await post('/api/urls/inspect',{url}).catch(()=>match);
+ const controller=lookup=new AbortController();
+ const match=recognized||await post('/api/urls/recognize',{url},controller.signal).catch(e=>{if(!controller.signal.aborted)throw e});
+ if(version!==inputVersion)return;
+ const meta=match.liveStatus||match.kind==='channel'?match:await post('/api/urls/inspect',{url},controller.signal).catch(()=>match);
+ if(version!==inputVersion)return;
  if(meta.kind==='channel'||['live','offline','upcoming'].includes(meta.liveStatus)){
   $('#liveUrl').value=meta.url;liveChoice();
   if(!prepareOnly)await post('/api/monitors',{...options(),url:meta.url,minutes:null,watchlist:false});
-  location.hash='live';return;
+  if(version===inputVersion)location.hash='live';
+  return;
  }
  $('#platformPreview').replaceChildren();
  $('#recognized').textContent='Video importeren…';
- const job=await post('/api/urls/generate',{...options(),url:meta.url,prepareOnly});
+ const job=await post('/api/urls/generate',{...options(),url:meta.url,prepareOnly}).catch(e=>{if(version===inputVersion)throw e});
+ if(version!==inputVersion)return;
  $('#recognized').textContent=meta.platform+' · '+(meta.title||meta.url);
  $('#recovery').hidden=true;
  pendingImport=job.id;$('#prepare').hidden=true;$('#originVideo').pause();

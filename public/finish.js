@@ -27,8 +27,8 @@
  const params=document.querySelector('#options'),prepare=document.querySelector('#prepareControls');
  function placeOptions(){
   const details=document.querySelector('#linkForm details');
-  details.hidden=!document.querySelector('#prepare').hidden;
-  (details.hidden?prepare:details).append(params);
+  const preparing=!document.querySelector('#prepare').hidden;
+  details.hidden=false; (preparing?prepare:details).append(params);
  }
  if(window.MutationObserver)new window.MutationObserver(placeOptions).observe(document.querySelector('#prepare'),{attributes:true,attributeFilter:['hidden']});
  const sample=document.querySelector('#sampleClip'),player=document.querySelector('#samplePlayer'),notice=document.querySelector('#sampleStatus');

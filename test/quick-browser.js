@@ -1,4 +1,4 @@
-﻿const {chromium}=require('../test-output/ui-tools/node_modules/playwright-core');
+const {chromium}=require('../test-output/ui-tools/node_modules/playwright-core');
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path');
 process.env.CLIPVERSE_TEST_RUN='quick-'+require('node:crypto').randomUUID();
 process.env.CLIPVERSE_CPU_ONLY='1';
@@ -54,7 +54,7 @@ let browser;
  await p.waitForSelector('#accountCards article');
  assert.equal(await p.locator('#accountCards [data-op=start]:disabled').count(),2);
  await p.goto(base+'/#library');
- await click('#library [data-publish]');
+ await click('#library [data-prepare]');
  await p.waitForSelector('#planForm');
  assert.equal(await p.locator('#planForm [name=title]').inputValue(),'Lokaal concept');
  assert.equal(await p.locator('#planPanel [data-action=confirm]').count(),0);

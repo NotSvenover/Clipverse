@@ -1,0 +1,22 @@
+{
+  "name": "clipverse-local",
+  "version": "1.0.0",
+  "description": "Lokale videoanalyse en verticale clipstudio",
+  "main": "index.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test --test-isolation=none test/*.test.js",
+    "setup": "node scripts/setup.js && node scripts/setup-ingest.js && node scripts/setup-faces.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "archiver": "^8.0.0",
+    "express": "^5.3.0",
+    "multer": "^2.5.0",
+    "onnxruntime-node": "^1.30.0"
+  }
+}

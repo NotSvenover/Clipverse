@@ -1,0 +1,13 @@
+node_modules/
+data/
+test-output/
+
+.npm-cache/
+.env*
+*.bin
+*.sqlite*
+*.mp4
+*.mov
+*.webm
+client_secret*
+__pycache__/

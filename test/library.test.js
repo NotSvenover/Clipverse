@@ -1,0 +1,60 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const script=require('node:fs').readFileSync(require.resolve('../public/library.js'),'utf8');
+
+function library(){
+ const elements={},listeners={},requests=[];
+ const $=key=>elements[key]??={value:'',setAttribute(){},after(button){this.next=button;}};
+ const document={
+  body:{classList:{toggle(){}}},createElement:()=>({}),querySelectorAll:()=>[],
+  addEventListener:(name,fn)=>listeners[name]=fn
+ };
+ let timer,changed;
+ const context={
+  $,document,selected:new Set(),state:null,window:{addEventListener(){},matchMedia:()=>({matches:false})},
+  source:()=>({creator:'José',platform:'Twitch'}),localStorage:{getItem:()=>null},
+  MutationObserver:class{constructor(fn){changed=fn;}observe(){}},
+  setTimeout:fn=>{timer=fn;},clearTimeout:()=>{timer=null;},
+  update(){},exported:c=>c.ready,time:String,durationOf:()=>0,esc:String,
+  filtered:clips=>clips.filter(c=>context.window.clipLibrary.matches(c)),
+  post:async(path,body)=>requests.push([path,body]),refresh:async()=>{},error:e=>{throw e;}
+ };
+ vm.runInNewContext(script,context);
+ context.state={clips:[{id:'a',title:'Café',ready:true},{id:'b',title:'Finale',ready:true}],trash:[{id:'old'}]};
+ return {...context,api:context.window.clipLibrary,listeners,requests,tick:()=>timer?.(),changed};
+}
+test('Herstel beperkt zich tot de laatste verplaatsing en slaat al herstelde clips over',async()=>{
+ const {$,api,state,requests}=library(),undo=$('#showTrash').next;
+ api.sync();assert.equal(undo.hidden,true);
+ state.trash.push(...state.clips.splice(0));api.sync();
+ assert.match(undo.textContent,/\(2\)/);
+ state.clips.push(state.trash.pop());api.sync();
+ await undo.onclick();
+ assert.deepEqual(JSON.parse(JSON.stringify(requests)),[['/api/clips/restore',{ids:['a']}]]);
+ assert.equal(undo.hidden,true);
+});
+test('Accentloze zoekwoorden combineren met selectie en bulkfavorieten',async()=>{
+ const {$,api,state,selected,requests}=library();
+ selected.add('a');selected.add('b');
+ $('#clipSearch').value='TWITCH cafe jose';
+ assert.deepEqual([...api.downloadIds()],['a']);
+ await $('#bulkStars').onclick();
+ assert.equal(requests.length,1);
+ assert.equal(requests[0][0],'/api/clips/a/favorite');
+ assert.equal(state.clips.length,2);
+});
+test('Hoverpreview stopt bij verwijderde kaart en respecteert verminderde beweging',()=>{
+ const {listeners,tick,changed,window}=library();
+ const video={matches:()=>true,isConnected:true,paused:true,muted:false,currentTime:8,
+  play(){this.paused=false;return Promise.resolve();},pause(){this.paused=true;}};
+ const event={pointerType:'mouse',target:video};
+ listeners.pointerover(event);tick();
+ assert.ok(video.muted&&!video.paused);
+ video.isConnected=false;video.currentTime=10;changed();
+ assert.ok(!video.muted&&video.paused);
+ assert.equal(video.currentTime,8);
+ video.isConnected=true;window.matchMedia=()=>({matches:true});
+ listeners.pointerover(event);tick();
+ assert.ok(video.paused&&!video.muted);
+});

@@ -53,14 +53,14 @@ function playSource(player,item,status){
  if(item.media.needsProxy)void proxy();else player.src=original;
  return proxy;
 }
-function recoverLink(url,reason){
+function recoverLink(url,reason,prepareOnly=false){
  const message=/private|sign in|login|cookies|inloggen/i.test(reason)?'Dit platform vereist toegang of aanmelding.':
   /unavailable|not available|ERROR:|failed|timeout/i.test(reason)?'De video is niet openbaar beschikbaar of het platform reageert niet.':reason;
  $('#recognized').textContent=message+' Gebruik een eigen bestand als downloaden niet beschikbaar is.';
  const box=$('#recovery');box.hidden=false;
  box.querySelector('a').href=url;
  box.querySelector('button').onclick=()=>{
-  $('#url').value=url;$('#url').dispatchEvent(new Event('input'));$('#linkForm').requestSubmit($('#generate'));
+  $('#url').value=url;$('#url').dispatchEvent(new Event('input'));$('#linkForm').requestSubmit($(prepareOnly?'#prepareLink':'#generate'));
  };
  box.lastElementChild.onclick=()=>$('#import input[type=file]').click();
 }

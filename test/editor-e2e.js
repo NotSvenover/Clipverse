@@ -25,7 +25,7 @@ async function run(){
  const info=await media.probe(file),sourceId=randomUUID(),id=randomUUID(),created=new Date().toISOString();
  const store=db.prepare('INSERT INTO records VALUES (?,?,?)');
  store.run(sourceId,'source',JSON.stringify({id:sourceId,file,originalUrl:'https://www.youtube.com/watch?v=FlpstXNjImY',name:'Wegwerpopname',creator:'Testmaker',media:info,created}));
- const clip={id,sourceId,start:1,end:7,peak:4,title:'Montagefixture',created,revision:1,score:80,components:{},captions:[],layout:'manual',color:'FFFFFF',preset:'viral-streamer'};
+ const clip={id,sourceId,start:1,end:7,peak:4,title:'Montagefixture',created,revision:1,score:80,components:{},captions:[],layout:'manual',color:'FFFFFF',captionProfile:'dynamic',preset:'viral-streamer'};
  store.run(id,'clip',JSON.stringify(clip));
  server=app.listen(0,'127.0.0.1');
  await new Promise(resolve=>server.once('listening',resolve));
@@ -77,6 +77,7 @@ async function run(){
  const exported=(await get('/api/state')).clips[0];
  const ass=await fs.readFile(path.join(dir,'api','exports','captions-'+id+'-2.ass'),'utf8');
  assert.match(ass,/0:00:02.20,0:00:04.00,Caption/);
+ assert.match(ass,/Dialogue: 0,.*CaptionShadow/);
  for(const t of [1,3]){
   await media.run(['-y','-ss',String(t),'-i',out,'-frames:v','1','-vf','scale=270:480',path.join(dir,'frame-'+t+'.jpg')]);
  }
@@ -248,14 +249,19 @@ async function domTest(base,id,dependency){
  const ingest=require('../lib/ingest'),inspect=ingest.inspect;
  const url='https://www.youtube.com/watch?v=FlpstXNjImY';
  try{
-  ingest.inspect=async()=>({meta:{title:'Wegwerpopname',platform:'YouTube',originalUrl:url,liveStatus:'video'}});
+  ingest.inspect=async()=>({meta:{...ingest.recognize(url),title:'Wegwerpopname',originalUrl:url,liveStatus:'video'}});
   assert.equal(document.querySelectorAll('#primaryNav a').length,6);
   for(const name of ['create','library','edit','projects','templates','watermark','cinematic','queue','settings','insights','live','discover','home']){
    evalJS("location.hash='#"+name+"';go()");
    assert.equal(document.querySelector('#'+name).hidden,false);
   }
   document.querySelector('#url').value='Bekijk '+url+'&t=3';
-  await evalJS("$('#linkForm').onsubmit({preventDefault(){}})");
+  evalJS("$('#asr').value='no'");
+  await evalJS("$('#linkForm').onsubmit({preventDefault(){},submitter:$('#generate')})");
+  assert.ok(document.querySelector('#error').hidden,document.querySelector('#error').textContent);
+  await until(async()=>{await evalJS('refresh()');return evalJS("state.jobs.some(job=>job.type==='url'&&!job.prepareOnly&&job.status==='done')");});
+  assert.equal(evalJS("state.jobs.find(job=>job.type==='url').options.range"),'auto');
+  await evalJS("$('#linkForm').onsubmit({preventDefault(){},submitter:$('#prepareLink')})");
   await until(async()=>{await evalJS('refresh()');return evalJS("currentClip()?.directDraft");});
   assert.equal(evalJS("state.jobs.filter(j=>j.type==='analyze').length"),0);
   assert.equal(evalJS("state.jobs.find(j=>j.prepareOnly).status"),'done');

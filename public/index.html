@@ -4,18 +4,19 @@
 <a href="#home"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3z M14 3h7v4h-7z M3 14h7v7H3z M14 11h7v10h-7z"/></svg>Home</a><a href="#create"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M12 9v6 M9 12h6"/></svg>Clips maken</a><a href="#discover"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M16 8l-2 6-6 2 2-6z"/></svg>Viral clips</a><a href="#live"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7a6 6 0 0 0 0 10 M16 7a6 6 0 0 1 0 10 M5 4a10 10 0 0 0 0 16 M19 4a10 10 0 0 1 0 16 M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Live volgen</a><a href="#library"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18 M8 3v18 M13 4l4-1 5 17-4 1z"/></svg>Bibliotheek</a><a href="#edit"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h6 M13 6h8 M3 18h10 M17 18h4 M9 3h4v6H9z M13 15h4v6h-4z"/></svg>Editor</a>
 </nav><small>Lokale studio</small></aside>
 <main><div class="studioBar"><a id="progressLink" href="#queue">Wachtrij</a><details><summary>Meer</summary><a href="#insights">Statistieken</a> · <a href="#settings">Instellingen</a></details></div>
-<div id="sectionTabs" class="actions"></div><div id="versionNotice" class="panel" role="status" hidden></div><div id="error" role="alert" hidden></div>
+<button id="planAlert" hidden></button><div id="sectionTabs" class="actions"></div><div id="versionNotice" class="panel" role="status" hidden></div><div id="error" role="alert" hidden></div>
+<div id="restartNotice" class="panel" hidden><p id="restartStatus" role="status"></p><button id="cancelUpdateRestart" type="button" hidden>Herstart annuleren</button> <button id="checkUpdateRestart" type="button" hidden>Verbinding controleren</button></div>
 <section class="view" id="queue" hidden><h1>Wachtrij</h1><p>Lokale analyses pauzeren na het huidige blok. Livemonitoring blijft doorlopen.</p><div id="allJobs"></div></section>
 <section class="view" id="templates" hidden><h1>Sjablonen</h1><p>Kies een stijl voor je volgende analyse. Eigen stijlen en referenties beheer je in de editor onder Eigen stijl en referenties.</p><div class="panel styleDemo"><div><label>Proefmontage met een opgeslagen clip<select id="sampleClip"></select></label><small>Bekijk maximaal vijf seconden van het eerste bronsegment. De stijl gebruikt de bestaande tekst. Je montage blijft bewaard.</small><p role="status" id="sampleStatus"></p></div><video controls playsinline hidden id="samplePlayer"></video></div><div id="stylesList" class="projectGrid"></div><a href="#cinematic">Cinematic Beat Edit openen</a></section>
 <section id="create" class="view" hidden>
-<header class="hero" id="quickImport"><h1><label for="url">Plak een YouTube- of TikTok-link</label></h1>
-<form id="linkForm"><div class="urlRow"><input id="url" type="text" placeholder="YouTube-, Twitch-, TikTok- of Kick-link" aria-label="Stream- of videolink" required><button type="button" id="pasteLink">Plakken</button><button class="primary" id="generate">Bewerken</button></div>
+<header class="hero" id="quickImport"><h1><label for="url">Maak automatisch clips van een stream of video</label></h1>
+<form id="linkForm"><div class="urlRow"><input id="url" type="text" placeholder="YouTube-, Twitch-, TikTok- of Kick-link" aria-label="Stream- of videolink" required><button type="button" id="pasteLink">Plakken</button><button class="primary" id="generate">Automatisch clips maken</button></div>
 <div id="recognized" role="status"></div><div id="platformPreview"></div>
-<details><summary>Instellingen voor automatische hoogtepunten</summary><div id="options" class="grid">
+<details><summary>Meer opties</summary><button id="prepareLink" type="submit">Alleen importeren en zelf bewerken</button><div id="options" class="grid">
 <label>Selectie<select id="selection"><option value="auto">Automatisch</option><option value="3">Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option><option value="all">Alle boven minimumscore</option></select></label>
 <label>Minimumscore<input id="threshold" type="number" min="0" max="100" value="25"></label>
-<label>Clipduur<select id="duration"><option value="auto">Automatisch op inhoud</option><option>10-15</option><option>15-30</option><option>30-60</option><option>60-90</option><option>90-180</option><option value="custom">Eigen streefduur</option><option selected>30</option><option>15</option><option>45</option><option>60</option><option>90</option></select></label>
-<label hidden id="customSeconds">Streefduur (s)<input id="customClipSeconds" type="number" value="30" min="5" max="180"></label><label>Montage<select id="preset"><option value="context">Auto Clips</option><option value="speaker">Active Speaker · spreker volgen</option><option value="viral-streamer" selected>Gameplay + facecam</option><option value="auto">Automatisch (klassiek)</option><option value="gaming">Gaming</option><option value="podcast">Podcast</option><option value="talking">Talking Head</option><option value="reaction">Reaction</option><option value="funny">Funny Moments</option><option value="clean">Clean Viral</option></select></label>
+<label>Clipduur<select id="duration"><option value="auto" selected>Automatisch op inhoud</option><option>10-15</option><option>15-30</option><option>30-60</option><option>60-90</option><option>90-180</option><option value="custom">Eigen streefduur</option><option>30</option><option>15</option><option>45</option><option>60</option><option>90</option></select></label>
+<label hidden id="customSeconds">Streefduur (s)<input id="customClipSeconds" type="number" value="30" min="5" max="180"></label><label>Montage<select id="preset"><option value="context">Auto Clips</option><option value="speaker">Active Speaker · spreker volgen</option><option value="viral-streamer">Gameplay + facecam</option><option value="auto" selected>Automatisch herkadreren</option><option value="gaming">Gaming</option><option value="podcast">Podcast</option><option value="talking">Talking Head</option><option value="reaction">Reaction</option><option value="funny">Funny Moments</option><option value="clean">Clean Viral</option></select></label>
 <label>Taal<select id="language"><option value="auto">Automatisch</option><option value="nl">Nederlands</option><option value="en">Engels</option></select></label>
 <label>Transcriptie<select id="asr"><option value="yes">Whisper</option><option value="no">Uit</option></select></label>
 </div></details></form>
@@ -32,7 +33,7 @@
  <button id="openCinematic" type="button">Cinematic Beat Edit openen</button>
  <button id="openWatermark" type="button">Watermerk bewerken</button>
  <label>Ondertitelstijl<select id="styleChoice"><option value="bold">Krachtig</option><option value="minimal">Compact</option></select></label>
- <div id="sampleText">DIT IS <mark>HET</mark> MOMENT</div>
+ <div id="sampleText">Dit is <mark>het</mark> moment</div>
  <small id="wordHint"></small>
  <button id="createSet">Clips genereren</button></div>
 </section>
@@ -50,9 +51,9 @@
 <section id="projects" class="view" hidden><h1>Projecten</h1><div id="projectFilters"></div><section class="panel"><h2>Projectclips</h2><label>Project<select id="projectClipPicker"></select></label><div id="projectClipList"></div></section><div id="sourceList" class="projectGrid"></div><section class="panel"><h2>Verwerkingsgeschiedenis</h2><div id="history"></div></section></section>
 <section id="insights" class="view" hidden><h1>Statistieken</h1><p>Je lokale bibliotheek, zonder clips in de prullenbak.</p><div id="libraryStats"></div></section>
 <section id="library" class="view" hidden><div class="heading"><h1>Bibliotheek</h1><button class="primary" data-addclip>Zelf clip toevoegen</button><button id="downloadAll">Download alles</button></div>
-<h2>Mijn clips</h2><div id="mine" class="projectGrid"></div><h2>Montages en exports</h2><div class="panel libraryPanel">
+<div class="actions"><label>Zoek in Mijn clips en montages<input id="clipSearch" type="search"></label><button id="resetSearch">Zoekopdracht wissen</button></div><h2>Mijn clips</h2><div id="mine" class="projectGrid"><p>Clips laden...</p></div><h2>Montages en exports</h2><div class="panel libraryPanel">
 <div class="filterRow" id="organizeFilters">
-<label>Zoeken<input id="clipSearch" type="search" placeholder="Titel, bron of tag"></label>
+
 <label>Collectie<select id="clipCollection"><option value="">Alle collecties</option></select></label>
 <label>Tag<select id="clipTag"><option value="">Alle tags</option></select></label>
 </div>
@@ -86,7 +87,7 @@
    <details open><summary>Ondertiteling</summary><div class="studioPair">
    <label>Stijl<select data-setting="captionStyle"><option value="bold">Krachtig</option><option value="minimal">Compact</option></select></label><label>Lettertype<select data-setting="captionFont"><option>Arial</option><option>Arial Narrow</option><option>Verdana</option><option>Georgia</option></select></label><label>Kleur<input data-setting="color" type="color"></label>
    <label>Grootte<input data-setting="captionSize" type="number" min="38" max="100"></label><label>Omlijning<input data-setting="captionOutline" type="number" min="0" max="12"></label>
-   </div><label>Afstand vanaf onderkant<input data-setting="captionBottom" type="range" min="0" max="780"></label>
+   </div><label class="inline"><input data-setting="reducedMotion" type="checkbox"> Minder beweging in ondertitels</label><label>Afstand vanaf onderkant<input data-setting="captionBottom" type="range" min="0" max="780"></label>
    <label class="inline"><input data-setting="emphasis" type="checkbox"> Woordmarkering bij woordtijdcodes</label>
    <button id="addCaption">Zin toevoegen</button><div id="captionList"></div></details>
    <details><summary>Audio en review</summary><label class="inline"><input data-setting="normalizeAudio" type="checkbox"> Audio normaliseren</label><label class="inline"><input data-setting="denoise" type="checkbox"> Ruisreductie</label><label>Review<select data-setting="review"><option value="pending">Nog beoordelen</option><option value="approved">Goedgekeurd</option><option value="rejected">Afgewezen</option></select></label></details>
@@ -147,7 +148,7 @@
   <progress id="cinProgress" max="100" value="0" hidden></progress>
  </section>
 </section>
-<section id="settings" class="view" hidden><h1>Instellingen</h1><section class="panel" id="connections"><h2>Accounts</h2><button id="refreshAccounts">Accounts vernieuwen</button><div id="accountCards"></div><p role="status" id="accountMessage"></p></section><div class="panel"><h2>Brongebruik</h2><p>Verwerk beeld dat je via de bron mag ophalen en bewerken. CLIPVERSE bewaart bronlinks en maker bij de import.</p><p>Ondersteuning voor YouTube, Twitch en Kick verschilt per bron en toegangsrecht.</p><h2>Lokale verwerking</h2><p id="hardware"></p><p id="measuredUsage"></p><form id="resourceForm"><div class="grid">
+<section id="settings" class="view" hidden><h1>Instellingen</h1><section class="panel"><h2>Studio-updates</h2><p>Sla open wijzigingen op. CLIPVERSE wacht tot actieve taken klaar zijn.</p><button id="updateRestart" type="button">Herstarten voor updates</button></section><section class="panel" id="connections"><h2>Accounts</h2><button id="refreshAccounts">Accounts vernieuwen</button><div id="accountCards"></div><p role="status" id="accountMessage"></p></section><div class="panel"><h2>Brongebruik</h2><p>Verwerk beeld dat je via de bron mag ophalen en bewerken. CLIPVERSE bewaart bronlinks en maker bij de import.</p><p>Ondersteuning voor YouTube, Twitch en Kick verschilt per bron en toegangsrecht.</p><h2>Lokale verwerking</h2><p id="hardware"></p><p id="measuredUsage"></p><form id="resourceForm"><div class="grid">
 <label>Vrije schijfruimte reserveren (GiB)<input name="reserveGiB" type="number" min="0.1" step="any" required></label>
 <label>Maximale projectopslag (GiB, 0 voor alleen schijfreserve)<input name="maxStorageGiB" type="number" min="0" step="any" required></label>
 <label>FFmpeg-modus<select name="mode"><option value="eco">Eco · CPU tot 2 threads</option><option value="balanced">Gebalanceerd · NVENC P5</option><option value="performance">Prestaties · NVENC P3</option><option value="quality">Maximale kwaliteit · lagere compressie</option></select></label><label>CPU-threads per taak<input name="cpuThreads" type="number" min="1" step="1" required></label>
@@ -159,7 +160,7 @@
 
 
 <section id="discover" class="view" hidden>
- <div class="heading"><h1>Viral clips</h1><button class="primary" data-addclip>Zelf clip toevoegen</button><a href="#library">Mijn clips</a><button id="savedClips">Opgeslagen</button><button id="viralRefresh">Opnieuw laden</button></div>
+ <div class="heading"><h1>Viral clips</h1><button class="primary" data-addclip>Zelf clip toevoegen</button><a href="#library">Mijn clips</a><button id="savedClips">Opgeslagen</button><button id="viralRefresh">Vernieuwen</button></div>
  <p class="muted">Recente clips uit streams, films en series.</p>
  <details hidden id="advancedFeeds"><summary>Bronnen</summary>
  <form id="discoverSearch">
@@ -189,6 +190,18 @@
  </details>
  <section class="panel" id="discoverDetail" hidden aria-labelledby="discoverTitle"></section>
  <div id="discoverStatus" role="status"></div>
+ <details id="viralSources">
+  <summary>Bronstatus</summary>
+  <div id="viralSourceChecks"></div>
+  <p>TikTok controleert openbare profielen. De openbare zoekpagina levert hier geen betrouwbaar clipoverzicht.</p>
+  <details>
+   <summary>Twitch instellen</summary>
+   <p>Gebruik de Client-ID van je Twitch-app en een geldig app-toegangstoken via de lokale procesvariabelen <code>CLIPVERSE_TWITCH_CLIENT_ID</code> en <code>CLIPVERSE_TWITCH_ACCESS_TOKEN</code>. Start de studio met deze variabelen wanneer dat uitkomt.</p>
+   <p><a href="https://dev.twitch.tv/docs/authentication/register-app/" target="_blank" rel="noopener noreferrer">App registreren</a> ? <a href="https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#client-credentials-grant-flow" target="_blank" rel="noopener noreferrer">App-toegangstoken aanvragen</a></p>
+   <button id="testViralTwitch" type="button">Verbinding testen</button>
+   <p id="viralTwitchStatus" role="status"></p>
+  </details>
+ </details>
  <div class="discovery-grid" id="discoverResults"></div><button hidden id="moreViral">Meer clips laden</button>
 </section>
 <section id="watermark" class="view" hidden>
@@ -213,6 +226,7 @@
    <fieldset id="wmFields" disabled>
     <legend>Bewerkingen</legend>
     <label class="inline"><input name="authorized" type="checkbox"> Ik mag dit beeld en eventuele markeringen bewerken.</label>
+    <p>Gebruik bij voorkeur een schoon origineel of verwijder je eigen logolaag. Lokaal herstel kan zichtbare vlekken geven.</p><button type="button" id="wmFind">Watermerk zoeken</button><div id="wmSuggestions" aria-live="polite"></div>
     <label>Gebiedsbewerking<select name="operation"><option value="none">Geen</option><option value="blur">Vervagen</option><option value="restore">Lokaal herstellen</option><option value="crop">Bijsnijden tot geselecteerd beeld</option></select></label>
     <div id="wmRegion" hidden>
      <p>Kies begin en einde in bronseconden. Zet de video stil op een tijdstip en voeg daar een positie-keyframe toe. Sleep het gebied of gebruik de velden. De positie beweegt tussen keyframes.</p>
@@ -227,7 +241,7 @@
      <div class="actions"><button id="wmKeyAdd" type="button">Keyframe op afspeelpositie</button><button id="wmKeyDelete" type="button">Verwijder keyframe</button></div>
      <label>Positie-keyframes<select id="wmKeys"></select></label>
     </div>
-    <h3>Eigen logolaag</h3>
+    <h3>Watermerk toevoegen</h3>
     <label>Gebruikersnaam<input id="wmHandle" maxlength="40" placeholder="@jouwnaam"></label>
     <button id="wmText" type="button">Als logolaag gebruiken</button>
     <label>PNG-logo<input id="wmLogo" type="file" accept="image/png"></label>
@@ -250,6 +264,6 @@
 <form id="checkClip"><label>Plak een YouTube- of TikTok-link<input required id="clipLink"></label>
 <div class="actions"><button type="button" id="clipPaste">Plakken</button><button>Voorbeeld bekijken</button></div></form>
 <label id="clipDrop">Kies een video of sleep deze hierheen<input id="clipFile" type="file" accept="video/*"></label>
-<div id="clipSample"></div><p role="status" id="clipNote"></p><div class="actions" id="clipChoices"></div></dialog><script src="/app.js"></script><script src="/studio-captions.js"></script><script src="/framing.js"></script><script src="/quick.js"></script><script src="/editor.js"></script><script defer src="/finish.js"></script><script src="/library.js"></script><script src="/cinematic.js"></script><script src="/discovery.js"></script><script src="/mine.js"></script><script src="/watermark.js"></script><dialog id="publishDialog" aria-label="Publiceren"></dialog><script src="/plan-time.js"></script><script src="/publish.js"></script><script src="/planner.js"></script></body></html>
+<div id="clipSample"></div><p role="status" id="clipNote"></p><div class="actions" id="clipChoices"></div></dialog><script src="/app.js"></script><script src="/studio-captions.js"></script><script src="/framing.js"></script><script src="/quick.js"></script><script src="/editor.js"></script><script defer src="/finish.js"></script><script src="/library.js"></script><script src="/cinematic.js"></script><script src="/discovery.js"></script><script src="/mine.js"></script><script src="/marks.js"></script><script src="/prepare.js"></script><script src="/watermark.js"></script><dialog id="publishDialog" aria-label="Publiceren"></dialog><script src="/plan-time.js"></script><script src="/publish.js"></script><script src="/planner.js"></script><script src="/update-restart.js"></script></body></html>
 
 

@@ -32,7 +32,7 @@ studioPreset.onchange=()=>{
  const preset=studioPresets[studioPreset.value];
  if(activeDraft()&&preset)editDoc(doc=>Object.assign(doc,preset.settings,{preset:studioPreset.value}));
 };
-const defaults={accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
+const defaults={reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
 const drafts=new Map(), browserSelection=new Set(), projectSelection=new Set(), trashSelection=new Set();
 let current=null, mode='edit', selectedPart=0, windowStart=0, windowEnd=0, drag=null, waveRequest=null, projectScope='';
 const tabId=(()=> {
@@ -57,7 +57,7 @@ function loadLocalDraft(id){
  return available.sort((a,b)=>b.changed-a.changed)[0];
 }
 function snapshot(item){
- return {...Object.fromEntries(settings.map(el=>[el.dataset.setting,item[el.dataset.setting]??defaults[el.dataset.setting]])),captionStyle:item.captionStyle,
+ return {...Object.fromEntries(settings.map(el=>[el.dataset.setting,item[el.dataset.setting]??defaults[el.dataset.setting]])),captionStyle:item.captionStyle,captionProfile:item.captionProfile,
   layout:item.layout??'fit',preset:item.preset,outputRatio:item.outputRatio??'9:16',
   speed:item.speed??1,outputSize:item.outputSize,outputFps:item.outputFps,bitrate:item.bitrate,
   contrast:item.contrast,saturation:item.saturation,brightness:item.brightness,
@@ -148,9 +148,9 @@ function studioOpen(id){
    video.addEventListener('loadedmetadata',()=>{if(current===entry)seek(at)},{once:true});
   }
  };
- video.onloadedmetadata=()=>{video.playbackRate=(entry.doc.speed??1)*(+$('#previewSpeed').value||1);seek(entry.doc.segments[0].start)};
+ video.onloadedmetadata=()=>{video.playbackRate=(entry.doc.speed??1)*(+$('#previewSpeed').value||1);if(mode==='edit'||mode==='source')seek(entry.doc.segments[0].start)};
  windowStart=Math.max(0,clip.start-5);
- setMode('edit');paintEditor();refreshBrowser();location.hash='edit';
+ setMode(clip.captionProfile==='dynamic'&&clip.export?.revision===clip.revision&&!current.dirty?'export':'edit',entry.doc.segments[0].start);paintEditor();refreshBrowser();location.hash='edit';
 }
 function currentClip(){return state?.clips.find(c=>c.id===current?.id);}
 function srcInfo(){return source(currentClip()?.sourceId)?.media;}
@@ -162,7 +162,7 @@ function commit(next,previous){
  if(current.undo.length>100)current.undo.shift();
  current.redo=[];
  current.doc=next;queueSave(current);
- if(mode==='proof')setMode('edit');
+ if(mode==='proof'||mode==='export')setMode('edit');
  paintEditor(false);
 }
 function restoreHistory(direction){
@@ -288,10 +288,10 @@ function sourceAt(elapsed,segments){
  }
  return segments.at(-1).end;
 }
-function setMode(next){
+function setMode(next,sourceTime){
  const clip=currentClip(),doc=activeDraft();
  const previous=mode==='proof'?clip?.preview:mode==='export'?clip?.export:null;
- const at=previous?sourceAt(rendered.currentTime*(previous.speed??1),previous.sourceSegments??doc.segments):video.currentTime;
+ const at=sourceTime??(previous?sourceAt(rendered.currentTime*(previous.speed??1),previous.sourceSegments??doc.segments):video.currentTime);
  mode=next;video.pause();rendered.pause();
  video.playbackRate=(mode==='edit'?doc.speed??1:1)*(+$('#previewSpeed').value||1);
  stage.dataset.mode=next;
@@ -364,7 +364,7 @@ function drawFrame(){
  const elapsed=elapsedAt(t,segments);
  const relevant=segments.some(p=>t>=p.start&&t<p.end);
  if(!relevant)return;
- const key=JSON.stringify([layout,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis]);
+ const key=JSON.stringify([layout,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
  if(key!==captionPreview.key){
   const first=segments[0],last=segments.at(-1),cut=segments.some((p,i)=>i&&p.start>segments[i-1].end);
   const clip={...doc,layout,start:first.start,end:last.end};
@@ -383,7 +383,9 @@ function drawFrame(){
   const growth=!hook&&cue.text.includes('\\t(')?Math.min(1,(elapsed-cue.from)/.12):1;
   ctx.save();
   ctx.translate(x,y);
-  if(!hook)ctx.scale(.83+.04*growth,.96+.04*growth);
+  const dynamic=!hook&&doc.captionProfile==='dynamic';
+  if(dynamic){const scale=.98+.02*growth;ctx.scale(scale,scale);}
+  else if(!hook)ctx.scale(.83+.04*growth,.96+.04*growth);
   ctx.font='bold '+size+'px "'+(hook?'Arial':doc.captionFont||'Arial')+'"';
   ctx.textBaseline='middle';ctx.textAlign='left';ctx.lineJoin='round';
   if(hook){
@@ -396,6 +398,9 @@ function drawFrame(){
    const left=-ctx.measureText(text).width/2;
    if(!hook&&doc.captionOutline!==0){
     ctx.strokeStyle='#000';ctx.lineWidth=doc.captionOutline??7;ctx.strokeText(text,left,lineY);
+   }
+   if(dynamic){
+    ctx.shadowColor='rgba(0,0,0,.68)';ctx.shadowBlur=3;ctx.shadowOffsetY=2;
    }
    let offset=left;
    for(const [index,part] of line.replace(/\{(?!\\1c)[^}]*\}/g,'').split(/\{\\1c(?:&H[0-9A-Fa-f]{6}&)?\}/).entries()){

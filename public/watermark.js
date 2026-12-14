@@ -14,7 +14,7 @@
  const baseNames=['operation','start','end','logoStart','logoEnd'];
  const fractions=['width','height','logoX','logoY','logoSize','logoOpacity'];
  function invalidate(){
-  version++;rendered=undefined;download.hidden=true;project.disabled=true;sync.disabled=true;
+  $('#wmSuggestions').replaceChildren();version++;rendered=undefined;download.hidden=true;project.disabled=true;sync.disabled=true;
   after.pause();after.removeAttribute('src');after.hidden=true;
  }
  function position(time=before.currentTime){
@@ -70,7 +70,7 @@
   if(typeof id!=='string')id=undefined;
   const list=state?.sources||[];
   const previous=sourceSelect.value;
-  const html='<option value="">Kies een opgeslagen bron</option>'+list.map(item=>'<option value="'+esc(item.id)+'">'+esc(item.name)+'</option>').join('');
+  const html='<option value="">Kies een opgeslagen bron</option>'+list.filter(item=>item.media&&!item.missing).map(item=>'<option value="'+esc(item.id)+'">'+esc(item.name)+'</option>').join('');
   if(sourceSelect.rendered!==html){
    sourceSelect.innerHTML=html;sourceSelect.rendered=html;
    clean.innerHTML=html.replace('Kies een opgeslagen bron','Gebruik geselecteerde bron');
@@ -81,22 +81,68 @@
   sourceSelect.dataset.active=selected;
   history=[];future=[];compareOriginal=false;invalidate();
   const item=selected&&source(selected);
-  doc=item?defaults(item.id):undefined;
-  if(item?.watermark&&source(item.watermark.sourceId)&&source(item.watermark.attributionId))doc={...doc,...structuredClone(item.watermark),authorized:false};
+  doc=item?.media&&!item.missing?defaults(item.id):undefined;
+  if(doc&&item?.watermark&&source(item.watermark.sourceId)&&source(item.watermark.attributionId))doc={...doc,...structuredClone(item.watermark),authorized:false};
   if(!doc){before.pause();before.removeAttribute('src');delete before.dataset.id;$('#wmCredit').textContent='';box.hidden=true;}
-  paint();status.textContent='';
+  paint();status.textContent=item&&!doc?'Bron ontbreekt. Importeer deze opnieuw via Mijn clips.':'';
  }
- function go(id){location.hash='watermark';open(id);}
+ let montageId;
+ function go(id,clip){
+  const next=clip?.id;
+  const changed=montageId!==next;
+  montageId=next;
+  location.hash='watermark';open(id,changed);
+  if(changed&&clip&&doc&&!source(id).watermark){
+   const parts=window.cvEditor.activeDraft().segments;
+   doc.start=parts[0].start;doc.end=parts.at(-1).end;
+   doc.frames[0].time=doc.start;
+   doc.logoStart=doc.start;doc.logoEnd=doc.end;
+   paint();
+   status.textContent='Bronbereik van '+clip.title+'. Kies na controle Open kopie in montage om de montage te behouden.';
+  }
+ }
+ document.addEventListener('click',e=>{
+  const id=e.target.closest('[data-wmclip]')?.dataset.wmclip;
+  if(!id)return;
+  studioOpen(id);
+  const clip=currentClip();
+  if(clip?.id===id)go(clip.sourceId,clip);
+ });
  window.openWatermarkSource=go;
  $('#openWatermark').onclick=()=>go(prepared);
- $('#studioWatermark').onclick=()=>go(currentClip()?.sourceId);
- sourceSelect.onchange=()=>open(sourceSelect.value,true);
+ $('#studioWatermark').onclick=()=>go(currentClip()?.sourceId,currentClip());
+ sourceSelect.onchange=()=>{montageId=undefined;open(sourceSelect.value,true)};
  clean.onchange=()=>{
   const id=clean.value||doc.attributionId;
   const replacement=source(id);
   if(!replacement)return;
   compareOriginal=false;
-  commit({sourceId:id,logoStart:0,logoEnd:replacement.media.duration,start:0,end:replacement.media.duration,frames:[{time:0,x:.95,y:.12}]});
+  commit({operation:'none',authorized:false,sourceId:id,logoStart:0,logoEnd:replacement.media.duration,start:0,end:replacement.media.duration,frames:[{time:0,x:.95,y:.12}]});
+ };
+ $('#wmFind').onclick=async()=>{
+  const results=$('#wmSuggestions'),ref=version;
+  results.replaceChildren();
+  if(!doc?.authorized||compareOriginal||!before.src||before.readyState<1){
+   status.textContent='Bevestig je bewerkingsrechten en wacht tot de gekozen bron geladen is.';return;
+  }
+  const valid=()=>version===ref&&doc.authorized&&!compareOriginal;
+  $('#wmFind').disabled=true;status.textContent='Zoeken naar vaste markeringen in twaalf beelden...';
+  try{
+   const hits=await sampleMarks(before.currentSrc||before.src,doc.end-doc.start,valid,doc.start);
+   if(!valid())return;
+   status.textContent=hits.length?'Controleer het voorstel. Ook een spelinterface kan herkenbaar zijn. Kies een gebied en render de controlepreview.':'Geen duidelijk vast hoeklogo gevonden. Selecteer zo nodig handmatig een gebied.';
+   for(const {corner,samples,patch} of hits){
+    const button=document.createElement('button');button.type='button';
+    button.textContent=corner+' - '+patch.start+' tot '+patch.end+' s ('+samples+'/12 beelden) - herstel voorstellen';
+    button.onclick=()=>{
+     if(!valid())return;
+     before.pause();before.currentTime=(patch.start+patch.end)/2;
+     commit(patch);status.textContent='Controleer het kader en de tijden. Pas ze aan of kies Ongedaan maken.';
+    };
+    results.append(button);
+   }
+  }catch(e){if(valid())status.textContent=e.message}
+  finally{$('#wmFind').disabled=false}
  };
  toggleOriginal.onclick=()=>{
   const at=before.currentTime;
@@ -105,7 +151,7 @@
  };
  form.onchange=event=>{
   const name=event.target.name;
-  if(name==='authorized'){doc.authorized=fields.authorized.checked;return;}
+  if(name==='authorized'){doc.authorized=fields.authorized.checked;$('#wmSuggestions').replaceChildren();return;}
   if(name==='operation'){commit({operation:fields.operation.value});return;}
   if(['start','end'].includes(name)){
    const start=read('start'),end=read('end');
@@ -248,7 +294,7 @@
    await freshState();
    const editor=window.cvEditor;
    const previous=editor.currentClip();
-   const montage=previous?.sourceId===sourceSelect.value&&structuredClone(editor.activeDraft());
+   const montage=montageId&&previous?.id===montageId&&previous?.sourceId===sourceSelect.value&&structuredClone(editor.activeDraft());
    const duration=source(result.id).media.duration;
    if(montage&&montage.segments.at(-1).end<=duration&&montage.captions.every(c=>c.end<=duration)
       &&!state.clips.some(c=>c.sourceId===result.id&&c.directDraft)){

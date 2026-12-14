@@ -16,21 +16,27 @@
   return u.hostname.endsWith('youtube.com')?'yt:'+(u.searchParams.get('v')||u.pathname.split('/').pop()):url;
  }
  function actions(s){
-  const latest=state.clips.find(c=>c.sourceId===s.id&&c.export&&c.export.revision===c.revision);
-  const mp4=latest?'<a download href="/api/clips/'+latest.id+'/download">Bewerkte MP4 downloaden</a><button data-publish="'+latest.id+'">Publiceren</button>':'';
-  return '<div class="actions">'+directButtons(s.id)+download(s)+mp4+'<button data-wmsource="'+s.id+'">Watermerk</button></div>';
+  const latest=state.clips.find(c=>c.sourceId===s.id&&c.directDraft);
+  const mp4=latest&&exported(latest)?'<a download href="/api/clips/'+latest.id+'/download">Bewerkte MP4 downloaden</a>':'';
+  return '<div class="actions">'+directButtons(s.id)+'<button class="primary" data-place-source="'+s.id+'">Plaatsen</button>'+download(s)+mp4+'<button data-wmsource="'+s.id+'">Watermerk</button></div>';
  }
  window.renderMine=()=>{
-  const urls=new Set();
-  const rows=state.sources.filter(s=>s.media&&!s.liveWindow).map(s=>{
+  const urls=new Set(), entries=[];
+  const normalize=v=>v.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  const words=normalize($('#clipSearch').value.trim()).split(/\s+/);
+  function card(s,html){
+   const text=normalize([s.title,s.name,s.creator,s.owner,s.platform,origin(s)].join(' '));
+   if(words.every(w=>text.includes(w)))entries.push({at:Date.parse(s.savedAt||s.created)||0,html});
+  }
+  state.sources.filter(s=>s.media&&!s.liveWindow).forEach(s=>{
    if(!s.missing&&!s.watermarkParent)urls.add(key(origin(s)));
-   return '<article class="panel"><small>'+info(s)+'</small><h3>'+name(s)+'</h3>'+original(s)+
+   card(s,'<article class="panel"><small>'+when(s.created)+' - '+info(s)+'</small><h3>'+name(s)+'</h3>'+original(s)+
     (s.missing?'<p>Bronbestand ontbreekt.</p><button data-replace="'+s.id+'">Opnieuw importeren</button>':
-    '<p>'+(s.watermarkParent?'Watermerkkopie':'Lokaal beschikbaar')+'</p><button data-watchsource="'+s.id+'">Voorbeeld</button>'+actions(s))+'</article>';
+    '<p>'+(s.watermarkParent?'Watermerkkopie':'Lokaal beschikbaar')+'</p><button data-watchsource="'+s.id+'">Voorbeeld</button>'+actions(s))+'</article>');
   });
-  const links=(state.savedLinks||[]).flatMap((s,i)=>urls.has(key(s.url))?[]:[
-   '<article class="panel"><small>Alleen link · '+info(s)+'</small><h3>'+name(s)+'</h3>'+original(s)+' <button data-linkpreview="'+i+'">Voorbeeld en import</button></article>']);
-  update('#mine',links.concat(rows).join('')||'<p>Voeg een video toe of sla een link uit Viral clips op.</p>');
+  (state.savedLinks||[]).forEach((s,i)=>!urls.has(key(s.url))&&card(s,
+   '<article class="panel"><small>Alleen link · '+when(s.savedAt)+' '+info(s)+'</small><h3>'+name(s)+'</h3>'+original(s)+' <button data-linkpreview="'+i+'">Voorbeeld en import</button><button data-place-link="'+i+'">Plaatsen</button></article>'));
+  update('#mine',entries.sort((a,b)=>b.at-a.at).map(e=>e.html).join('')||($('#clipSearch').value?'<p>Geen bronnen gevonden. Wis je zoekopdracht.</p>':'<p>Voeg een video toe of sla een link uit Viral clips op.</p>'));
  };
  let blob,item,busy=false;
  function reset(){

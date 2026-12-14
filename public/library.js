@@ -34,7 +34,7 @@
   if((tag&&!tags.includes(tag))||(collection&&!collections.includes(collection)))return false;
   if(!search)return true;
   const src=source(c.sourceId);
-  const text=normalize([c.title,src?.name,src?.creator,src?.owner,src?.platform,...tags.map(t=>'#'+t),...collections].join(' '));
+  const text=normalize([c.title,c.hook,...(c.categories||[]),src?.name,src?.creator,src?.owner,src?.platform,...tags.map(t=>'#'+t),...collections].join(' '));
   return search.split(/\s+/).every(word=>text.includes(word));
  }
  function labels(id){
@@ -96,12 +96,15 @@
   const picked=chosen();
   return (picked.length?picked:visible()).filter(exported).map(c=>c.id);
  }};
+ $('#clipSearch').oninput=redraw;
+ $('#resetSearch').onclick=()=>{$('#clipSearch').value='';redraw()};
  $('#organizeFilters').oninput=redraw;
  $('#onlyStars').onclick=()=>{
   const status=$('#clipFilters [name=status]');
   status.value=status.value==='favorite'?'':'favorite';redraw();
  };
  $('#clearFilters').onclick=()=>{
+  $('#clipSearch').value='';
   document.querySelectorAll('#organizeFilters input,#clipFilters input').forEach(el=>el.value='');
   document.querySelectorAll('#organizeFilters select,#clipFilters select').forEach(el=>el.selectedIndex=0);
   redraw();

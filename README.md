@@ -4,7 +4,7 @@ CLIPVERSE verwerkt lokale opnamen en ondersteunde YouTube- en Twitch-bronnen tot
 
 ## Starten op Windows x64
 
-Gebruik Node.js 24+ en een beschikbare Python 3.10+ via de Windows Python Launcher (`py -3 --version`). De Windows-launcher `start-clipverse.cmd` start de lokale studio. Open na het starten http://127.0.0.1:3212. Loopt er al een CLIPVERSE-instantie, dan opent de launcher die. Plan het laden van nieuwe code zodra lopende sessies klaar zijn.
+Gebruik Node.js 24+ en een beschikbare Python 3.10+ via de Windows Python Launcher (`py -3 --version`). Voer de setup bij de eerste installatie uit. Start daarna met `start-clipverse.cmd` of `npm.cmd start`. De Windows-launcher opent de browser zodra zijn eigen studio gereed is. Loopt deze al, dan opent de launcher dezelfde instantie. De studio is bereikbaar op http://127.0.0.1:3212.
 
 ```powershell
 npm.cmd ci --ignore-scripts
@@ -14,10 +14,18 @@ npm.cmd start
 
 Setup downloadt FFmpeg, de yt-dlp- en yt-dlp-ejs-wheels en het YuNet-model in de projectmap. De downloads krijgen een SHA-256-controle. Bij het eerste gebruik van transcriptie zijn Whisper tiny en meertalig MiniLM nodig. De modellen worden gecachet in `data/models`. Video en transcript blijven tijdens inferentie op de computer.
 
+### Herstarten voor updates
+
+1. Sla wijzigingen op in alle open tabbladen. Ga naar **Instellingen → Studio-updates** en kies **Herstarten voor updates**. Bevestig de herstart.
+2. De studio wacht op lopende verwerking, monitoring en account- of publicatiewerk. Bij een doorlopende monitor blijft het verzoek wachten. Je kunt later in **Live volgen** de monitor zelf stoppen als de sessie klaar is, of **Herstart annuleren** kiezen zolang de aanvraag wacht. Gepauzeerd werk kun je hervatten via **Wachtrij**. Een geplande lokale inboxlevering binnen twee minuten kan de herstart ook uitstellen.
+3. De launcher start uitsluitend zijn eigen serverproces opnieuw. Het tabblad waarin je de herstart aanvroeg, ververst zodra de nieuwe server SQLite en zijn opgeslagen taken heeft geladen. Projecten, bronbestanden, clips, opgeslagen concepten, gekoppelde accounts en geplande taken blijven behouden.
+
+Controleer bij een time-out het oorspronkelijke CLIPVERSE-venster op een startfout. Start `start-clipverse.cmd` opnieuw als de launcher is afgesloten, en kies **Verbinding controleren** in het tabblad. Bij een oudere server zonder deze knop, of een update van de launcher zelf, wacht je eerst tot het werk afgerond is. Sluit daarna het oorspronkelijke CLIPVERSE-venster en start de launcher opnieuw. Als Windows meldt dat poort 3212 bezet is, controleer welk programma die poort gebruikt. De launcher sluit geen ander programma af.
+
 ## Van bron naar clip
 
-1. Plak een YouTube-video, livestream, kanaal of replay, of een Twitch-kanaal of VOD. CLIPVERSE haalt de beschikbare broninformatie op. Een lokale video uploaden kan vanuit dezelfde startpagina.
-2. Klik op **Bron laden** of upload een bestand via **Video laden**. Controleer bij opnamen de afspeelbare bron, titel en duur. Kies **Auto Clips** voor volledig beeld of **Spreker volgen** voor automatische herkadrering. Kies Krachtig of Compact en klik op **Clips genereren**. De nieuwste drie sets staan op de startpagina. De bibliotheek toont alle clips. Bij onvoldoende bewijs kan de selectie leeg blijven. Via Projecten kun je de bron opnieuw openen. Een kanaal of livebron start standaard met **Tot handmatig gestopt**. Onder **Live volgen** kun je ook 30 minuten, 1, 2, 4, 8, 12 of 24 uur of een aangepaste duur in minuten kiezen. Achter **Geavanceerde instellingen** staan onder meer streefduur, taal, preset en selectie.
+1. Plak een ondersteunde videolink, replay, stream- of kanaallink op **Home** of **Clips maken**.
+2. Klik op **Automatisch clips maken**. CLIPVERSE analyseert opnamen lokaal, herkent de gesproken taal met meertalig Whisper, kiest clipgrenzen en rendert verticale MP4-bestanden. Voor een livebron start dezelfde knop lokale monitoring tot je die stopt. Onder **Meer opties** kun je de taal, duur of montage instellen of **Alleen importeren en zelf bewerken** kiezen. Vanuit **Live volgen** kun je een begrensde monitoringsduur instellen. Bij onvoldoende aanwijzingen kan een analyse zonder clips eindigen.
 3. Volg de verwerking in Home. De downloadfase toont het percentage van het actuele downloadonderdeel. Analyse toont de dekking van de bron zodra een analysevenster klaar is. Tijdens het renderen volgt een schatting zodra er een gemeten rendertijd is.
 4. Bekijk de score en het bewijsfragment in **Clipbibliotheek**. Speel de MP4 af, bewerk de clip of download één clip of een ZIP met alle of geselecteerde clips. De app bewaart bronlink, maker en revisies in SQLite en plaatst nieuwe resultaten bovenaan.
 5. Na een herstart hervatten lopende analyses vanaf hun laatste checkpoint. Ingeschakelde kanalen op de volglijst beginnen opnieuw met detectie. Een losse monitorsessie start je zelf opnieuw. Met **Stop monitoring** schakel je ook hervatten van een volglijstkanaal uit.
@@ -32,14 +40,14 @@ Bij voorkeur staan alleen bronlinks in CLIPVERSE die je via de aanbieder mag oph
 - **Lange analyse.** Vensters van 240 seconden met 90 seconden overlap delen één lokale inferentie- en renderwachtrij. De app bewaart voortgang en transcriptdelen per venster en kan clips tonen terwijl latere vensters nog worden onderzocht. Duplicaten worden aan de hand van overlap, citaat of signatuur gefilterd. Bij een begrensd aantal clips wordt het gekozen aantal gaandeweg gevuld met kandidaten die aan de scoregrens voldoen. Opnamen die korter zijn dan één venster worden binnen dat venster op score gerangschikt.
 - **Opslag en rekenkracht.** Open **Instellingen** voor schijfreserve, een optioneel totaalquotum voor het gegevensgebied, CPU-threads per FFmpeg- of inferentietaak, GPU-toestemming voor MiniLM, het aantal actieve monitors en de tijdelijke buffer per kanaal (standaard 10 minuten, instelbaar van 3 tot 60). Het CPU-aantal geldt per beheerde taak. GPU-toestemming schakelt alleen DirectML voor MiniLM in. Bereikt de app de opslaggrens, dan pauzeren monitoring en doorlopende taken waar mogelijk. Een lokale upload kan bij opslagtekort opnieuw worden gestart. Geïmporteerde opnamen, bestaande clips, prullenbak en editorrevisies worden niet automatisch verwijderd om ruimte te maken.
 
-- **Score.** De selectie combineert audioverandering, beeldverandering en meertalige transcriptgelijkenis. De score is een redactionele schatting. De app gebruikt transcriptgrenzen om context te bewaren, maar Whisper kan woorden missen, tekst herhalen of midden in een zin segmenteren. Tijdsgebaseerde overlapcontrole geldt per analyse en over meerdere verbindingen met dezelfde uitzending.
-- **Montage.** Auto Clips is de standaard op de startpagina. Spreker volgen gebruikt bij twee gezichten aanhoudende mondbeweging tijdens getimede spraak om te schakelen. De analyse is een schatting. Controleer de uitsnede en de transcriptie vóór gebruik. Viral Streamer blijft beschikbaar. YuNet en beeldbeweging helpen een stabiele verticale uitsnede te kiezen. Bij verspreide gezichten, onzekere detectie of beweging buiten de crop past het volledige bronbeeld op een vervaagde achtergrond van dezelfde opname. De Gaming-preset gebruikt dezelfde adaptieve kadrering. Eerdere split-screenclips kunnen hun opgeslagen layout opnieuw gebruiken.
+- **Score.** De selectie combineert audio-energie ten opzichte van lokale basislijnen, beweging, transcript, reacties en beschikbare publieksmetingen. Langdurig hard geluid levert op zichzelf geen hypepiek. Bevestigde reclame-intervallen worden uitgesloten. Een lokale integratie kan gefilterde aantallen per seconde aanbieden via `POST /api/monitors/:id/chat` met `captureId`, `start` in opnameseconden en `chat` en/of `emotes`. Lever minimaal 15 seconden voorgeschiedenis voorafgaand aan een onderzochte piek mee. De monitor kan zonder deze gegevens blijven werken. De score is een redactionele schatting. De app gebruikt transcriptgrenzen om context te bewaren, maar Whisper kan woorden missen, tekst herhalen of midden in een zin segmenteren. Tijdsgebaseerde overlapcontrole geldt per analyse en over meerdere verbindingen met dezelfde uitzending.
+- **Montage.** Automatisch herkadreren is de standaard op de startpagina. Spreker volgen gebruikt bij twee gezichten aanhoudende mondbeweging tijdens getimede spraak om te schakelen. De analyse is een schatting. Controleer de uitsnede en de transcriptie vóór gebruik. Viral Streamer blijft beschikbaar. YuNet en beeldbeweging helpen een stabiele verticale uitsnede te kiezen. Bij verspreide gezichten, onzekere detectie of beweging buiten de crop past het volledige bronbeeld op een vervaagde achtergrond van dezelfde opname. De Gaming-preset gebruikt dezelfde adaptieve kadrering. Eerdere split-screenclips kunnen hun opgeslagen layout opnieuw gebruiken.
 
 ### Viral Streamer bewerken
 
 Kies in de clipeditor de layout **Viral Streamer**. Pas het knipbegin, knipeinde, captiontekst en tijdcodes in bronseconden aan. **TikTok** en **YouTube Shorts** verschuiven de veilige tekstzone. Een ingevulde openingshook verschijnt maximaal 2,6 seconden. Bij betrouwbare woordtijdcodes kan de preset een korte openingsvraag uit het transcript overnemen.
 
-Het meegeleverde meertalige Whisper-model geeft tijdcodes per segment. Alleen passende woordtijdcodes activeren de groepen van twee tot vijf woorden en gele woordmarkering. Verdachte, te lange of afgesneden segmenten worden gemeld in de clipbibliotheek. Typ de correcte tekst in en stel zelf de tijdcodes in als je ze uit de bron kunt bepalen.
+Automatische montage gebruikt witte ondertitels met zachte schaduw, een geel actief woord en een korte animatie. Kleuren en **Minder beweging in ondertitels** zijn instelbaar. De indeling volgt zinsdelen, woordtijden en pauzes. Bij Whisper-uitvoer per segment benadert CLIPVERSE woordtijden aan de hand van hoorbare activiteit en meldt die schatting. De gerenderde preview gebruikt dezelfde tekstlaag als de MP4-export.
 
 De export wordt lokaal gedecodeerd en gecontroleerd op duur, resolutie, audiostream, tijdstempels, zwarte of stilstaande beelden, stilte en transcriptgrenzen. **Render controleren** betekent dat de export klaarstaat voor redactionele controle. Sprekerprioriteit is een voorzichtige heuristiek op basis van mondbeweging en woordtijdcodes. Ze werkt alleen binnen een uitsnede waarin de gedetecteerde reacties ook passen.
 
@@ -143,3 +151,30 @@ Adapters kunnen bij analyse signals.breaks aanleveren of tijdens de taak POST /a
 Tijdens selectie en renderen worden resterende kandidaten gebruikt om vrijgekomen plekken op te vullen. Na afronding kan een melding nog onbewerkte automatische clips naar de prullenbak verplaatsen. Dan start er geen nieuwe analyse. Uitschakelen stopt nieuwe detecties en laat eerdere beslissingen intact. Een opnamevenster met bevestigde onderbrekingen blijft bewaard, ook als daaruit geen clip komt. Houd bij langdurige monitoring het schijfgebruik in de gaten.
 
 Lokale controles zijn beschikbaar via node test/interruptions.test.js, node test/breaks-e2e.js (met test-output/apollo.webm), node test/breaks-layout.js en node test/monitoring-e2e.js.
+
+## Viral clips vernieuwen
+
+**Vernieuwen** vraagt de bronnen opnieuw op. Gelijktijdige verzoeken delen dezelfde controle. Zolang de pagina zichtbaar is, controleert de studio automatisch elke 15 minuten. Onder **Bronstatus** staan de bevestigde en getoonde clips per platform en de uitkomsten per profiel, zoekterm en gecontroleerde post. **Nieuw** betekent dat de kaart voor het eerst na de eerste succesvolle controle in de feed verschijnt. De kaart toont daarnaast de oorspronkelijke publicatietijd.
+
+Als een deel van een bron uitvalt, blijven eerdere resultaten van die bron tot maximaal zeven dagen na publicatie beschikbaar met het label **Eerder gecontroleerd**. De laatste succesvolle meting blijft zichtbaar. De studio bewaart de recente cache en eerder getoonde platform-ID's lokaal in de bestaande SQLite-database.
+
+YouTube gebruikt openbare Shorts-profielen en zoekresultaten. TikTok gebruikt openbare profielvoorbeelden en controleert de posts afzonderlijk. De openbare TikTok-zoekpagina bleek geen betrouwbaar clipoverzicht te leveren. Kick gebruikt zijn bestaande publieke clipbron. Beschikbaarheid kan per regio en verzoeklimiet verschillen.
+
+### Twitch Helix instellen
+
+1. Registreer desgewenst zelf een Twitch-app. Vraag met de Twitch Client Credentials-flow een app-toegangstoken aan. Voor publieke kanalen en clips zijn geen gebruikersscopes nodig. Bewaar het clientgeheim in je eigen beveiligde beheeromgeving. [Appregistratie](https://dev.twitch.tv/docs/authentication/register-app/) · [App-toegangstoken](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#client-credentials-grant-flow) · [Get Clips](https://dev.twitch.tv/docs/api/reference/#get-clips)
+2. Open PowerShell in de projectmap. Voer de waarden alleen in die lokale sessie in. De studio leest de volgende procesvariabelen wanneer je haar start.
+
+```powershell
+$env:CLIPVERSE_TWITCH_CLIENT_ID = Read-Host 'Twitch Client-ID'
+$clipverseTwitchToken = Read-Host 'Twitch toegangstoken' -AsSecureString
+$env:CLIPVERSE_TWITCH_ACCESS_TOKEN = [System.Net.NetworkCredential]::new('', $clipverseTwitchToken).Password
+try {
+    node server.js
+} finally {
+    Remove-Item Env:CLIPVERSE_TWITCH_ACCESS_TOKEN, Env:CLIPVERSE_TWITCH_CLIENT_ID
+    $clipverseTwitchToken.Dispose()
+}
+```
+
+3. Open **Viral clips**, klap **Bronstatus** en **Twitch instellen** open en kies **Verbinding testen**. De test verifieert het token en de Client-ID en leest via Helix een openbaar kanaal en de clips. Stel bij een verlopen of ingetrokken token lokaal een nieuw app-token in voor de volgende start. [Tokenvalidatie](https://dev.twitch.tv/docs/authentication/validate-tokens/)

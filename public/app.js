@@ -17,8 +17,8 @@ const active=value=>['queued','running','connecting','reconnecting','live','offl
 const source=id=>state.sources.find(item=>item.id===id);
 const durationOf=clip=>clip.segments?.reduce((sum,p)=>sum+p.end-p.start,0)??(clip.end-clip.start);
 const clipUrl=(clip,asset)=>'/api/clips/'+clip.id+'/'+asset;
-const exported=clip=>!!clip.export&&clip.export.revision===clip.revision;
-const options=()=>({selection:$('#selection').value,threshold:+$('#threshold').value,range:$('#duration').value,duration:+($('#duration').value==='custom'?$('#customClipSeconds').value:$('#duration').value)||30,style:$('#styleChoice').value,preset:$('#preset').value,language:$('#language').value,asr:$('#asr').value==='yes'});
+const exported=clip=>!!clip.export&&!clip.exportMissing&&clip.export.revision===clip.revision;
+const options=()=>({reducedMotion:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false,selection:$('#selection').value,threshold:+$('#threshold').value,range:$('#duration').value,duration:+($('#duration').value==='custom'?$('#customClipSeconds').value:$('#duration').value)||30,style:$('#styleChoice').value,preset:$('#preset').value,language:$('#language').value,asr:$('#asr').value==='yes'});
 async function api(url,options={}){
  const response=await fetch(url,options);
  if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||(response.status===404?'Deze bron of functie is niet beschikbaar. Controleer of de bron nog bestaat en of de studio is bijgewerkt.':'HTTP '+response.status));
@@ -56,7 +56,11 @@ async function checkStudio(){
   if(!r.ok&&r.status!==404)return;
   const outdated=r.status===404||!(await r.json()).current;
   const notice=$('#versionNotice');
-  if(outdated)notice.textContent='Er staat een update klaar. Laat actieve taken afronden en start CLIPVERSE opnieuw om de nieuwe functies te gebruiken.';
+  if(outdated){
+   const link=document.createElement('a');
+   link.href='#settings';link.textContent='Herstarten voor updates';
+   notice.replaceChildren('Er staat een update klaar. Ga naar Instellingen en kies ',link,'.');
+  }
   else if(!notice.hidden){notice.textContent='Update actief. Ververs deze pagina zodra je wijzigingen zijn opgeslagen.';return}
   notice.hidden=!outdated;
  }catch{}
@@ -106,7 +110,7 @@ function reasons(c){
  '<p>Ontbreekt · '+esc(c.missing.join(', '))+'</p><strong>Titelsuggesties</strong><ol>'+c.titles.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol>';
 }
 function filters(target,clip){
- $(target).innerHTML=`<div class="filterRow"><label>Sorteren<select name="sort"><option value="new">Nieuwste eerst</option><option value="old">Oudste eerst</option>${clip?'<option value="score">Hoogste score</option>':''}</select></label><label>Platform<select name="platform"><option value="">Alle</option><option>Lokaal</option><option>YouTube</option><option>Twitch</option><option>Kick</option></select></label><label>Maker<input name="creator" type="search" placeholder="Alle makers"></label><label>Duur<select name="length"><option value="">Elke duur</option><option value="short">Tot 30 sec.</option><option value="long">Meer dan 30 sec.</option></select></label><label>Status<select name="status"><option value="">Alle</option><option value="running">Bezig</option><option value="done">Gereed</option><option value="failed">Mislukt</option>${clip?'<option value="favorite">Favorieten</option>':''}</select></label>${clip?'<label>Categorie<select name="category"><option value="">Alle</option><option>Funny</option><option>Shocking</option><option>Unexpected</option><option>Emotional</option><option>Argument</option><option>Reaction</option><option>Gaming</option><option>Storytime</option><option>Fail</option><option>Wholesome</option></select></label>':''}</div>`;
+ $(target).innerHTML=`<div class="filterRow"><label>Sorteren<select name="sort"><option value="new">Nieuwste eerst</option><option value="old">Oudste eerst</option>${clip?'<option value="score">Hoogste score</option>':''}</select></label><label>Platform<select name="platform"><option value="">Alle</option><option>Lokaal</option><option>YouTube</option><option>TikTok</option><option>Twitch</option><option>Kick</option></select></label><label>Maker<input name="creator" type="search" placeholder="Alle makers"></label><label>Duur<select name="length"><option value="">Elke duur</option><option value="short">Tot 30 sec.</option><option value="long">Meer dan 30 sec.</option></select></label><label>Status<select name="status"><option value="">Alle</option><option value="running">Bezig</option><option value="done">Gereed</option><option value="failed">Mislukt</option>${clip?'<option value="favorite">Favorieten</option>':''}</select></label>${clip?'<label>Categorie<select name="category"><option value="">Alle</option><option>Funny</option><option>Shocking</option><option>Unexpected</option><option>Emotional</option><option>Argument</option><option>Reaction</option><option>Gaming</option><option>Storytime</option><option>Fail</option><option>Wholesome</option></select></label>':''}</div>`;
  $(target).addEventListener('input',renderCollections);
 }
 filters('#projectFilters',false);filters('#clipFilters',true);
@@ -132,16 +136,16 @@ function clipCard(clip){
  const description=clip.captions.find(segment=>segment.text.length>=8)?.text||src?.name||clip.title;
  const warnings=[...new Set([...(clip.warnings||[]),...(available?clip.export.warnings||[]:[])])];
  const hashtags='#Shorts #TikTok'+(clip.layout==='split'?' #Gaming':'')+(src?.platform==='Twitch'?' #Twitch':'');
- return `<article class="clip">${available?`<video controls playsinline preload="none" poster="${clipUrl(clip,'thumbnail')}" src="${clipUrl(clip,'video')}?v=${clip.revision}"></video>`:'<div class="imagePlaceholder">Nog geen actuele MP4</div>'}<div class="clipBody"><div class="heading"><span class="score">${clip.score==null?'Eigen montage':clip.score+'<small>/100</small>'}</span><label class="selection"><input type="checkbox" data-select="${clip.id}" ${selected.has(clip.id)?'checked':''} > Selecteer</label></div><h3>${esc(clip.title)}</h3>${window.clipLibrary?.labels(clip.id)||''}<p>${esc(src?.platform||'Lokaal')} · ${esc(src?.creator||src?.owner||'')} · ${when(clip.created)}</p><p>${clip.monitorId?'Vanaf opname':'Bronpositie'} ${time(clip.liveStart??clip.start)} · ${Math.round(durationOf(clip))} sec.</p><p>${esc(clip.explanation)}</p>${available&&clip.export.needsReview?'<p class="problem">Render controleren</p>':''}
+ return `<article class="clip">${available?`<video controls playsinline preload="none" poster="${clipUrl(clip,'thumbnail')}" src="${clipUrl(clip,'video')}?v=${clip.revision}"></video>`:'<div class="imagePlaceholder">Concept - nog geen actuele MP4</div>'}<div class="clipBody"><div class="heading"><span class="score">${clip.score==null?'Eigen montage':clip.score+'<small>/100</small>'}</span><label class="selection"><input type="checkbox" data-select="${clip.id}" ${selected.has(clip.id)?'checked':''} > Selecteer</label></div><h3>${esc(clip.title)}</h3>${window.clipLibrary?.labels(clip.id)||''}<p>${esc(src?.platform||'Lokaal')} · ${esc(src?.creator||src?.owner||'')} · ${when(clip.created)}</p><p>${clip.monitorId?'Vanaf opname':'Bronpositie'} ${time(clip.liveStart??clip.start)} · ${Math.round(durationOf(clip))} sec.</p><p>${esc(clip.explanation)}</p>${available&&clip.export.needsReview?'<p class="problem">Render controleren</p>':''}
  ${clip.breakReview?`<p class="problem">${esc(clip.breakReview)}</p>`:""}<details data-key="${clip.id}"><summary>${clip.directDraft?"Montagegegevens":"Waarom geselecteerd?"}</summary>${clip.components?`${reasons(clip)}<dl><dt>Audioverandering</dt><dd>${clip.components.audioChange??"—"}</dd><dt>Beeldverandering</dt><dd>${clip.components.visualChange}</dd><dt>Transcriptgelijkenis</dt><dd>${clip.components.semanticSimilarity??'—'}</dd></dl>`:""}<p>YouTube Shorts · ${esc(clip.title)}</p><p>TikTok · ${esc(clip.title.slice(0,75))}</p><p>${esc(description)} ${hashtags}</p>${warnings.length?`<p class="problem">${esc(warnings.join(' '))}</p>`:''}</details>
  <p>${available?(clip.layout==='speaker'&&clip.export.layout==='blur'?'Spreker onzeker · volledig beeld':clip.export.layout==='blur'?'Volledig beeld':clip.export.layout==='track'?'Gezichtsuitsnede':'MP4')+' · 1080 × 1920':'Nog niet geëxporteerd'}</p>
  <p>Opening · ${esc(clip.hook||'Geen tekst')}</p>
- <div class="actions">${Object.entries({hook:'Opening wijzigen',layout:'Herkadreren',timing:'Timing',captionStyle:'Stijl'}).map(([field,label])=>'<button data-edit="'+clip.id+'" data-focus="'+field+'">'+label+'</button>').join('')}<button data-edit="${clip.id}">Bewerken</button>${available?`<a href="${clipUrl(clip,'download')}">MP4 downloaden</a><button data-publish="${clip.id}">Publiceren</button>`:''}<button data-favorite="${clip.id}" aria-pressed="${Boolean(clip.favorite)}">${clip.favorite?'★':'☆'} Favoriet</button><button data-export="${clip.id}">${available?'Opnieuw genereren':'MP4 exporteren'}</button><button data-trash="${clip.id}">Naar prullenbak</button><button data-rename="${clip.id}">Hernoemen</button><button data-duplicate="${clip.id}">Dupliceren</button>${original?`<a href="${original}" target="_blank" rel="noreferrer">Open origineel</a>`:''}</div></div></article>`;
+ <div class="actions"><button data-edit="${clip.id}">Bewerken</button><button class="primary" data-prepare="${clip.id}">Plaatsen</button><button data-wmclip="${clip.id}">Watermerk</button></div><details><summary>Meer acties</summary><div class="actions">${Object.entries({hook:'Opening wijzigen',layout:'Herkadreren',timing:'Timing',captionStyle:'Stijl'}).map(([field,label])=>'<button data-edit="'+clip.id+'" data-focus="'+field+'">'+label+'</button>').join('')}${available?`<a href="${clipUrl(clip,'download')}">MP4 downloaden</a>`:''}<button data-favorite="${clip.id}" aria-pressed="${Boolean(clip.favorite)}">${clip.favorite?'★':'☆'} Favoriet</button><button data-export="${clip.id}">${available?'Opnieuw genereren':'MP4 exporteren'}</button><button data-trash="${clip.id}">Naar prullenbak</button><button data-rename="${clip.id}">Hernoemen</button><button data-duplicate="${clip.id}">Dupliceren</button>${original?`<a href="${original}" target="_blank" rel="noreferrer">Open origineel</a>`:''}</div></details></div></article>`;
 }
 function renderCollections(){
  if(!state)return;
  update('#sourceList',filtered(state.sources,'#projectFilters',false).map(item=>projectCard(item)).join('')||'<p>Geen projecten gevonden.</p>');
- window.clipLibrary?.sync();
+ window.renderMine?.();window.clipLibrary?.sync();
  const clips=filtered(state.clips,'#clipFilters',true);
  renderGrid($('#clips'),clips);
  window.clipLibrary?.counts(clips);
@@ -162,7 +166,7 @@ function renderCollections(){
 }
 function renderGrid(library,clips){
  const existing=new Map([...library.children].map(element=>[element.dataset.clip,element]));
- if(!clips.length)update('#clips','<p>Geen clips gevonden.</p>');
+ if(!clips.length)update('#clips',state.clips.length?'<p>Geen montages gevonden. Wis de filters of zoekopdracht.</p>':'<p>Nog geen montages. Kies Bewerken bij Mijn clips.</p>');
  else{
   for(const [id,element] of existing)if(!clips.some(clip=>clip.id===id)){element.remove();existing.delete(id);}
   clips.forEach((clip,index)=>{
@@ -185,15 +189,19 @@ function renderGrid(library,clips){
 async function refresh(){
  if(refreshing)return refreshing;
  refreshing=(async()=>{
-  state=await api('/api/state');window.renderMine?.();
+  state=await api('/api/state');
   window.dispatchEvent(new Event('cv-state'));
   $('#progressLink').textContent='Wachtrij · '+state.jobs.filter(j=>active(j.status)).length;
   const pending=state.jobs?.find(j=>j.id===pendingImport);
   if(pending?.status==='done'){pendingImport=null;
-   $('#recognized').textContent='Lokale video gereed.';
-   if(['','#create','#home'].includes(location.hash))queueMicrotask(()=>quickOpen(pending.sourceId).catch(error));}
-  if(pending&&['cancelled','failed'].includes(pending.status)){pendingImport=null;recoverLink(pending.url,pending.error||'Import gestopt.');}
-  $('#generate').disabled=Boolean(pendingImport);
+   $('#recognized').textContent=pending.prepareOnly?'Lokale video gereed.':pending.clipIds.length?pending.clipIds.length+' clips gerenderd.':'Geen geschikt hoogtepunt gevonden. Je kunt de bron zelf bewerken.';
+   if(['','#create','#home'].includes(location.hash)){
+    if(pending.prepareOnly)queueMicrotask(()=>quickOpen(pending.sourceId).catch(error));
+    else if(pending.clipIds.length)location.hash='library';
+    else if(pending.sourceId){location.hash='create';showSource(pending.sourceId);}
+   }}
+  if(pending&&['cancelled','failed'].includes(pending.status)){pendingImport=null;recoverLink(pending.url,pending.error||'Import gestopt.',pending.prepareOnly);}
+  $('#generate').disabled=$('#prepareLink').disabled=Boolean(pendingImport);
   $('#url').readOnly=Boolean(pendingImport);
   $('#pasteLink').disabled=Boolean(pendingImport);
   update('#importProgress',pending&&active(pending.status)?jobCard(pending):'');
@@ -250,7 +258,7 @@ function updateStyle(){
  const enabled=$('#asr').value==='yes';
  $('#sampleText').hidden=!enabled;
  $('#sampleText').classList.toggle('compact',$('#styleChoice').value==='minimal');
- $('#wordHint').textContent=enabled?'Stijlvoorbeeld · markering alleen bij geldige woordtijdcodes.':'Transcriptie staat uit. Geen automatische ondertiteling.';
+ $('#wordHint').textContent=enabled?'Stijlvoorbeeld · woordmarkering volgt de beschikbare of geschatte woordtijdcodes.':'Transcriptie staat uit. Geen automatische ondertiteling.';
 }
 for(const button of document.querySelectorAll('[data-preset]'))button.onclick=()=>{$('#preset').value=button.dataset.preset;updateStyle();};
 for(const key of ['preset','asr','styleChoice'])$('#'+key).onchange=updateStyle;
@@ -280,19 +288,23 @@ $('#url').addEventListener('input',()=>{
 async function submit(event,work){
  event.preventDefault();$('#error').hidden=true;
  const button=event.submitter; if(button)button.disabled=true;
- try{await work();await refresh();}catch(problem){error(problem);}finally{if(button)button.disabled=button.id==='generate'&&!!pendingImport;}
+ try{await work();await refresh();}catch(problem){error(problem);}finally{if(button)button.disabled=['generate','prepareLink'].includes(button.id)&&!!pendingImport;}
 }
 $('#linkForm').onsubmit=event=>submit(event,async()=>{
+ if(pendingImport)return;
  const url=$('#url').value;
- const meta=recognized||await post('/api/urls/recognize',{url});
+ const prepareOnly=event.submitter?.id==='prepareLink';
+ lookup?.abort();clearTimeout(lookupTimer);
+ const match=recognized||await post('/api/urls/recognize',{url});
+ const meta=match.liveStatus||match.kind==='channel'?match:await post('/api/urls/inspect',{url}).catch(()=>match);
  if(meta.kind==='channel'||['live','offline','upcoming'].includes(meta.liveStatus)){
   $('#liveUrl').value=meta.url;liveChoice();
+  if(!prepareOnly)await post('/api/monitors',{...options(),url:meta.url,minutes:null,watchlist:false});
   location.hash='live';return;
  }
- lookup?.abort();clearTimeout(lookupTimer);
  $('#platformPreview').replaceChildren();
  $('#recognized').textContent='Video importeren…';
- const job=await post('/api/urls/generate',{...options(),url:meta.url,prepareOnly:true});
+ const job=await post('/api/urls/generate',{...options(),url:meta.url,prepareOnly});
  $('#recognized').textContent=meta.platform+' · '+(meta.title||meta.url);
  $('#recovery').hidden=true;
  pendingImport=job.id;$('#prepare').hidden=true;$('#originVideo').pause();
@@ -361,7 +373,7 @@ document.addEventListener('click',async event=>{
  data.analyze?()=>{location.hash='create';pendingImport=null;showSource(data.analyze);}:
  data.order?()=>post('/api/jobs/'+data.job+'/order',{action:data.order}):
  data.cancel?()=>post('/api/jobs/'+data.cancel+'/cancel',{}):
- data.retry?async()=>{const job=await post('/api/jobs/'+data.retry+'/retry',{});if(job.prepareOnly)pendingImport=job.id;}:
+ data.retry?async()=>{const job=await post('/api/jobs/'+data.retry+'/retry',{});if(job.type==='url')pendingImport=job.id;}:
  data.favorite?()=>post('/api/clips/'+data.favorite+'/favorite',{}):
  data.export?()=>post('/api/clips/'+data.export+'/export',{}):
  null;

@@ -43,8 +43,17 @@ test('Bronparsers vereisen overeenkomende ID, publicatietijd en video; cijfers b
     playabilityStatus:{status:'OK'}
   };
   assert.deepEqual(shortsListing('<meta itemprop="identifier" content="'+channelId+'">"url":"/shorts/'+id+'"'),{channelId,ids:[id]});
+  const channel = '<meta itemprop="identifier" content="'+channelId+'">';
+  const listing = data=>channel+'<script>var ytInitialData = '+JSON.stringify(data)+';</script>';
+  assert.throws(()=>shortsListing(listing({})),{code:'format'});
+  const tabRenderer={selected:true,endpoint:{commandMetadata:{webCommandMetadata:{url:'/@MOVIECLIPS/shorts'}}},
+    content:{richGridRenderer:{contents:[]}}};
+  assert.deepEqual(shortsListing(listing({contents:{twoColumnBrowseResultsRenderer:{tabs:[{tabRenderer}]}}})),{channelId,ids:[]});
   const yt=()=>'<script>var ytInitialPlayerResponse = '+JSON.stringify(player)+';</script>';
   assert.equal(youtubePost(yt(),entry,now).views,105001);
+  player.playabilityStatus.status='LOGIN_REQUIRED';
+  assert.throws(()=>youtubePost(yt(),entry,now),{code:'access'});
+  player.playabilityStatus.status='OK';
   assert.equal(youtubePost(yt(),entry,now).published,ago(2));
   delete player.microformat.playerMicroformatRenderer.publishDate;
   assert.equal(youtubePost(yt(),entry,now),null);
@@ -74,6 +83,8 @@ test('Bronparsers vereisen overeenkomende ID, publicatietijd en video; cijfers b
   assert.deepEqual(tiktokListing(list,handle),[postId]);
   const post=tiktokPost(detail(),{id:postId,handle,group:'Series'},now);
   assert.equal(post.category,'Series');
+  assert.throws(()=>tiktokPost(detail().replace('"statusCode":0','"statusCode":10204'),
+    {id:postId,handle,group:'Series'},now),{code:'access'});
   assert.equal(post.views,123456);
   assert.equal(post.published,ago(1));
   ttItem.desc='Dinner party #ad';
@@ -87,7 +98,7 @@ test('Bronparsers vereisen overeenkomende ID, publicatietijd en video; cijfers b
   assert.equal(kickPost({...clip,video_url:'https://example.net/clip_TEST/master.m3u8'},now),null);
 });
 
-test('Cache deelt ophalen, ververst handmatig en automatisch en valt zonder oude snapshot terug', async()=>{
+test('Cache deelt ophalen, vernieuwt handmatig en behoudt recente resultaten bij fouten', async()=>{
   let route, clock=now, calls=0;
   let received = {items:[{...fixture(1,'Films',1,60000),measuredAt:ago(0)}],sources:{Twitch:'Twitch ontbreekt.'}};
   register({get:(_,fn)=>route=fn},'test-output',{clock:()=>clock,retrieve:async()=>{calls++;return received;}});
@@ -106,11 +117,18 @@ test('Cache deelt ophalen, ververst handmatig en automatisch en valt zonder oude
   assert.equal(manual.items[0].views,65000);
   assert.equal(manual.items[0].growthPerHour,30000);
   assert.equal(manual.items[0].badge,'Snel in opkomst');
-  assert.equal((await get('1')).limited,true);
-  clock+=15*60000-500;
-  received={items:[fixture(2,'Series',168),{...fixture(3,'Films',2),published:null}],sources:{YouTube:'Bron uitgevallen.'}};
-  assert.deepEqual((await get('auto')).items,[]);
+  const repeated=await get('1');
+  assert.equal(repeated.refreshed,true);
+  assert.equal(repeated.added,0);
   assert.equal(calls,3);
+  clock+=15*60000-500;
+  received={items:[fixture(2,'Series',168),{...fixture(3,'Films',2),published:null}],sources:{YouTube:'Bron uitgevallen.'},
+    diagnostics:{YouTube:{status:'outage',success:false}}};
+  const partial=await get('auto');
+  assert.equal(partial.items.length,1);
+  assert.equal(partial.items[0].retained,true);
+  assert.equal(partial.lastSuccessfulAt,manual.at);
+  assert.equal(calls,4);
   assert.match((await get()).sources.YouTube,/uitgevallen/);
 });
 
@@ -119,12 +137,13 @@ test('Volledige provideruitval geeft een leeg resultaat met platformstatus', asy
   const data=await collect({clock:()=>now,credentials:{}});
   assert.deepEqual(data.items,[]);
   for(const name of ['YouTube','TikTok','Kick'])assert.match(data.sources[name],/onbereikbaar/);
-  assert.match(data.sources.Twitch,/Helix/);
+  assert.equal(data.diagnostics.Twitch.status,'missing');
 });
 
 test('Twitch vereist de oorspronkelijke publicatietijd met tijdzone', async t=>{
   t.mock.method(globalThis,'fetch',async input=>{
     const url = new URL(input);
+    if(url.hostname === 'id.twitch.tv') return Response.json({client_id:'fixture',expires_in:3600});
     if(url.hostname !== 'api.twitch.tv') throw Error('offline');
     const clip = {title:'Gaming reaction',view_count:150000,duration:25};
     const data = url.pathname.endsWith('/users') ? [{id:'123'}] : [
@@ -191,4 +210,119 @@ test('Tussenstand geeft alleen recente gecontroleerde clips en start geen tweede
  finish({items:[fixture(1,'Streams',3)],sources:{}});
  assert.equal((await pending).items.length,1);
  assert.equal((await get({partial:'1'})).items.length,0);
+});
+
+test('Een verse fetch telt alleen eerder ongeziene kaarten en behoudt resultaten na een algemene fout',async()=>{
+  let route,calls=0, clock=now;
+  const first=fixture(1,'Films',2), second=fixture(2,'Series',1);
+  const responses=[
+    {items:[first],sources:{}},
+    {items:[first,second,second],sources:{}},
+    new Error('offline'),
+    {items:[first],sources:{}},
+    {items:[first,second],sources:{}}
+  ];
+  register({get:(url,fn)=>{if(url==='/api/viral')route=fn;}},null,{
+    clock:()=>clock, retrieve:async()=>{
+      const result=responses[calls++];
+      if(result instanceof Error)throw result;
+      return result;
+    }
+  });
+  const get=refresh=>new Promise(resolve=>route({query:{refresh}},{set(){},json:resolve}));
+  assert.equal((await get()).added,0);
+  assert.equal((await get()).refreshed,false);
+  clock+=1000;
+  const fresh=await get('1');
+  assert.equal(fresh.items.length,2);
+  assert.deepEqual(fresh.newIds,['YouTube:'+second.id]);
+  assert.equal(fresh.added,1);
+  clock+=1000;
+  const failed=await get('1');
+  assert.equal(failed.successful,false);
+  assert.equal(failed.lastSuccessfulAt,fresh.at);
+  assert.equal(failed.added,0);
+  assert.ok(failed.items.every(item=>item.retained));
+  assert.equal((await get('1')).items.length,1);
+  assert.equal((await get('1')).added,0);
+  assert.equal(calls,5);
+});
+
+test('Gemengde bronchecks onderscheiden redirect, limiet, tijdelijke fout, time-out en leeg profiel',async t=>{
+  const attempts=new Map();
+  t.mock.method(globalThis,'fetch',async(input,opts)=>{
+    const url=new URL(input), key=url.hostname+url.pathname;
+    attempts.set(key,(attempts.get(key)||0)+1);
+    if(url.hostname==='www.youtube.com'){
+      if(url.pathname==='/@KaiCenatLive/shorts' && !url.search) {
+        assert.equal(opts.redirect,'manual');
+        return Response.redirect('https://consent.youtube.com/m');
+      }
+      if(url.pathname==='/@Jynxzi/shorts'){
+        if(attempts.get(key)===1)return new Response('',{status:503});
+        throw new DOMException('timeout','TimeoutError');
+      }
+      if(url.pathname==='/@KaiCenatLive/shorts')return new Response('<meta itemprop="identifier" content="UCvCfpQXRXdJdL07pzTIA6Cw"><script>var ytInitialData = {};</script>');
+      if(url.pathname==='/@tarik/shorts')return new Response(
+        '<meta itemprop="identifier" content="UCTbtlMEiBfs0zZLQyJzR0Uw"><script>var ytInitialData = '+
+        JSON.stringify({contents:{twoColumnBrowseResultsRenderer:{tabs:[{tabRenderer:{
+          selected:true,endpoint:{commandMetadata:{webCommandMetadata:{url:'/@tarik/shorts'}}},
+          content:{richGridRenderer:{contents:[]}}
+        }}]}}})+';</script>');
+      return new Response('',{status:429});
+    }
+    if(url.hostname==='consent.youtube.com')return Response.redirect('https://www.youtube.com/@KaiCenatLive/shorts?return=1');
+    return new Response('',{status:404});
+  });
+  const result=await collect({clock:()=>now,credentials:{}});
+  assert.equal(result.diagnostics.YouTube.status,'partial');
+  assert.equal(result.diagnostics.YouTube.success,true);
+  assert.equal(result.diagnostics.YouTube.count,0);
+  assert.equal(attempts.get('www.youtube.com/@Jynxzi/shorts'),2);
+  assert.equal(attempts.get('www.youtube.com/@IShowSpeed/shorts'),1);
+  assert.ok(result.diagnostics.YouTube.checks.some(c=>c.source==='Jynxzi'&&c.status==='timeout'));
+  assert.ok(result.diagnostics.YouTube.checks.some(c=>c.source==='KaiCenatLive'&&c.status==='format'));
+  assert.ok(result.diagnostics.YouTube.failures.some(c=>c.code==='rate_limit'));
+  assert.equal(result.diagnostics.TikTok.status,'not_found');
+});
+
+test('Twitch-test valideert lokaal token, controleert Helix en geeft geen geheime gegevens terug',async t=>{
+  const {testTwitch}=require('../lib/viral-feed');
+  let returned='fixture', paths=[];
+  t.mock.method(globalThis,'fetch',async(input,options)=>{
+    const url=new URL(input);
+    paths.push(url.pathname);
+    assert.equal(options.headers.Authorization,'Bearer fixture-token');
+    assert.equal(url.searchParams.has('token'),false);
+    if(url.hostname==='id.twitch.tv')return Response.json({client_id:returned,expires_in:3600});
+    assert.equal(options.headers['Client-Id'],'fixture');
+    return Response.json({data:url.pathname.endsWith('/users')?[{id:'100'}]:[]});
+  });
+  assert.equal((await testTwitch({})).status,'missing');
+  assert.deepEqual(paths,[]);
+  const credentials={clientId:'fixture',token:'fixture-token'};
+  const ok=await testTwitch(credentials);
+  assert.equal(ok.status,'ok');
+  assert.equal(ok.count,0);
+  assert.deepEqual(paths,['/oauth2/validate','/helix/users','/helix/clips']);
+  returned='different';
+  assert.equal((await testTwitch(credentials)).status,'auth');
+  assert.doesNotMatch(JSON.stringify(ok),/fixture/);
+});
+
+test('Na herstart herkent de feed eerdere kaarten en behoudt die bij uitval', async()=>{
+  let route, snapshot, clock=now;
+  const store={load:()=>snapshot,save:value=>{snapshot=structuredClone(value);}};
+  const app={get:(url,fn)=>{if(url==='/api/viral')route=fn;}};
+  const get=()=>new Promise(resolve=>route({query:{refresh:'1'}},{set(){},json:resolve}));
+  const first=fixture(1,'Films',2), second=fixture(2,'Series',1);
+  register(app,null,{store,clock:()=>clock,retrieve:async()=>({items:[first]})});
+  await get();
+  assert.ok(snapshot);
+  clock+=1000;
+  register(app,null,{store,clock:()=>clock,retrieve:async()=>{throw Error('offline');}});
+  assert.equal((await get()).items[0].retained,true);
+  clock+=1000;
+  register(app,null,{store,clock:()=>clock,retrieve:async()=>({items:[first,second]})});
+  assert.deepEqual((await get()).newIds,['YouTube:'+second.id]);
 });

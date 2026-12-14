@@ -1,3 +1,7 @@
+if(require.main===module){
+ require('./scripts/launcher').main();
+ return;
+}
 const express=require('express');
 const multer=require('multer');
 const {Transform,pipeline}=require('node:stream');
@@ -17,6 +21,7 @@ const {durationOf,segmentsFor,studioOptions,withMontage}=require('./lib/editor')
 const {openingQuestion,sparseSegment,timestampedSegments}=require('./lib/short-captions');
 const {setTimeout:delay}=require('node:timers/promises');
 const {analyzeSpeech}=require('./lib/semantic');
+const {detectLanguage,estimateWords}=require('./lib/speech');
 const cinematic=require('./lib/cinematic');
 const watermark=require('./lib/watermark');
 const ROOT=__dirname;
@@ -30,7 +35,7 @@ db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS records(id TEXT PRI
 const all=kind=>db.prepare('SELECT body FROM records WHERE kind=?').all(kind).map(r=>JSON.parse(r.body));
 const get=(id,kind)=>{if(typeof id!=='string'||!id)return null;const r=db.prepare('SELECT body FROM records WHERE id=? AND kind=?').get(id,kind);return r?JSON.parse(r.body):null;};
 const save=(kind,o)=>db.prepare('INSERT OR REPLACE INTO records VALUES(?,?,?)').run(o.id,kind,JSON.stringify(o));
-const controllers=new Map(), monitors=new Map(), broadcasts=new Map();
+const controllers=new Map(), monitors=new Map(), broadcasts=new Map(), liveAudience=new Map();
 const settingsId='resource-settings';
 let settings=resources.validate(get(settingsId,'settings')?.values);
 const disk=resources.storage(DATA,()=>settings);
@@ -47,11 +52,24 @@ const newest=(a,b)=>String(b.created||'').localeCompare(String(a.created||'')) |
 const {presets,presetSettings}=require('./lib/short-presets');
 const finishing=require('./lib/finishing');
 const app=express();
-let ready=require.main!==module;
+let ready=true, lifecycle;
 app.use('/api',(req,res,next)=>ready?next():res.status(503).json({error:'CLIPVERSE herstelt de opgeslagen taken. Probeer het zo opnieuw.'}));
+const restart=require('./lib/update-restart').restartControl(app,{
+ get installation(){return lifecycle?.installation;},
+ get managedInstance(){return lifecycle?.instance;},
+ available:()=>Boolean(lifecycle?.connected()),
+ shutdown:()=>lifecycle.shutdown(),
+ blockers:()=>({
+  work:controllers.size||activeAnalysis.size||queue.length||Number(busy)||proxies.size,
+  monitors:monitors.size,
+  publishing:Number(publishing.busy()),
+  due:Number(all('submission').some(job=>job.waiting&&!job.reminder&&job.at<=Date.now()+120000&&job.at>Date.now()-10000))
+ })
+});
 app.use((req,res,next)=>{const origin=req.get('origin'); if(origin&&!(testRun&&/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)&&origin==='http://'+req.get('host'))&&!['http://127.0.0.1:3212','http://localhost:3212','http://127.0.0.1:3211','http://127.0.0.1:3213'].includes(origin)) return res.status(403).json({error:'Andere origin geweigerd'});res.set('X-Content-Type-Options','nosniff'); next();});
 app.use(express.json({limit:'2mb'}));
-require('./lib/publish').register(app,{get,save,all,DATA,probe:media.probe,port:testRun?0:3212,
+const publishing=require('./lib/publish').register(app,{get,save,all,DATA,probe:media.probe,port:testRun?0:3212,
+ canPoll:()=>ready&&!restart.stopping(),
  account:testRun||process.env.CLIPVERSE_TEST_DATA?require('./lib/accounts').accounts(async()=>({}),async()=>{throw Error()}):undefined});
 require('./lib/discovery').register(app,{get,save,all});
 app.get('/studio-captions.js',(req,res)=>res.sendFile(path.join(ROOT,'lib','short-captions.js')));
@@ -128,7 +146,11 @@ async function transcribe(samples,job,language,warnings){
     transcriber=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{device:'cpu',dtype:'q8',session_options:{intraOpNumThreads:whisperThreads}});
   }
   if(job)event(job,'Transcriptie','Lokale Whisper-inferentie gestart.');
-  const config={language:language==='auto'?undefined:language,task:'transcribe',chunk_length_s:30,stride_length_s:5};
+  const config={language:language==='auto'?await detectLanguage(transcriber,samples):language,task:'transcribe',chunk_length_s:30,stride_length_s:5};
+  if(job){
+   job.speechLanguage=config.language;
+   event(job,'Transcriptie','Spraaktaal: '+new Intl.DisplayNames(['nl'],{type:'language'}).of(config.language)+'.');
+  }
   let result;
   try{result=await transcriber(samples,{...config,return_timestamps:wordTimestamps?'word':true});}
   catch(error){
@@ -139,7 +161,15 @@ async function transcribe(samples,job,language,warnings){
   }
   const {segments:timed,omitted}=timestampedSegments(result.chunks||[],samples.length/16000);
   if(omitted)warnings.push('Transcriptdelen zonder geldige tijdcodes overgeslagen.');
-  if(!wordTimestamps)return timed;
+  if(!wordTimestamps){
+   let estimated=false;
+   for(const segment of timed){
+    const words=estimateWords(segment,samples);
+    if(words){Object.assign(segment,{words,timing:'estimated'});estimated=true;}
+   }
+   if(estimated)warnings.push('Woordmarkering is geschat uit de segmenttijdcode en audiopauzes.');
+   return timed;
+  }
   const segments=[];
   let phrase;
   for(const {start,end,text} of timed){
@@ -154,9 +184,9 @@ function optionsFor(body={}){
  const limits={...Object.fromEntries(Array.from({length:30},(_,i)=>[i+1,i+1])),all:Infinity,auto:5};
  const range=['auto','10-15','15-30','30-60','60-90','90-180'].includes(body.range)?body.range:'';
  const duration=range==='auto'?60:range?Number(range.split('-')[1]):Math.min(180,Math.max(5,Number(body.duration)||30));
- return {asr:body.asr!==false,language:['nl','en'].includes(body.language)?body.language:'auto',
+ return {asr:body.asr!==false,reducedMotion:body.reducedMotion===true,language:['nl','en'].includes(body.language)?body.language:'auto',
    duration,range,threshold:Math.min(100,Math.max(0,Number(body.threshold)||0)),
-   selection:Object.hasOwn(limits,body.selection)?body.selection:'auto',style:body.style==='minimal'?'minimal':'bold',preset:['context','speaker','auto','gaming','podcast','talking','reaction','funny','clean','original','high-energy'].includes(body.preset)?body.preset:'viral-streamer', limits};
+   selection:Object.hasOwn(limits,body.selection)?body.selection:'auto',style:body.style==='minimal'?'minimal':'bold',preset:['context','speaker','auto','gaming','podcast','talking','reaction','funny','clean','original','high-energy','viral-streamer'].includes(body.preset)?body.preset:'auto', limits};
 }
 const breaks=require('./lib/interruptions');
 const activeAnalysis=new Map(), autoRenders=new Map();
@@ -238,6 +268,7 @@ function finishError(job,error,signal){
  event(job,signal?.aborted?'Geannuleerd':'Fout',job.error||'Taak gestopt.');
 }
 async function analyze(job,source,options,signal){
+ const sourceSignals=job.signals??source.signals;
  activeAnalysis.set(job.id,job);
  job.started ||= new Date().toISOString();
  job.status='running';delete job.error;delete job.errorCode;save('job',job);
@@ -269,7 +300,7 @@ async function analyze(job,source,options,signal){
      if(source.media.audio){
       const audio=await media.run([...input,'-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
       const features=media.audioFeatures(audio.data);levels=features.levels;pulses=intelligence.bursts(features.samples);
-      if(options.asr)segments=await transcribe(features.samples,job,options.language,warnings);
+      if(options.asr&&levels.some(level=>level>.001))segments=await transcribe(features.samples,job,options.language,warnings);
      }
      signal?.throwIfAborted();
      const counts=new Map();
@@ -281,17 +312,21 @@ async function analyze(job,source,options,signal){
      segments=segments.filter(segment=>segment.end>segment.start && segment.text);
      if([...counts.values()].some(n=>n>=3)) warnings.push('Herhaalde ASR-tekst gevonden. Controleer de captions tegen de audio.');
      const usable=segments.filter(segment=>!sparseSegment(segment));
-     if(usable.length!==segments.length)warnings.push('Onwaarschijnlijk lange transcriptsegmenten uitgesloten van caption- en knipselectie.');
+     if(usable.length!==segments.length)warnings.push('Lange onzekere tijdcodes tellen niet mee bij highlightselectie.');
      for(const segment of usable){
-      const labels=source.signals?.speakers?.filter(s=>s.start<=offset+segment.start&&s.end>=offset+segment.end);
+      const labels=sourceSignals?.speakers?.filter(s=>s.start<=offset+segment.start&&s.end>=offset+segment.end);
       if(labels?.length===1)segment.speaker=labels[0].id;
      }
      if(settings.skipBreaks)addEvidence(job,[
       ...breaks.detect({segments:usable,levels,visuals,raw:frames.data,duration:length,offset}),
-      ...(offset===0?source.signals?.breaks||[]:[]),
+      ...(offset===0?sourceSignals?.breaks||[]:[]),
       ...(offset===0?source.providerBreaks||[]:[])
      ]);
-     const semantics=options.asr?await analyzeSpeech(usable,detail=>event(job,'Transcriptanalist',detail),settings):[];
+     let semantics=[];
+     if(options.asr&&usable.length){
+      try{semantics=await analyzeSpeech(usable,detail=>event(job,'Transcriptanalist',detail),settings);}
+      catch{signal?.throwIfAborted();warnings.push('Semantische transcriptanalyse niet beschikbaar. Selectie gebruikt de overige signalen.');}
+     }
      event(job,'Highlightselectie','Beeld, audio en transcriptgrenzen combineren.');
      const shifted=segment=>({...segment,start:offset+segment.start,end:offset+segment.end,...(segment.words?{words:segment.words.map(word=>({...word,start:offset+word.start,end:offset+word.end}))}:{})});
      const startLimit=source.liveWindow && !source.liveWindow.first ? options.duration*.35+2 : 0;
@@ -304,9 +339,10 @@ async function analyze(job,source,options,signal){
      const picked=intelligence.inspect({excluded:job.breaks?.filter(x=>x.confirmed),levels,visuals,frames:intelligence.frameStats(frames.data),
       segments:usable,semantics,duration:length,target:options.duration,range:options.range,threshold:options.threshold,offset,
       startLimit:Math.max(startLimit,offset?margin:0),endLimit:Math.min(endLimit,offset+length<source.media.duration?length-margin:length),faces:samples,pulses,
-      hasChat:source.signals?.hasChat,audience:source.signals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))});
+      hasChat:sourceSignals?.hasChat,audience:sourceSignals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))});
      const candidates=picked.map(candidate=>({...shifted(candidate),peak:offset+candidate.peak,
-      captions:candidate.captions.map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
+      captions:segments.filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
+       (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
      const chunk=segments.map(shifted).filter(segment=>segment.start>=checkpoint.transcriptEnd);
      const id=job.id+'-transcript-'+offset;
      if(long && chunk.length)save('transcript',{id,jobId:job.id,sourceId:source.id,offset,segments:chunk});
@@ -391,14 +427,36 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
    if(conflict(job,candidate)||rendered.some(other=>!conflict(job,other)&&intelligence.duplicate(other,candidate)))continue;
    signal?.throwIfAborted();
    disk.check();
+   let captions=candidate.captions;
+   const clipWarnings=[...warnings];
+   if(options.asr&&source.media.audio&&!captions.length){
+    event(job,'Transcriptie','Spraak in geselecteerd fragment opnieuw controleren.');
+    try{
+     const {data}=await media.run(['-ss',String(candidate.start),'-i',source.file,'-t',String(candidate.end-candidate.start),
+      '-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
+     const {samples,levels}=media.audioFeatures(data);
+     if(levels.some(level=>level>.001)){
+      const retry=await transcribe(samples,job,job.speechLanguage||options.language,clipWarnings);
+      const shift=cue=>({...cue,start:cue.start+candidate.start,end:cue.end+candidate.start});
+      captions=retry.filter(cue=>!sparseSegment(cue)).map(cue=>({...shift(cue),words:cue.words?.map(shift)}));
+     }
+    }catch(error){
+     signal?.throwIfAborted();
+     if(error.code==='CLIPVERSE_STORAGE')throw error;
+     clipWarnings.push('Transcriptie van dit fragment kon niet worden herhaald.');
+    }
+   }
    const guided=['context','speaker'].includes(options.preset);
    const nativePortrait=Math.abs(source.media.width*(source.media.sar||1)/source.media.height-9/16)<.001;
    const layout=guided&&nativePortrait?'fit':guided?(options.preset==='speaker'?'speaker':'blur'):['viral-streamer','gaming'].includes(options.preset)?'viral':options.preset==='auto'?'auto':['talking','podcast','reaction'].includes(options.preset)?'track':'fit';
-   const clip={...candidate,autoGenerated:true,id:crypto.randomUUID(),analysisJobId:job.id,sourceId:source.id,created:new Date().toISOString(),revision:1,layout,preset:options.preset,...(guided?{captionFont:'Arial',captionSize:options.style==='minimal'?50:76}:{}),hook:guided?(openingQuestion(candidate.captions,candidate.start,candidate.end)||'Moment op '+Math.floor(candidate.peak)+' s'):layout==='viral'?openingQuestion(candidate.captions,candidate.start,candidate.end):'',safeZone:'tiktok',emphasis:guided,color:options.preset==='funny'?'FFE491':'FFFFFF',review:'pending',captionStyle:guided?options.style:options.preset==='clean'?'minimal':'bold',denoise:['talking','podcast'].includes(options.preset),warnings:[...new Set(warnings)],title:candidate.captions.find(segment=>segment.text.length>=8)?.text.slice(0,90)||source.name,
+   const clip={...candidate,captions,autoGenerated:true,id:crypto.randomUUID(),analysisJobId:job.id,sourceId:source.id,created:new Date().toISOString(),revision:1,layout,preset:options.preset,...(guided?{captionFont:'Arial',captionSize:options.style==='minimal'?50:76}:{}),hook:guided?(openingQuestion(captions,candidate.start,candidate.end)||'Moment op '+Math.floor(candidate.peak)+' s'):layout==='viral'?openingQuestion(captions,candidate.start,candidate.end):'',safeZone:'tiktok',emphasis:guided,color:options.preset==='funny'?'FFE491':'FFFFFF',review:'pending',captionStyle:guided?options.style:options.preset==='clean'?'minimal':'bold',denoise:['talking','podcast'].includes(options.preset),warnings:[...new Set(clipWarnings)],title:captions.find(segment=>segment.text.length>=8)?.text.slice(0,90)||source.name,
     export:null,
     ...(live?{monitorId:live.monitorId,captureId:live.captureId,liveStart:live.start+candidate.start,liveEnd:live.start+candidate.end}: {})};
    Object.assign(clip,presetSettings(options.preset,options.style));
    if(guided&&nativePortrait)clip.layout='fit';
+   if(['auto','context','speaker'].includes(options.preset))Object.assign(clip,{captionProfile:'dynamic',captionOutline:0,
+    color:'FFFFFF',accent:'FFDE38',emphasis:true,wordsPerGroup:5,captionSize:options.style==='minimal'?50:62,
+    reducedMotion:options.reducedMotion});
    save('clip',clip);
    job.renderStarted ||= Date.now();
    event(job,'Video-editor','Clip '+(job.clipIds.length+1)+' van '+job.highlights+' renderen.');
@@ -450,9 +508,9 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
  const revision=clip.revision;const begun=Date.now();
  if(clip.outputRatio&&clip.outputRatio!=='9:16')clip={...clip,layout:'fit'};
  const dir=path.join(DATA,'exports');
- const adaptive=['speaker','viral'].includes(clip.layout)?await framingFor(source.file,source.media,clip,signal):null;
- const tracking=adaptive?.tracking || (['auto','track'].includes(clip.layout)?await faces.track(source.file,source.media,clip.start,clip.end,signal):null);
- let layout=adaptive?.layout || (clip.layout==='auto'?(tracking?'track':'fit'):clip.layout);
+ const adaptive=['speaker','viral','auto'].includes(clip.layout)?await framingFor(source.file,source.media,clip,signal):null;
+ const tracking=adaptive?.tracking || (clip.layout==='track'?await faces.track(source.file,source.media,clip.start,clip.end,signal):null);
+ let layout=adaptive?.layout || clip.layout;
  const stage=await fsp.mkdtemp(path.join(DATA,'tmp','render-'));
  const thumbnail=`${clip.id}-${revision}.jpg`;
  const video=`clip-${clip.id}-${revision}.mp4`;
@@ -514,6 +572,9 @@ app.get('/api/state',(req,res)=>{
   }
  }
  const clips=all('clip').sort(newest);
+ for(const clip of clips){
+  if(clip.export?.file)clip.exportMissing=!fs.existsSync(path.join(DATA,'exports',clip.export.file));
+ }
  const monitorJobs=Map.groupBy(jobs,job=>job.monitorId);
  const monitorClips=Map.groupBy(clips.filter(clip=>clip.export&&!clip.trashedAt),clip=>clip.monitorId);
  const monitorState=all('monitor').sort(newest).map(monitor=>{
@@ -525,7 +586,7 @@ app.get('/api/state',(req,res)=>{
    processing:processing?.stage,highlights:associated.reduce((sum,job)=>sum+(job.highlights||0),0),
    clips:monitorClips.get(monitor.id)?.length||0};
  });
- res.json({savedLinks:all('discovery-link').sort((a,b)=>b.updated.localeCompare(a.updated)).map(r=>r.item),sources:all('source').filter(source=>!source.temporary).sort(newest).map(({file,transcript,signals,...s})=>({...s,missing:!file||!fs.existsSync(file)})),jobs,clips:clips.filter(c=>!c.trashedAt),trash:clips.filter(c=>c.trashedAt),
+ res.json({savedLinks:all('discovery-link').sort((a,b)=>b.updated.localeCompare(a.updated)).map(r=>({...r.item,savedAt:r.updated})),sources:all('source').filter(source=>!source.temporary).sort(newest).map(({file,transcript,signals,...s})=>({...s,missing:!file||!fs.existsSync(file)})),jobs,clips:clips.filter(c=>!c.trashedAt),trash:clips.filter(c=>c.trashedAt),
   monitors:monitorState,downloads:all('download').sort(newest).slice(0,50),hardware:{cpu:os.cpus()[0].model,threads:os.availableParallelism(),ramGB:os.totalmem()/2**30,freeGB:os.freemem()/2**30},
   storage,settings,storageBytes:storage.usedBytes,capabilities:{live:ingest.hasTool(),urls:ingest.hasTool(),asr:true,faces:faces.available()}});
 });
@@ -563,7 +624,10 @@ app.post('/api/sources',upload.single('video'),async(req,res,next)=>{
   save('source',source);res.status(201).json({id:source.id});
  }catch(e){if(req.file)await fsp.unlink(req.file.path).catch(()=>{});next(e);}
 });
-require('./lib/viral-feed').register(app,DATA);
+require('./lib/viral-feed').register(app,DATA,{store:{
+ load:()=>get('viral-feed-cache','viral-feed')?.snapshot,
+ save:snapshot=>save('viral-feed',{id:'viral-feed-cache',snapshot})
+}});
 app.post('/api/sources/:id/draft',(req,res)=>{
  const s=get(req.params.id,'source');
  if(!s||s.temporary||!fs.existsSync(s.file))return res.status(404).json({error:'Bronbestand ontbreekt. Importeer de video opnieuw.'});
@@ -633,11 +697,12 @@ function cachedVideo(match){
 }
 function urlJob(body,source){
  const match=ingest.recognize(body.url);
- if(body.prepareOnly&&!source){
-  const existing=all('job').find(j=>j.prepareOnly&&['running','queued'].includes(j.status)&&j.url===match.url);
+ const signals=body.signals?{...intelligence.signals(body.signals),breaks:breaks.markers(body.signals.breaks)}:undefined;
+ if(!source){
+  const existing=all('job').find(j=>j.type==='url'&&!!j.prepareOnly===(body.prepareOnly===true)&&['running','queued'].includes(j.status)&&j.url===match.url&&JSON.stringify(j.signals)===JSON.stringify(signals));
   if(existing)return existing;
  }
- const job=newJob({type:'url',prepareOnly:body.prepareOnly===true,sourceId:source?.id,url:match.url,name:match.platform,options:optionsFor(body),progress:null});
+ const job=newJob({type:'url',prepareOnly:body.prepareOnly===true,sourceId:source?.id,url:match.url,name:match.platform,options:optionsFor(body),progress:null,signals});
  event(job,'Link herkend',match.platform+' · '+match.kind);
  startUrlJob(job,source);
  return job;
@@ -659,8 +724,8 @@ function startUrlJob(job,source){
   try{
    event(job,'Video-informatie','Bronmetadata opvragen.');
    const link=await ingest.resolveLink(job.url,signal);
-   const reuse=job.prepareOnly&&cachedVideo(link);
-   if(reuse){job.sourceId=reuse.id;return afterImport(job,reuse,signal);}
+   const reuse=cachedVideo(link);
+   if(reuse){job.sourceId=reuse.id;job.name=reuse.name;return afterImport(job,reuse,signal);}
    const {meta,raw}=await ingest.inspect(link.url,signal);
    job.name=meta.title;event(job,'Video-informatie opgehaald',meta.title);
    if(['live','offline','upcoming','processing'].includes(meta.liveStatus))throw Error('Gebruik Live Monitoring voor een actieve uitzending of wacht tot de replay beschikbaar is.');
@@ -795,6 +860,10 @@ async function monitorStream(monitor,signal){
       const id=crypto.randomUUID(),file=path.join(DATA,'tmp','live-analysis',id+'.mp4');
       const source={...meta,id,file,temporary:true,name:meta.title,created:new Date().toISOString(),
        liveWindow:{monitorId:monitor.id,captureId,start:base+start,end:base+end,first:base+start<1,final}};
+      const audience=liveAudience.get(monitor.id);
+      if(audience?.captureId===captureId)source.signals={hasChat:true,audience:audience.peaks
+       .filter(peak=>peak.time>=base+start&&peak.time<base+end)
+       .map(peak=>({...peak,time:peak.time-base-start}))};
       await fsp.rename(snapshot,file);
       db.exec('BEGIN');
       let job;
@@ -844,7 +913,7 @@ function launchMonitor(monitor){
  void monitorStream(monitor,controller.signal).catch(error=>{
   monitor.enabled=false;monitorStatus(monitor,'failed',error.message);
  }).finally(()=>{
-  monitor.finishedAt=Date.now();save('monitor',monitor);monitors.delete(monitor.id);
+  monitor.finishedAt=Date.now();save('monitor',monitor);monitors.delete(monitor.id);liveAudience.delete(monitor.id);
   restoreWatchlist();
  });
 }
@@ -873,6 +942,25 @@ app.post('/api/monitors',(req,res)=>{
  if(monitors.size<settings.channels)launchMonitor(monitor);
  else monitorStatus(monitor,'waiting','Wacht op een vrij monitoringslot.');
  res.status(202).json(monitor);
+});
+app.post('/api/monitors/:id/chat',(req,res)=>{
+ const monitor=get(req.params.id,'monitor');
+ if(!monitor||!monitors.has(monitor.id)||monitor.status!=='live')return res.sendStatus(404);
+ const {captureId,start,chat,emotes}=req.body;
+ const length=Math.max(chat?.length??0,emotes?.length??0);
+ if(captureId!==monitor.captureId||!Number.isSafeInteger(start)||start<0||
+  start+length>Math.ceil(monitor.capturedSeconds)+5)throw Error('Chatmetingen horen bij de huidige opname en gebruiken opnameseconden.');
+ const batch=intelligence.signals({chat,emotes});
+ if(!batch.hasChat)throw Error('Geef chattellingen of emotes per seconde op.');
+ const current=liveAudience.get(monitor.id);
+ const peaks=new Map((current?.captureId===captureId?current.peaks:[]).map(peak=>[peak.time,peak]));
+ for(const {time,z} of batch.audience){
+  const at=start+time;
+  if((peaks.get(at)?.z??0)<z)peaks.set(at,{time:at,z});
+ }
+ const oldest=Math.max(0,monitor.capturedSeconds-7200);
+ liveAudience.set(monitor.id,{captureId,peaks:[...peaks.values()].filter(peak=>peak.time>=oldest)});
+ res.sendStatus(204);
 });
 app.post('/api/monitors/:id/stop',(req,res)=>{
  const monitor=get(req.params.id,'monitor'),controller=monitors.get(req.params.id);
@@ -1148,7 +1236,7 @@ app.get('/api/sources/:id/frame',(req,res,next)=>{
  if(!Number.isFinite(at)||at<0||at>=source.media.duration)return res.sendStatus(400);
  const controller=new AbortController();
  res.on('close',()=>controller.abort());
- media.run(['-ss',String(at),'-i',source.file,'-frames:v','1','-vf','scale=160:-2','-f','image2pipe','-c:v','mjpeg','pipe:1'],undefined,1024**2,undefined,controller.signal)
+ return media.run(['-ss',String(at),'-i',source.file,'-frames:v','1','-vf','scale=160:-2','-f','image2pipe','-c:v','mjpeg','pipe:1'],undefined,1024**2,undefined,controller.signal)
   .then(result=>res.set('Cache-Control','private, max-age=86400').type('jpeg').send(result.data))
   .catch(error=>{if(!controller.signal.aborted)next(error);});
 });
@@ -1270,20 +1358,21 @@ app.use((err,req,res,next)=>{
  res.status(err.code==='CLIPVERSE_STORAGE'?507:400).type('json').json({error:err.message});
 });
 let recovery;
-function recover(){
- return recovery??=recoverState();
+function recover(updating=false){
+ return recovery??=recoverState(updating);
 }
-async function recoverState(){
- for(const entry of await fsp.readdir(rolling,{withFileTypes:true})){
-  if(entry.isDirectory()&&/^hls-[a-zA-Z0-9]+$/.test(entry.name))await removeScratch(rolling,path.join(rolling,entry.name));
- }
- const sources=all('source');
- const liveScratch=path.join(DATA,'tmp','live-analysis');
- const liveFiles=new Set(sources.filter(source=>source.temporary).map(source=>source.file));
- for(const entry of await fsp.readdir(liveScratch,{withFileTypes:true})){
-  if(!entry.isFile()||!/^[a-f0-9-]{36}\.mp4$/.test(entry.name))continue;
-  const file=path.join(liveScratch,entry.name);
-  if(!liveFiles.has(file))await fsp.rm(file,{force:true});
+async function recoverState(updating){
+ if(!updating){
+  for(const entry of await fsp.readdir(rolling,{withFileTypes:true})){
+   if(entry.isDirectory()&&/^hls-[a-zA-Z0-9]+$/.test(entry.name))await removeScratch(rolling,path.join(rolling,entry.name));
+  }
+  const liveScratch=path.join(DATA,'tmp','live-analysis');
+  const liveFiles=new Set(all('source').filter(source=>source.temporary).map(source=>source.file));
+  for(const entry of await fsp.readdir(liveScratch,{withFileTypes:true})){
+   if(!entry.isFile()||!/^[a-f0-9-]{36}\.mp4$/.test(entry.name))continue;
+   const file=path.join(liveScratch,entry.name);
+   if(!liveFiles.has(file))await fsp.rm(file,{force:true});
+  }
  }
  for(const job of all('job')){
   if(!['queued','running'].includes(job.status))continue;
@@ -1318,7 +1407,10 @@ async function recoverState(){
 function createServer(){
  return require('node:http').createServer({requestTimeout:0},app);
 }
-if(require.main===module)createServer().listen(process.env.CLIPVERSE_TEST_DATA==='viral'?3213:process.env.CLIPVERSE_TEST_DATA==='1'?3211:3212,'127.0.0.1',()=>{
- void recover().then(()=>{ready=true;console.log('CLIPVERSE gestart.');}).catch(error=>console.error('Herstel mislukt:',error.message));
-});
-module.exports={app,db,recover,createServer};
+async function startManaged(options){
+ lifecycle=options;
+ ready=false;
+ await recover(options.updating);
+ ready=true;
+}
+module.exports={app,db,recover,createServer,startManaged};

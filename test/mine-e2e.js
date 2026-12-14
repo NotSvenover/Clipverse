@@ -64,6 +64,20 @@ async function run(){
  const info=await media.probe(out);
  assert.ok(Math.abs(info.duration-2)<0.12);assert.equal(info.height,1920);assert.equal(info.width,1080);
  await media.run(['-v','error','-xerror','-i',out,'-map','0:v','-map','0:a','-f','null','-']);
+ const exportPath=path.join(root,'api','exports',state.clips[0].export.file);
+ await fs.rename(exportPath,path.join(root,'missing-export.mp4'));
+ assert.equal((await api('state')).clips[0].exportMissing,true);
+ const recovery=await api('clips/'+draft.id+'/export',{revision:2});
+ let restored;
+ for(let i=0;i<100;i++){
+  restored=await api('state');
+  const task=restored.jobs.find(j=>j.id===recovery.id);
+  if(task.status==='done')break;
+  assert.ok(['queued','running'].includes(task.status),task.error);
+  await pause(150);
+ }
+ assert.equal(restored.clips[0].exportMissing,false);
+ assert.equal((await fetch(base+'/api/clips/'+draft.id+'/video')).status,200);
  const stored=JSON.parse(db.prepare("SELECT body FROM records WHERE kind='source' AND id=?").get(id).body);
  await fs.rename(stored.file,path.join(root,'missing.mp4'));
  assert.equal((await api('state')).sources[0].missing,true);

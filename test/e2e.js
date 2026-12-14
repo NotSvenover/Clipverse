@@ -2,6 +2,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
+const ingest=require('../lib/ingest');
 const {probe,run,overlap}=require('../lib/media');
 const {randomUUID}=require('node:crypto');
 let base,server,db;
@@ -34,11 +35,32 @@ async function wait(id){const deadline=Date.now()+20*60*1000;while(Date.now()<de
  const form=new FormData();form.append('video',await fs.openAsBlob(file),path.basename(file));
  form.append('rights','licensed');form.append('owner','NASA');form.append('evidence','Informatieve lokale technische test. Bron https://svs.gsfc.nasa.gov/10451 ; geen endorsement of commerciele vrijgave.');
 
- const source=await request('/api/sources',{method:'POST',body:form});
- const preset=process.argv.includes('--context')?'context':process.argv.includes('--speaker')?'speaker':'viral-streamer';
+ let source;
+ const preset=process.argv.includes('--link')?'auto':process.argv.includes('--context')?'context':process.argv.includes('--speaker')?'speaker':'viral-streamer';
  const multi=process.argv.includes('--multi');
  const signals=multi?{chat:Array.from({length:57},(_,i)=>[19,43].includes(i)?20:0)}:undefined;
- const j=await post(`/api/sources/${source.id}/analyze`,{preset,signals,asr:process.argv.includes('--asr'),language:'en',duration:15,threshold:20});
+ const options={preset,signals,asr:process.argv.includes('--asr'),language:'en',duration:15,threshold:20};
+ let j;
+ if(process.argv.includes('--link')){
+  const url='https://www.youtube.com/watch?v=FlpstXNjImY';
+  const restore={inspect:ingest.inspect,download:ingest.download};
+  ingest.inspect=async()=>({meta:{...ingest.recognize(url),originalUrl:url,title:'Apollo',liveStatus:'video'},raw:{}});
+  ingest.download=async(meta,dir)=>{
+   const target=path.join(dir,'fixture.webm');
+   await fs.promises.copyFile(file,target);
+   return target;
+  };
+  try{
+   j=await post('/api/urls/generate',{...options,preset:'auto',range:'auto',language:'auto',url});
+   const result=await wait(j.id);
+   source=result.state.sources.find(s=>s.id===result.job.sourceId);
+   assert.equal(result.job.prepareOnly,false);
+   assert.ok(result.state.clips.filter(c=>c.sourceId===source.id).every(c=>c.captionProfile==='dynamic'));
+  }finally{Object.assign(ingest,restore);}
+ }else{
+  source=await request('/api/sources',{method:'POST',body:form});
+  j=await post(`/api/sources/${source.id}/analyze`,options);
+ }
  if(long){
   let early=false;
   for(let attempt=0;attempt<2400;attempt++){
@@ -52,7 +74,7 @@ async function wait(id){const deadline=Date.now()+20*60*1000;while(Date.now()<de
   assert.ok(early,'Verwacht een gevalideerde export terwijl het volgende venster nog loopt.');
  }
  const {state,job}=await wait(j.id);const clips=state.clips.filter(c=>c.sourceId===source.id);assert.ok(clips.length,'Echte bron moet kandidaten leveren');
- assert.ok(clips.every(clip=>clip.preset===preset && (preset!=='context'||clip.export.layout==='blur') && (preset==='viral-streamer'||clip.emphasis&&clip.hook) && ['track','blur'].includes(clip.export.layout)));
+ assert.ok(clips.every(clip=>clip.preset===preset && (preset!=='context'||clip.export.layout==='blur') && (['viral-streamer','auto'].includes(preset)||clip.emphasis&&clip.hook) && ['track','blur'].includes(clip.export.layout)));
  if(multi)for(const clip of clips){
   const qc=await run(['-v','error','-i',path.join(outputDir,'api','exports',clip.export.file),'-f','null','-']);assert.equal(qc.log.trim(),'');
  }

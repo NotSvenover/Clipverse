@@ -32,7 +32,7 @@ studioPreset.onchange=()=>{
  const preset=studioPresets[studioPreset.value];
  if(activeDraft()&&preset)editDoc(doc=>Object.assign(doc,preset.settings,{preset:studioPreset.value}));
 };
-const defaults={reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
+const defaults={reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
 const drafts=new Map(), browserSelection=new Set(), projectSelection=new Set(), trashSelection=new Set();
 let current=null, mode='edit', selectedPart=0, windowStart=0, windowEnd=0, drag=null, waveRequest=null, projectScope='';
 const tabId=(()=> {
@@ -197,10 +197,15 @@ for(const el of settings){
   if(!activeDraft()||(el.type==='number'&&!el.checkValidity()))return;
   const value=el.type==='checkbox'?el.checked:el.type==='range'||el.type==='number'?+el.value:el.type==='color'?el.value.slice(1):el.value;
   const apply=next=>{
+   if(key==='layout'&&next.layout==='headline'&&value==='fit')next.hookEnabled=false;
    next[key]=value;
+   if(key==='layout'&&value==='headline')next.outputRatio='9:16';
+   if(key==='outputRatio'&&value!=='9:16'&&next.layout==='headline'){
+    next.layout='fit';next.hookEnabled=false;
+   }
    if(key==='captionStyle')next.captionSize=value==='minimal'?50:76;
    if(['cropX','cropY','zoom'].includes(key)&&next.layout!=='camera')next.layout='manual';
-   if(key==='blur')next.layout='blur';
+   if(key==='blur'&&next.layout!=='headline')next.layout='blur';
   };
   if(el.type==='range'){
    before??=structuredClone(activeDraft());
@@ -260,7 +265,7 @@ function editCue(event){
  const {cue,field}=event.target.dataset;if(cue===undefined)return;
  const caption=activeDraft().captions[cue];
  const value=field==='text'?event.target.value:event.target.valueAsNumber;
- const next={...caption,[field]:value};
+ const next={...caption,[field]:value,manual:true};
  if(!Number.isFinite(next.start)||!Number.isFinite(next.end)||next.start<0||next.end<=next.start||next.end>srcInfo().duration){
   event.target.setCustomValidity('Gebruik geldige tijdcodes binnen de bron.');event.target.reportValidity();return;
  }
@@ -271,10 +276,30 @@ function editCue(event){
 }
 $('#captionList').addEventListener('change',editCue);
 $('#captionList').addEventListener('input',event=>{event.target.setCustomValidity('');if(event.target.dataset.field==='text')editCue(event);});
+$('#retryCaptions')?.addEventListener('click',async event=>{
+ const button=event.currentTarget,entry=current;
+ if(!entry)return;
+ button.disabled=true;
+ const status=$('#captionRetryStatus');
+ status.textContent='Lokale transcriptie wordt voorbereid…';
+ try{
+  if(!await saveDraft(entry))throw Error('Sla de huidige montage eerst op.');
+  const result=await post('/api/clips/'+entry.id+'/transcribe',{revision:entry.revision,
+    language:$('#captionLanguage').value,translate:$('#captionTranslate').checked});
+  if(current!==entry){status.textContent='';return;}
+  if(result.captions.length)editDoc(doc=>{
+   const manual=doc.captions.filter(cue=>cue.manual);
+   const fresh=result.captions.filter(cue=>!manual.some(item=>item.start<cue.end&&item.end>cue.start));
+   doc.captions=[...manual,...fresh].sort((a,b)=>a.start-b.start);
+  });
+  status.textContent=[result.captions.length?'Nieuw transcript geladen.':'Geen bruikbare spraak gevonden. Controleer de bestaande tekst.',...result.warnings].join(' ');
+ }catch(problem){status.textContent=problem.message;}
+ finally{button.disabled=false;}
+});
 $('#addCaption').onclick=()=>{
  const start=Math.max(0,Math.min(video.currentTime,srcInfo().duration-.1));
  const end=Math.min(srcInfo().duration,start+2);
- editDoc(doc=>doc.captions.push({start,end,text:''}));paintCaptions();
+ editDoc(doc=>doc.captions.push({start,end,text:'',manual:true}));paintCaptions();
  $('#captionList textarea:last-child')?.focus();
 };
 
@@ -346,9 +371,10 @@ function drawFrame(){
   const box=useFraming&&framingAsset.camera||clipFraming.manual(doc,w/h);
   ctx.drawImage(video,w*box.x,h*box.y,w*box.w,h*box.h,0,0,540,384);
   cover(0,384,540,576);
- }else if(layout==='blur'||layout==='viral'||layout==='speaker'){
+ }else if(layout==='blur'||layout==='headline'||layout==='viral'||layout==='speaker'){
   ctx.filter='blur('+(doc.blur??22)+'px) brightness(.77)';cover(-24,-24,588,1008);ctx.filter='none';
-  fit(0,0,540,960);
+  if(layout==='headline')fit(0,240,540,480);
+  else fit(0,0,540,960);
  }else if(layout==='split'){
   fit(0,0,540,540);fit(0,540,540,420,video.videoWidth/2,video.videoHeight/2,video.videoWidth/2,video.videoHeight/2);
  }else if(layout==='manual')cover(0,0,540,960,doc.cropX,doc.cropY,doc.zoom);
@@ -361,16 +387,18 @@ function drawFrame(){
   cover(0,0,540,960,available>0?clamp((video.videoWidth*center-width/2)/available,0,1):.5);
  }else if(layout==='crop')cover(0,0,540,960);
  else fit(0,0,540,960);
- const elapsed=elapsedAt(t,segments);
+ const elapsed=elapsedAt(t,segments)/(doc.speed??1);
  const relevant=segments.some(p=>t>=p.start&&t<p.end);
  if(!relevant)return;
- const key=JSON.stringify([layout,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
+ const key=JSON.stringify([layout,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
  if(key!==captionPreview.key){
   const first=segments[0],last=segments.at(-1),cut=segments.some((p,i)=>i&&p.start>segments[i-1].end);
   const clip={...doc,layout,start:first.start,end:last.end};
-  if(cut){
-   clip.start=0;clip.end=durationOf(doc);
-   clip.captions=clipverseCaptions.montageCaptions(doc);
+  if(cut||(doc.speed??1)!==1){
+   const speed=doc.speed??1;
+   clip.start=0;clip.end=durationOf(doc)/speed;
+   const scale=cue=>({...cue,start:cue.start/speed,end:cue.end/speed});
+   clip.captions=clipverseCaptions.montageCaptions(doc).map(cue=>({...scale(cue),words:cue.words?.map(scale)}));
   }
   captionPreview={key,events:clipverseCaptions.captionsFor(clip).preview};
  }
@@ -378,7 +406,7 @@ function drawFrame(){
   if(elapsed<cue.from||elapsed>=cue.to)continue;
   const position=cue.text.match(/\\pos\((\d+),(\d+)\)\\fs(\d+)/);
   if(!position)continue;
-  const [,px,py,fs]=position,x=px/2,y=py/2,size=fs/2,hook=cue.style==='Hook';
+  const [,px,py,fs]=position,x=px/2,y=py/2,size=fs/2,headline=cue.style==='Headline',hook=headline||cue.style==='Hook';
   const lines=cue.text.split('\\N');
   const growth=!hook&&cue.text.includes('\\t(')?Math.min(1,(elapsed-cue.from)/.12):1;
   ctx.save();
@@ -388,23 +416,23 @@ function drawFrame(){
   else if(!hook)ctx.scale(.83+.04*growth,.96+.04*growth);
   ctx.font='bold '+size+'px "'+(hook?'Arial':doc.captionFont||'Arial')+'"';
   ctx.textBaseline='middle';ctx.textAlign='left';ctx.lineJoin='round';
-  if(hook){
+  if(hook&&!headline){
    const h=lines.length*33+18;
    ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect(safe.left+5-x,safe.top-y,540-safe.left-safe.right-10,h,12);ctx.fill();
   }
   lines.forEach((line,i)=>{
-   const lineY=hook?(i-(lines.length-1)/2)*33:-(lines.length-i-.5)*size;
+   const lineY=hook?(i-(lines.length-1)/2)*(headline?size:33):-(lines.length-i-.5)*size;
    const text=line.replace(/\{[^}]*\}/g,'');
    const left=-ctx.measureText(text).width/2;
    if(!hook&&doc.captionOutline!==0){
     ctx.strokeStyle='#000';ctx.lineWidth=doc.captionOutline??7;ctx.strokeText(text,left,lineY);
    }
-   if(dynamic){
+   if(dynamic||headline){
     ctx.shadowColor='rgba(0,0,0,.68)';ctx.shadowBlur=3;ctx.shadowOffsetY=2;
    }
    let offset=left;
    for(const [index,part] of line.replace(/\{(?!\\1c)[^}]*\}/g,'').split(/\{\\1c(?:&H[0-9A-Fa-f]{6}&)?\}/).entries()){
-    ctx.fillStyle=hook?'#101010':index%2?'#'+(doc.accent||'dfcc4c'):'#'+doc.color;
+    ctx.fillStyle=headline?(index%2?'#ffde38':'#fff'):hook?'#101010':index%2?'#'+(doc.accent||'dfcc4c'):'#'+doc.color;
     ctx.fillText(part,offset,lineY);offset+=ctx.measureText(part).width;
    }
   });

@@ -84,10 +84,10 @@
   </div>
   <aside class="studioPane inspector"><h2>Montage</h2>
    <fieldset id="studioSettings" disabled>
-   <label>Herkadrering<select data-setting="layout"><option value="speaker">Spreker volgen</option><option value="viral">Gameplay + automatische facecam</option><option value="camera">Facecam handmatig · X, Y en zoom</option><option value="auto">Automatisch</option><option value="manual">Handmatige uitsnede</option><option value="track">Gezicht volgen</option><option value="fit">Volledig beeld</option><option value="blur">Volledig + bewegende blur</option><option value="crop">Centrale uitsnede</option><option value="split">Split-screen</option></select></label>
+   <label>Herkadrering<select data-setting="layout"><option value="speaker">Spreker volgen</option><option value="viral">Gameplay + automatische facecam</option><option value="camera">Facecam handmatig · X, Y en zoom</option><option value="auto">Automatisch</option><option value="manual">Handmatige uitsnede</option><option value="track">Gezicht volgen</option><option value="fit">Volledig beeld</option><option value="headline">Volledig beeld + openingshook</option><option value="blur">Volledig + bewegende blur</option><option value="crop">Centrale uitsnede</option><option value="split">Split-screen</option></select></label>
    <div class="studioPair"><label>Horizontaal<input data-setting="cropX" type="range" min="0" max="1" step=".01"></label><label>Verticaal<input data-setting="cropY" type="range" min="0" max="1" step=".01"></label></div>
    <div class="studioPair"><label>Zoom<input data-setting="zoom" type="range" min="1" max="2" step=".01"></label><label>Vervaging<input data-setting="blur" type="range" min="4" max="35"></label></div>
-   <label>Opening · eerste 2,6 s<input type="text" data-setting="hook" maxlength="90"></label>
+   <label>Opening · eerste 2,6 s<input type="text" data-setting="hook" maxlength="90"></label><label><input type="checkbox" data-setting="hookEnabled"> Openingshook tonen</label><label>Accentwoorden (komma-gescheiden)<input data-setting="hookAccent" maxlength="90"></label>
    <label>Markeerkleur<input type="color" data-setting="accent"></label><label>Woorden per groep bij woordtiming<input type="number" min="1" max="8" data-setting="wordsPerGroup"></label><label>Veilige zones<select data-setting="safeZone"><option value="tiktok">TikTok</option><option value="shorts">YouTube Shorts</option><option value="reels">Instagram Reels</option></select></label>
    <label>Extra marge veilige zones<input data-setting="safeInset" type="range" min="0" max="120" step="4"></label>
    <details open><summary>Ondertiteling</summary><div class="studioPair">
@@ -95,6 +95,9 @@
    <label>Grootte<input data-setting="captionSize" type="number" min="38" max="100"></label><label>Omlijning<input data-setting="captionOutline" type="number" min="0" max="12"></label>
    </div><label class="inline"><input data-setting="reducedMotion" type="checkbox"> Minder beweging in ondertitels</label><label>Afstand vanaf onderkant<input data-setting="captionBottom" type="range" min="0" max="780"></label>
    <label class="inline"><input data-setting="emphasis" type="checkbox"> Woordmarkering bij woordtijdcodes</label>
+   <label>Spraaktaal<select id="captionLanguage"><option value="auto">Automatisch</option><option value="nl">Nederlands</option><option value="en">Engels</option></select></label>
+   <label><input id="captionTranslate" type="checkbox"> Vertaal naar Engels</label>
+   <button id="retryCaptions">Automatische ondertitels vernieuwen</button><p id="captionRetryStatus" role="status"></p>
    <button id="addCaption">Zin toevoegen</button><div id="captionList"></div></details>
    <details><summary>Audio en review</summary><label class="inline"><input data-setting="normalizeAudio" type="checkbox"> Audio normaliseren</label><label class="inline"><input data-setting="denoise" type="checkbox"> Ruisreductie</label><label>Review<select data-setting="review"><option value="pending">Nog beoordelen</option><option value="approved">Goedgekeurd</option><option value="rejected">Afgewezen</option></select></label></details>
    </fieldset>

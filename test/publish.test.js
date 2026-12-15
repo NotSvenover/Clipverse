@@ -147,3 +147,14 @@ test('Resumable upload controleert 308 en bytebereiken',async()=>{
  async(u,o)=>{ranges.push(o.headers['Content-Range']);return ranges.length===1?new Response(null,{status:308,headers:{Range:'bytes=0-'+(size-1)}}):Response.json({id:'video',snippet:{channelId:'a'}})});
  assert.deepEqual(ranges,['bytes 0-16777215/16777217','bytes 16777216-16777216/16777217']);
 });
+test('TikTok staat een nieuwe beoordeling alleen toe bij een interne mislukking vóór inboxlevering',async()=>{
+ const job={platform:'tiktok',remote:'fixture',delivery:'uploaded'};
+ const report=(value,reason)=>status(job,'fixture',async()=>({body:{data:{status:value,fail_reason:reason}}}));
+ await report('FAILED','internal');
+ assert.equal(job.retryable,true);
+ await report('FAILED','spam_risk');
+ assert.equal(job.retryable,false);
+ await report('SEND_TO_USER_INBOX');
+ await report('FAILED','internal');
+ assert.equal(job.retryable,false);
+});

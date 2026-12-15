@@ -18,10 +18,10 @@ const ingest=require('./lib/ingest');
 const faces=require('./lib/faces');
 const {framingFor,checkRender}=require('./lib/short-video');
 const {durationOf,segmentsFor,studioOptions,withMontage}=require('./lib/editor');
-const {openingQuestion,sparseSegment,timestampedSegments}=require('./lib/short-captions');
+const {openingQuestion,sparseSegment}=require('./lib/short-captions');
 const {setTimeout:delay}=require('node:timers/promises');
 const {analyzeSpeech}=require('./lib/semantic');
-const {detectLanguage,estimateWords}=require('./lib/speech');
+const {detectLanguage,estimateWords,assessTranscript,decodeSpeech}=require('./lib/speech');
 const cinematic=require('./lib/cinematic');
 const watermark=require('./lib/watermark');
 const ROOT=__dirname;
@@ -137,30 +137,38 @@ app.post('/api/jobs/:id/order',(req,res)=>{
  else throw Error('Onbekende wachtrijopdracht.');
  save('ordering',entry);ordering.set(job.id,entry);void drain();res.json(entry);
 });
-async function transcribe(samples,job,language,warnings){
+async function loadTranscriber(job){
   if(!transcriber||whisperThreads!==settings.cpuThreads){
     await transcriber?.dispose();transcriber=undefined;
     whisperThreads=settings.cpuThreads;
-    if(job)event(job,'Spraakmodel','Whisper tiny meertalig laden/downloaden; uitsluitend modelbestanden, geen bronvideo.');
+    if(job)event(job,'Spraakmodel','Lokaal geïnstalleerd meertalig Whisper tiny laden.');
     const {pipeline,env}=await import('@huggingface/transformers');env.cacheDir=path.join(ROOT,'data','models');
-    transcriber=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{device:'cpu',dtype:'q8',session_options:{intraOpNumThreads:whisperThreads}});
+    transcriber=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{device:'cpu',dtype:'q8',local_files_only:true,session_options:{intraOpNumThreads:whisperThreads}});
   }
+  return transcriber;
+}
+async function transcribe(samples,job,language,warnings,translate=false){
   if(job)event(job,'Transcriptie','Lokale Whisper-inferentie gestart.');
-  const config={language:language==='auto'?await detectLanguage(transcriber,samples):language,task:'transcribe',chunk_length_s:30,stride_length_s:5};
-  if(job){
-   job.speechLanguage=config.language;
-   event(job,'Transcriptie','Spraaktaal: '+new Intl.DisplayNames(['nl'],{type:'language'}).of(config.language)+'.');
-  }
+  return decodeSpeech(samples,language,{
+   detect:async audio=>detectLanguage(await loadTranscriber(job),audio),
+   onReview:message=>warnings.push(message),
+   decode:async(audio,detected,retry)=>{
+    await loadTranscriber(job);
+    return decodeWindow(audio,detected,retry,job,warnings,translate);
+   }
+  });
+}
+async function decodeWindow(samples,detected,retry,job,warnings,translate){
+  const config={language:detected,task:translate?'translate':'transcribe',num_beams:retry?3:1};
   let result;
   try{result=await transcriber(samples,{...config,return_timestamps:wordTimestamps?'word':true});}
   catch(error){
-   if(!wordTimestamps||!/cross attentions/.test(error.message))throw error;
+   if(!wordTimestamps||!/cross attentions|no `alignment_heads`/.test(error.message))throw error;
    wordTimestamps=false;
    if(job)event(job,'Transcriptie','Het lokale Whisper-model geeft tijdcodes per segment.');
    result=await transcriber(samples,{...config,return_timestamps:true});
   }
-  const {segments:timed,omitted}=timestampedSegments(result.chunks||[],samples.length/16000);
-  if(omitted)warnings.push('Transcriptdelen zonder geldige tijdcodes overgeslagen.');
+  const {segments:timed,confidence}=assessTranscript(result.chunks||[],samples,wordTimestamps);
   if(!wordTimestamps){
    let estimated=false;
    for(const segment of timed){
@@ -168,7 +176,7 @@ async function transcribe(samples,job,language,warnings){
     if(words){Object.assign(segment,{words,timing:'estimated'});estimated=true;}
    }
    if(estimated)warnings.push('Woordmarkering is geschat uit de segmenttijdcode en audiopauzes.');
-   return timed;
+   return {segments:timed,confidence};
   }
   const segments=[];
   let phrase;
@@ -178,7 +186,7 @@ async function transcribe(samples,job,language,warnings){
    }
    phrase.text+=(phrase.text?' ':'')+text;phrase.end=end;phrase.words.push({start,end,text});
   }
-  return segments;
+  return {segments,confidence};
 }
 function optionsFor(body={}){
  const limits={...Object.fromEntries(Array.from({length:30},(_,i)=>[i+1,i+1])),all:Infinity,auto:5};
@@ -373,7 +381,7 @@ async function analyze(job,source,options,signal){
      job.analysisTotalSeconds=Math.ceil(checkpoint.workMs/1000)+job.analysisEtaSeconds;
      job.analysisPercent=Math.round(job.analysisSeconds/source.media.duration*100);
      job.checkpoint=checkpoint;
-     if(!long)source.transcript=transcript;
+     if(!long){source.transcript=transcript;source.transcriptJobId=job.id;}
      source.transcriptWarnings=[...new Set([...(source.transcriptWarnings||[]),...warnings])];
      warnings.length=0;
      save('source',source);save('job',job);
@@ -436,7 +444,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
       '-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
      const {samples,levels}=media.audioFeatures(data);
      if(levels.some(level=>level>.001)){
-      const retry=await transcribe(samples,job,job.speechLanguage||options.language,clipWarnings);
+      const retry=await transcribe(samples,job,options.language,clipWarnings);
       const shift=cue=>({...cue,start:cue.start+candidate.start,end:cue.end+candidate.start});
       captions=retry.filter(cue=>!sparseSegment(cue)).map(cue=>({...shift(cue),words:cue.words?.map(shift)}));
      }
@@ -1012,10 +1020,37 @@ app.patch('/api/clips/:id',(req,res)=>{
  const captions=req.body.captions;
  if(!Array.isArray(captions)||captions.length>500||captions.some(x=>!x||!Number.isFinite(x.start)||!Number.isFinite(x.end)||x.start<0||x.end<=x.start||x.end>s.media.duration||typeof x.text!=='string'||x.text.length>2000||(x.words!==undefined&&(!Array.isArray(x.words)||x.words.length>100||x.words.some(word=>!word||!Number.isFinite(word.start)||!Number.isFinite(word.end)||typeof word.text!=='string'||word.text.length>200)))))return res.status(400).json({error:'Ongeldige captions. Gebruik bronseconden en eind > begin.'});
  if(req.body.hook!==undefined&&(typeof req.body.hook!=='string'||req.body.hook.length>90))return res.status(400).json({error:'Openingshook maximaal 90 tekens.'});
- Object.assign(c,{...studioOptions(req.body,c),preset:(Object.hasOwn(presets,req.body.preset)||['context','auto','gaming','talking','reaction'].includes(req.body.preset))?req.body.preset:c.preset,start,end,segments,captions,hook:req.body.hook??c.hook,safeZone:req.body.safeZone==='reels'?'reels':req.body.safeZone==='shorts'?'shorts':req.body.safeZone==='tiktok'?'tiktok':c.safeZone,emphasis:typeof req.body.emphasis==='boolean'?req.body.emphasis:c.emphasis,layout:['speaker','viral','blur','auto','crop','track','split','camera','manual'].includes(req.body.layout)?req.body.layout:'fit',color:/^[A-Fa-f0-9]{6}$/.test(req.body.color)?req.body.color:'FFFFFF',review:['approved','rejected'].includes(req.body.review)?req.body.review:'pending',captionStyle:req.body.captionStyle==='minimal'?'minimal':'bold',denoise:req.body.denoise===true,revision:c.revision+1});
+ Object.assign(c,{...studioOptions(req.body,c),preset:(Object.hasOwn(presets,req.body.preset)||['context','auto','gaming','talking','reaction'].includes(req.body.preset))?req.body.preset:c.preset,start,end,segments,captions,hook:req.body.hook??c.hook,safeZone:req.body.safeZone==='reels'?'reels':req.body.safeZone==='shorts'?'shorts':req.body.safeZone==='tiktok'?'tiktok':c.safeZone,emphasis:typeof req.body.emphasis==='boolean'?req.body.emphasis:c.emphasis,layout:['speaker','viral','blur','headline','auto','crop','track','split','camera','manual'].includes(req.body.layout)?req.body.layout:'fit',color:/^[A-Fa-f0-9]{6}$/.test(req.body.color)?req.body.color:'FFFFFF',review:['approved','rejected'].includes(req.body.review)?req.body.review:'pending',captionStyle:req.body.captionStyle==='minimal'?'minimal':'bold',denoise:req.body.denoise===true,revision:c.revision+1});
  const result=db.prepare("UPDATE records SET body=? WHERE kind='clip' AND id=? AND json_extract(body,'$.revision')=? AND json_extract(body,'$.trashedAt') IS NULL").run(JSON.stringify(c),c.id,c.revision-1);
  if(!result.changes)return res.status(409).json({error:'Een andere editor heeft deze clip gewijzigd.',clip:get(c.id,'clip')});
  res.json(c);
+});
+app.post('/api/clips/:id/transcribe',async(req,res)=>{
+ const clip=get(req.params.id,'clip');
+ if(!clip||clip.trashedAt)return res.sendStatus(404);
+ const source=get(clip.sourceId,'source');
+ if(!source?.media?.audio)return res.status(400).json({error:'Deze clip heeft geen audiospoor.'});
+ if(clip.revision!==req.body.revision)return res.status(409).json({error:'Laad de huidige revisie.'});
+ const ranges=clip.segments??[{start:clip.start,end:clip.end}];
+ const language=['nl','en'].includes(req.body.language)?req.body.language:'auto';
+ const abort=new AbortController();
+ res.on('close',()=>abort.abort());
+ try{
+  const result=await enqueue(async()=>{
+   const captions=[],warnings=[];
+   for(const {start,end} of ranges){
+    const {data}=await media.run(['-ss',String(start),'-i',source.file,'-t',String(end-start),
+     '-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,abort.signal);
+    const segments=await transcribe(media.audioFeatures(data).samples,null,language,warnings,req.body.translate===true);
+    const shift=cue=>({...cue,start:cue.start+start,end:Math.min(end,cue.end+start)});
+    captions.push(...segments.map(cue=>({...shift(cue),words:cue.words?.map(shift)})).filter(cue=>cue.end>cue.start));
+   }
+   return {captions,warnings:[...new Set(warnings)]};
+  });
+  const latest=get(clip.id,'clip');
+  if(latest?.revision!==clip.revision||latest.trashedAt)return res.status(409).json({error:'De clip is tijdens de transcriptie gewijzigd.'});
+  res.json(result);
+ }catch(error){if(!abort.signal.aborted)throw error;}
 });
 function requestRender(preview){
  return (req,res)=>{
@@ -1180,14 +1215,7 @@ app.post('/api/cinematic/suggest',async(req,res)=>{
  let captionWarning;
  try{
   const draft=await enqueue(()=>cinematic.suggest(source,req.body,music,abort.signal,async(from,to)=>{
-   let transcript=source.transcript;
-   if(!transcript?.length){
-    const completed=all('job').filter(job=>job.sourceId===source.id&&job.status==='done'&&job.checkpoint?.transcriptCount).sort(newest)[0];
-    if(completed)transcript=all('transcript').filter(chunk=>chunk.jobId===completed.id&&chunk.offset<to&&chunk.offset+240>from)
-     .flatMap(chunk=>chunk.segments);
-   }
-   transcript=transcript?.filter(segment=>segment.end>from&&segment.start<to) || [];
-   if(transcript.length || !req.body.asr || !source.media.audio)return transcript;
+   if(!req.body.asr || !source.media.audio)return [];
    try{
     const {data}=await media.run(['-ss',String(from),'-i',source.file,'-t',String(to-from),
      '-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,2*1024**2,undefined,abort.signal);

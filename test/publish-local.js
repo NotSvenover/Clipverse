@@ -43,7 +43,12 @@ const server=createServer().listen(0,'127.0.0.1');
  title.value='Bewaren';$('#planForm').oninput({target:title});
  await click('[data-action=save]');
  for(const [i,p] of ['youtube','tiktok'].entries()){
+  const video=$('#planPanel video');
   await click('[data-action=pick][data-arg="'+i+'"]');
+  assert.equal($('#planPanel video'),video);
+  assert.equal(document.querySelectorAll('#planPanel video').length,1);
+  assert.equal(Boolean($('[data-action=cover]')),p==='youtube');
+  assert.match($('#planPanel').textContent,i?/ontvangt alleen de MP4/:/Stel reacties en playlist in YouTube Studio in/);
   assert.equal($('#planPanel a[target="_blank"]').getAttribute('href'),'https://www.'+p+'.com/upload');
   const download=await fetch(origin+$('#planPanel a[download]').getAttribute('href'));
   assert.equal(download.status,200);

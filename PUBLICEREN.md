@@ -23,6 +23,22 @@ Open een actuele MP4 via **Publiceren** in de editor of bibliotheek. Controleer 
 
 ## Technische bronnen
 
+### Audit en mogelijkheden
+
+Bibliotheek en editor openen beide `openPublication` in `public/planner.js`. De planner opent hetzelfde formulier voor opgeslagen concepten en opdrachten. `lib/planner.js` bewaart conceptversies en bevestigingen. `lib/publish.js` verstuurt de gecontroleerde MP4 en verwerkt de platformstatus. `lib/accounts.js` verzorgt desktop-OAuth via PKCE en gebruikt de bestaande Windows-kluis. Er is één gekoppeld account per platform.
+
+| Instelling | YouTube Shorts | TikTok-inbox |
+| --- | --- | --- |
+| Tekst | Titel en beschrijving met hashtags gaan mee | Tekstvoorstel kopiëren en in TikTok invullen |
+| Privacy en verklaringen | Zichtbaarheid, doelgroep voor kinderen, betaalde promotie en synthetische inhoud gaan mee | Stel zichtbaarheid, doelgroep en verklaringen in TikTok in |
+| Reacties en interacties | Reactie-instellingen beheren in YouTube Studio | Reacties, Duet en Stitch beheren in TikTok |
+| Omslag | Kies een frame en download dit als JPEG. Google ondersteunt aangepaste Shorts-miniaturen via `thumbnails.set` na verwerking. CLIPVERSE laat toepassing over aan YouTube Studio | Gebruik het framevoorstel als referentie voor de keuze in TikTok |
+| Planning | Privé-upload, daarna publicatie via `status.publishAt` met planningsrechten | Lokale herinnering of getimede inboxlevering. Open de melding en rond plaatsing zelf af in TikTok |
+
+[YouTube video-instellingen](https://developers.google.com/youtube/data/reference/rest/v3/videos) · [YouTube Shorts-miniaturen](https://developers.google.com/youtube/data/reference/rest/v3/thumbnails/set) · [TikTok-inbox](https://developers.tiktok.com/docs/en/content-posting-api-reference-upload-video/) · [TikTok desktop Login Kit](https://developers.tiktok.com/docs/en/login-kit-desktop) · [TikTok-scopes](https://developers.tiktok.com/docs/en/tiktok-api-scopes)
+
+Bij een bevestigde TikTok-status `FAILED` met reden `internal` kan de gebruiker de poging opnieuw beoordelen zolang er geen inboxlevering of publicatie is waargenomen. Een nieuwe poging vereist opnieuw expliciete goedkeuring. Beleid- en autorisatiefouten krijgen geen automatische herpoging. Bij een onzekere uitkomst blijft de combinatie van bestandshash, platform en account geblokkeerd. Controleer de bestaande poging via haar platform-ID of controleer de dienst zelf als het ID ontbreekt. [TikTok-status en herpogingen](https://developers.tiktok.com/docs/en/content-posting-api-track-post-status)
+
 [Google desktop OAuth](https://developers.google.com/identity/protocols/oauth2/native-app) · [videos.insert](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert) · [YouTube resumable protocol](https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol) · [Shorts](https://support.google.com/youtube/answer/15424877) · [TikTok desktop OAuth](https://developers.tiktok.com/doc/login-kit-desktop) · [TikTok-tokenbeheer](https://developers.tiktok.com/doc/oauth-user-access-token-management) · [Inbox](https://developers.tiktok.com/doc/content-posting-api-reference-upload-video) · [Bestandsoverdracht](https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide) · [Verwerkingsstatus](https://developers.tiktok.com/doc/content-posting-api-reference-get-video-status)
 
 ## Lokale controles

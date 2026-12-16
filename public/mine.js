@@ -24,7 +24,7 @@
  }
  window.renderMine=()=>{render(false);render(true)};
  let removed=false;
- $('#mineBin').onclick=()=>{removed=!removed;$('#mineBin').textContent=removed?'Terug naar Mijn clips':'Verwijderde bronnen';render(true)};
+ $('#mineBin').onclick=()=>{removed=!removed;$('#mineBin').textContent=removed?'Terug naar Mijn clips':'Prullenbak';render(true)};
  function render(mine){
   const urls=new Set(), entries=[];
   const normalize=v=>v.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
@@ -35,7 +35,7 @@
   function card(s,html){
    if(mine&&(s.media||s.mineId)){
     if(Boolean(s.mineHidden)!==removed)return;
-    const controls=(!removed&&s.media&&!s.missing?'<button data-auto-source="'+esc(s.id)+'">Automatisch clips maken</button>':'')+'<button data-hide-source="'+esc(s.mineId||s.id)+'">'+(removed?'Terugzetten':'Verwijderen uit Mijn clips')+'</button>';
+    const controls=(!removed&&s.media&&!s.missing?'<button data-auto-source="'+esc(s.id)+'">Automatisch clips maken</button>':'')+'<button data-hide-source="'+esc(s.mineId||s.id)+'">'+(removed?'Terugzetten':'Naar prullenbak')+'</button>'+(removed?'<button data-erase-mine="'+esc(s.mineId||s.id)+'">Definitief verwijderen</button>':'');
     html=html.replace('</article>',controls+'</article>');
    }
    if(filter&&filter!==(s.media?(s.missing?'missing':'local'):'link'))return;
@@ -58,12 +58,16 @@
    const id=key(s.url);if(urls.has(id))return;urls.add(id);
    card(s,
    '<article class="panel"><small>Alleen link · '+when(s.savedAt)+' '+info(s)+'</small><h3>'+name(s)+'</h3>'+original(s)+' <button data-linkpreview="'+i+'">Voorbeeld openen</button></article>');});
-  if(mine&&!removed)for(const c of state.clips.filter(exported)){
+  if(mine)for(const c of (removed?state.trash:state.clips.filter(exported))){
    const src=source(c.sourceId);
+   if(removed){
+    card({...src,media:null,title:c.title||c.hook,created:c.trashedAt},'<article class="panel"><small>Montage</small><h3>'+esc(c.title||c.hook||'Montage')+'</h3><button data-restore="'+esc(c.id)+'">Terugzetten</button><button data-purge="'+esc(c.id)+'">Definitief verwijderen</button></article>');
+    continue;
+   }
    card({...src,media:null,name:src?.name,title:c.title||c.hook,created:c.created},'<article class="panel"><video controls playsinline preload="none" poster="'+clipUrl(c,'thumbnail')+'" src="'+clipUrl(c,'video')+'?v='+c.revision+'"></video><small>Montage · '+when(c.created)+'</small><h3>'+esc(c.title||c.hook||'Montage')+'</h3><div class="actions"><button data-edit="'+c.id+'">Bewerken</button><a download href="'+clipUrl(c,'download')+'">Downloaden</a><button data-trash="'+c.id+'">Naar prullenbak</button></div></article>');
   }
   const sort=mine?$('#mineSort').value:'new';
-  update(mine?'#mineList':'#librarySources',entries.sort((a,b)=>sort==='old'?a.at-b.at:(sort==='rank'?b.rank-a.rank:0)||b.at-a.at).map(e=>e.html).join('')||(mine&&removed?'<p>Geen verwijderde bronnen gevonden.</p>':field.value?'<p>Geen bronnen gevonden. Wis je zoekopdracht.</p>':'<p>Voeg een video toe of sla een link uit Viral clips op.</p>'));
+  update(mine?'#mineList':'#librarySources',entries.sort((a,b)=>sort==='old'?a.at-b.at:(sort==='rank'?b.rank-a.rank:0)||b.at-a.at).map(e=>e.html).join('')||(mine&&removed?'<p>Geen verwijderde items gevonden.</p>':field.value?'<p>Geen bronnen gevonden. Wis je zoekopdracht.</p>':'<p>Voeg een video toe of sla een link uit Viral clips op.</p>'));
  };
  $('#mineSearch').oninput=$('#mineSort').onchange=()=>render(true);
  $('#mineAvailability').onchange=()=>window.renderMine();
@@ -183,6 +187,15 @@
  document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
+  if(d.eraseMine){
+   const id=d.eraseMine,src=source(id);
+   const versions=[...state.clips,...state.trash].filter(c=>c.sourceId===id).map(c=>c.id+'@'+c.revision).sort();
+   const label=b.closest('article').querySelector('h3').textContent;
+   if(!confirm((src?'De lokale video en alle bijbehorende montages ('+versions.length+'), inclusief exports en concepten':'Deze opgeslagen link')+' definitief verwijderen?\n\n'+label+'\n\nDit kan niet ongedaan worden gemaakt.'))return;
+   b.disabled=true;
+   post('/api/mine/purge',{id,confirm:id,versions}).then(freshState).then(()=>window.renderMine()).catch(err=>alert(err.message)).finally(()=>b.disabled=false);
+   return;
+  }
   if(d.hideSource||d.autoSource){
    b.disabled=true;
    (async()=>{

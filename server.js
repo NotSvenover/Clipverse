@@ -1141,32 +1141,66 @@ app.post('/api/clips/:id/duplicate',(req,res)=>{
  }
  res.status(201).json(copy);
 });
-function purgeClips(ids){
- if(!Array.isArray(ids)||!ids.length||ids.length>250||ids.some(id=>typeof id!=='string'))throw Error('Kies 1–250 clips.');
+app.post('/api/mine/purge',(req,res)=>{
+ const {id,confirm,versions}=req.body||{};
+ if(!id||typeof id!=='string'||confirm!==id||!get('mine:'+id,'mine-visibility')?.hidden)
+  return res.status(400).json({error:'Verplaats dit item eerst naar de prullenbak en bevestig het verwijderen.'});
+ const source=get(id,'source');
+ if(!source&&!get(id,'discovery-link'))return res.sendStatus(404);
+ const children=source?all('clip').filter(c=>c.sourceId===id):[];
+ if(JSON.stringify(versions)!==JSON.stringify(children.map(c=>c.id+'@'+c.revision).sort()))
+  return res.status(409).json({error:'Montages gewijzigd. Vernieuw de pagina.'});
+ if(source&&(source.liveWindow||source.temporary||proxies.has(id)||all('job').some(j=>j.sourceId===id&&['running','queued','waiting'].includes(j.status))))
+  return res.status(409).json({error:'Wacht tot de bronverwerking klaar is.'});
+ purgeClips(children.map(c=>c.id),{id,source});
+ res.json({id});
+});
+function purgeClips(ids,mine=null){
+ if(!mine&&(!Array.isArray(ids)||!ids.length||ids.length>250||ids.some(id=>typeof id!=='string')))throw Error('Kies 1–250 clips.');
  const clips=[...new Set(ids)].map(id=>get(id,'clip'));
- if(clips.some(c=>!c?.trashedAt))throw Error('Alle clips moeten in de prullenbak staan.');
+ if(all('submission').some(j=>ids.includes(j.clip)&&(j.running||j.waiting)))throw Error('Wacht tot de upload klaar is.');
+ if(!mine&&clips.some(c=>!c?.trashedAt))throw Error('Alle clips moeten in de prullenbak staan.');
  if(all('job').some(job=>['queued','running'].includes(job.status)&&clips.some(c=>job.clipIds.includes(c.id)||(job.sourceId===c.sourceId&&job.type!=='export')))){
   throw Error('Wacht tot de clipverwerking klaar is.');
  }
  const dir=path.join(DATA,'exports');
  const prefixes=clips.flatMap(c=>[c.id+'-','clip-'+c.id+'-','captions-'+c.id+'-','preview-clip-'+c.id+'-']);
  const files=fs.readdirSync(dir).filter(name=>prefixes.some(prefix=>name.startsWith(prefix)));
+ const paths=files.map(name=>path.join(dir,name));
+ if(mine?.source){
+  const {id,file,localThumbnail}=mine.source;
+  if(!/^[a-f0-9-]{36}$/i.test(id))throw Error('Ongeldige bron-ID.');
+  if(file&&fs.existsSync(file)){
+   if(path.dirname(path.resolve(file))!==path.join(DATA,'uploads')||!fs.lstatSync(file).isFile())throw Error('Deze bron valt buiten de lokale uploads.');
+   if(!all('source').some(s=>s.id!==id&&s.file&&path.resolve(s.file)===path.resolve(file)))paths.push(file);
+  }
+  if(localThumbnail===id+'.jpg')paths.push(path.join(dir,localThumbnail));
+  paths.push(path.join(DATA,'tmp','browser-'+id+'.mp4'));
+ }
  const stage=fs.mkdtempSync(path.join(DATA,'tmp','purge-'));
  const moved=[];
  try{
   db.exec('BEGIN IMMEDIATE');
   try{
-   for(const name of files){
-    fs.renameSync(path.join(dir,name),path.join(stage,name));moved.push(name);
+   for(const file of paths){
+    if(!fs.existsSync(file))continue;
+    const dest=path.join(stage,String(moved.length));
+    fs.renameSync(file,dest);moved.push({file,dest});
+   }
+   if(mine){
+    const drop=db.prepare('DELETE FROM records WHERE kind=? AND id=?');
+    drop.run('mine-visibility','mine:'+mine.id);
+    drop.run(mine.source?'source':'discovery-link',mine.id);
+    if(mine.source)for(const t of all('transcript'))if(t.sourceId===mine.id)drop.run('transcript',t.id);
    }
    for(const c of clips)db.prepare("DELETE FROM records WHERE kind='clip' AND id=?").run(c.id);
    db.exec('COMMIT');
   }catch(error){
    db.exec('ROLLBACK');
-   for(const name of moved)fs.renameSync(path.join(stage,name),path.join(dir,name));
+   for(const {file,dest} of moved)fs.renameSync(dest,file);
    throw error;
   }
-  for(const name of moved)fs.rmSync(path.join(stage,name),{force:true});
+  for(const {dest} of moved)fs.rmSync(dest,{force:true});
  }finally{
   if(!fs.readdirSync(stage).length)fs.rmdirSync(stage);
  }

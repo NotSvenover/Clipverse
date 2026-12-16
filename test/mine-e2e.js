@@ -137,6 +137,20 @@ async function run(){
  const rejected=await acquire('https://youtu.be/badbadbad12');
  assert.equal(rejected.status,'failed');assert.match(rejected.error,/afspeelbare/);
  assert.equal((await api('state')).sources.length,4);
+ const purge=(id,versions)=>api('mine/purge',{id,confirm:id,versions});
+ await assert.rejects(purge(id,[]));
+ await api('mine/visibility',{id,hidden:true});
+ await assert.rejects(purge(id,[]));
+ const last=await api('state');
+ const versions=last.clips.filter(c=>c.sourceId===id).map(c=>c.id+'@'+c.revision).sort();
+ assert.ok(versions.length);
+ const filePath=JSON.parse(db.prepare("SELECT body FROM records WHERE kind='source' AND id=?").get(id).body).file;
+ await purge(id,versions);
+ await assert.rejects(fs.access(filePath));
+ assert.equal((await api('state')).clips.some(c=>c.sourceId===id),false);
+ await api('mine/visibility',{id:saved.mineId,hidden:true});
+ await purge(saved.mineId,[]);
+ assert.equal((await api('state')).savedLinks.length,1);
  console.log('OK: drie links, toestemmingscontrole, opgenomen montage, SQLite-herstart, export en bronherstel met dezelfde revisie.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(stop);

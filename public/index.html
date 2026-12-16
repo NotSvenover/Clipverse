@@ -172,6 +172,12 @@
 <section id="discover" class="view" hidden>
  <div class="heading"><h1>Viral clips</h1><button class="primary" data-addclip><svg aria-hidden="true" class="cvIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg>Zelf clip toevoegen</button><a href="#library">Mijn clips</a><button id="savedClips"><svg aria-hidden="true" class="cvIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Opgeslagen</button><button id="viralRefresh"><svg aria-hidden="true" class="cvIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg>Vernieuwen</button></div>
  <p class="muted">Recente clips uit streams, films en series.</p>
+ <form id="twitchBrowse" class="actions">
+  <button type="button" id="twitchState" title="Twitch-instellingen openen">Twitch controleren…</button>
+  <input aria-label="Twitch-kanaal" placeholder="Streamer, bijv. jynxzi" maxlength="26" pattern="@?[A-Za-z0-9_]{1,25}" required>
+  <button type="submit">Twitch-clips bekijken</button>
+  <button type="button" id="backViral" hidden>Alle viral clips</button>
+ </form>
  <details hidden id="advancedFeeds"><summary>Bronnen</summary>
  <form id="discoverSearch">
  <div class="grid">
@@ -205,7 +211,7 @@
   <div id="viralSourceChecks"></div>
   <p>TikTok controleert openbare profielen. De openbare zoekpagina levert hier geen betrouwbaar clipoverzicht.</p>
   <details>
-   <summary>Twitch instellen</summary>
+   <summary id="twitchSummary">Twitch instellen</summary>
    <p>Haal openbare clips op met een vertrouwelijke app uit de <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener noreferrer">Twitch-console</a>. Clipverse bewaart de gegevens versleuteld onder je Windows-account en vernieuwt zelf het toegangstoken.</p>
 
    <label>Client-ID <input id="helixId" autocomplete="off"></label>

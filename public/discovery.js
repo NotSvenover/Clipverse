@@ -19,6 +19,11 @@
    const section=document.createElement('details'),summary=document.createElement('summary');
    summary.textContent=platform+' · '+source.count+' gevonden · '+source.shown+' getoond'+
     (source.retained?' ('+source.retained+' behouden)':'')+' · '+source.message;
+   section.dataset.platform=platform;
+   if(platform==='Twitch'){
+    sourceChecks.dataset.twitch=source.status;
+    if(connected&&source.status==='missing')continue;
+   }
    section.append(summary);
    const detail=document.createElement('p');
    detail.textContent=source.succeeded+' van '+source.checked+' controles geslaagd.'+
@@ -52,13 +57,37 @@
   try{
    await post('/api/twitch/connect',{clientId:$('#helixId').value.trim(),secret:$('#helixSecret').value.trim()});
    await twitchButton.onclick();
+   if(search.elements.feed.value==='popular')void load('1');
   }catch(err){twitchStatus.textContent=err.message}
   finally{$('#helixSecret').value='';button.disabled=false}
  };
+ const badge=$('#twitchState'),summary=$('#twitchSummary'),back=$('#backViral');
+ let connected=false;
+ badge.onclick=()=>{
+  if(sourcePanel.hidden)back.click();
+  sourcePanel.open=true;summary.parentElement.open=true;summary.scrollIntoView({block:'center'});
+ };
+ function selectFeed(creator){
+  search.elements.platform.value=creator?'Twitch':'';
+  search.elements.creator.value=creator;
+  search.elements.feed.value=creator?'provider':'popular';
+  search.elements.sort.value=creator?'published':'';
+  back.hidden=!creator;$('#savedClips').textContent='Opgeslagen';
+  void load();
+ }
+ $('#twitchBrowse').onsubmit=e=>{e.preventDefault();selectFeed(e.currentTarget.querySelector('input').value.replace(/^@/,''))};
+ back.onclick=()=>selectFeed('');
  twitchButton.onclick=async()=>{
   twitchButton.disabled=true;twitchStatus.textContent='Helix controleren?';
-  try{const data=await api('/api/viral/twitch/test');twitchStatus.textContent=data.message;}
-  catch{twitchStatus.textContent='Verbindingstest mislukt. Controleer of de lokale studio bereikbaar is.';}
+  try{
+   const data=await api('/api/viral/twitch/test');
+   connected=data.status==='ok';
+   badge.textContent=connected?'Twitch · Verbonden':data.status==='missing'?'Twitch instellen':'Twitch controleren';
+   summary.textContent=connected?'Twitch · Verbonden · Gegevens wijzigen':'Twitch instellen';
+   twitchStatus.textContent=data.message;
+   if(connected&&sourceChecks.dataset.twitch==='missing')sourceChecks.querySelector('[data-platform="Twitch"]')?.remove();
+  }
+  catch{badge.textContent='Twitch-status onbekend';twitchStatus.textContent='Verbindingstest mislukt. Controleer of de lokale studio bereikbaar is.';}
   finally{twitchButton.disabled=false;}
  };
  function isRecent(item){
@@ -155,7 +184,9 @@
    }
    paintItems(recent?(data.items||[]).filter(isRecent):data.items||[]);
    if(!recent){
-    status.textContent=items.length?items.length+' clips':'Geen openbare of opgeslagen clips gevonden.';
+    status.textContent=feed==='provider'&&search.elements.platform.value==='Twitch'?
+     (data.errors?.join(' ')||items.length+' Twitch-clips van '+search.elements.creator.value):
+     items.length?items.length+' clips':'Geen openbare of opgeslagen clips gevonden.';
     return;
    }
    lastRecentFetch=Date.now();
@@ -295,6 +326,7 @@
   if(b.dataset.look!==undefined)show(items[b.dataset.look]);
  };
  $('#savedClips').onclick=()=>{
+  if(!back.hidden){back.hidden=true;search.elements.platform.value='';search.elements.creator.value='';search.elements.sort.value=''}
   const saved=search.elements.feed.value==='saved';
   search.elements.feed.value=saved?'popular':'saved';
   $('#savedClips').textContent=saved?'Opgeslagen':'Terug naar viral clips';
@@ -400,6 +432,7 @@
  });
  function updatePage(){
   if(location.hash==='#discover'){
+   if(!twitchButton.disabled)void twitchButton.onclick();
    void load();
    timer??=window.setInterval(()=>{
     if(!document.hidden&&search.elements.feed.value==='popular')void load('auto');

@@ -124,7 +124,7 @@ async function run(){
   throw Error('timeout');
  }
  await assert.rejects(api('discovery/import',{url:urls[0]}),/Bevestig/);
- for(const url of ['https://youtube.com/shorts/abcdefghij2','https://vm.tiktok.com/AbCd/']){
+ for(const url of ['https://youtube.com/shorts/abcdefghij2','https://vm.tiktok.com/AbCd/','https://clips.twitch.tv/ExampleClip-1234']){
   const j=await acquire(url);assert.equal(j.status,'done',j.error);
   const response=await fetch(base+'/api/sources/'+j.sourceId+'/download');
   assert.equal(response.status,200);
@@ -136,7 +136,7 @@ async function run(){
  assert.match((await acquire('https://youtu.be/adadadadad1')).error,/advertentie/);
  const rejected=await acquire('https://youtu.be/badbadbad12');
  assert.equal(rejected.status,'failed');assert.match(rejected.error,/afspeelbare/);
- assert.equal((await api('state')).sources.length,3);
- console.log('OK: twee links, toestemmingscontrole, opgenomen montage, SQLite-herstart, export en bronherstel met dezelfde revisie.');
+ assert.equal((await api('state')).sources.length,4);
+ console.log('OK: drie links, toestemmingscontrole, opgenomen montage, SQLite-herstart, export en bronherstel met dezelfde revisie.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(stop);

@@ -124,7 +124,7 @@
  const linked=item=>state?.sources?.find(s=>s.media&&!s.watermarkParent&&matchesSource(s,item)&&!s.missing);
  const missingSource=item=>state?.sources?.find(s=>s.missing&&!s.watermarkParent&&matchesSource(s,item));
  const availability=item=>linked(item)?'Lokaal beschikbaar':
-  missingSource(item)?'Lokaal bestand ontbreekt':'Alleen link';
+  missingSource(item)?'Lokaal bestand ontbreekt':twitchSlug(item)?'Twitch · Voorbeeld en download':'Alleen link';
  const viewCount=item=>Number.isFinite(item.views)?number.format(item.views)+' weergaven':'Weergaven onbekend';
  const contextFor=item=>[item.category,item.platform,item.creator,published(item),viewCount(item)].filter(Boolean);
  function next(){
@@ -139,7 +139,7 @@
     (shownFeed==='popular'&&newIds.has(identifier(item))?'<p class="viralBadge">Nieuw</p>':'')+
     (item.retained?'<p class="viralBadge">Eerder gecontroleerd</p>':'')+
     (item.badge?'<p class="viralBadge">'+esc(item.badge)+'</p>':'')+
-    '<p>'+availability(item)+'</p><div>'+(['YouTube','TikTok'].includes(item.platform)?'<button data-get="'+i+'">Downloaden</button>':'')+'<button data-look="'+i+'">Voorbeeld openen</button><button data-saveviral="'+i+'">Link opslaan</button></div></div>';
+    '<p>'+availability(item)+'</p><div>'+(downloadable(item)?'<button data-get="'+i+'">Downloaden</button>':'')+'<button data-look="'+i+'">Voorbeeld openen</button><button data-saveviral="'+i+'">Link opslaan</button></div></div>';
    const img=card.querySelector('img');if(img)img.onerror=()=>img.remove();
    grid.append(card);
   }
@@ -238,11 +238,19 @@
   if(!state.clips.some(c=>c.id===draft.id))throw Error('Concept kon niet worden geladen.');
   studioOpen(draft.id);
  }
+ function twitchSlug(item){
+  return item.platform==='Twitch'&&/^clip-[\w-]{1,150}$/.test(item.id)?item.id.slice(5):null;
+ }
+ function downloadable(item){
+  return ['YouTube','TikTok'].includes(item.platform)||Boolean(twitchSlug(item));
+ }
  function show(item){
+  const slug=twitchSlug(item);
+  if(slug)item={...item,preview:'https://clips.twitch.tv/embed?clip='+slug};
   if(importing){detail.scrollIntoView?.();return}
   detail.hidden=false;
   const saved=linked(item),missing=missingSource(item);
-  detail.innerHTML='<div class="viralDetail"><div class="discovery-embed"></div><div><button data-close>Sluiten ×</button><h2 id="discoverTitle">'+esc(item.title||item.creator||item.platform)+'</h2><p>'+esc(item.creator||item.platform)+'</p><p><a target="_blank" rel="noopener noreferrer" href="'+safeUrl(item.url)+'">Open originele video ↗</a></p><p data-preview-info>'+availability(item)+'</p><p>Toestemming: '+(saved?.authorization==='user-confirmed'||saved?.authorized===true?'Bevestigd door gebruiker':'Niet vastgelegd')+'</p><div class="actions">'+(saved?'<button data-mode="edit">Bewerken</button><button data-mode="mark">Watermerk</button><button data-mode="download">Downloaden</button><button data-mode="place">Plaatsing voorbereiden</button>':['YouTube','TikTok'].includes(item.platform)?'<button class="primary" data-mode="download">Downloaden</button>':'')+'<button data-save>Link opslaan</button></div><p data-note role="status"></p><button data-file>Eigen bestand koppelen</button></div></div>';
+  detail.innerHTML='<div class="viralDetail"><div class="discovery-embed"></div><div><button data-close>Sluiten ×</button><h2 id="discoverTitle">'+esc(item.title||item.creator||item.platform)+'</h2><p>'+esc(item.creator||item.platform)+'</p><p><a target="_blank" rel="noopener noreferrer" href="'+safeUrl(item.url)+'">Open originele video ↗</a></p><p data-preview-info>'+availability(item)+'</p><p>Toestemming: '+(saved?.authorization==='user-confirmed'||saved?.authorized===true?'Bevestigd door gebruiker':'Niet vastgelegd')+'</p><div class="actions">'+(saved?'<button data-mode="edit">Bewerken</button><button data-mode="mark">Watermerk</button><button data-mode="download">Downloaden</button><button data-mode="place">Plaatsing voorbereiden</button>':downloadable(item)?'<button class="primary" data-mode="download">Downloaden</button>':'')+'<button data-save>Link opslaan</button></div><p data-note role="status"></p><button data-file>Eigen bestand koppelen</button></div></div>';
   if(missing&&!saved)detail.querySelector('[data-file]').textContent='Bestand opnieuw koppelen';
   const context=document.createElement('p');
   context.textContent=[...contextFor(item),item.ranking,item.classification,item.language,...(item.notes||[])].filter(Boolean).join(' · ');
@@ -265,6 +273,13 @@
    frame.title='Preview '+item.platform;
    frame.src=clipPreview?item.preview+'&parent='+encodeURIComponent(location.hostname)+'&autoplay=false':item.preview;
    frame.allowFullscreen=true;
+   if(clipPreview){
+    frame.style.cssText='width:100%;aspect-ratio:16/9;min-height:240px;border:0';
+    frame.allow='autoplay; fullscreen; picture-in-picture';
+    const local=document.createElement('button');
+    local.dataset.mode='watch';local.textContent='Geen beeld? Lokaal afspelen';
+    info.after(local);
+   }
    frame.referrerPolicy='strict-origin-when-cross-origin';
    if(item.platform==='TikTok'){
     const watch=document.createElement('button');watch.dataset.mode='watch';watch.textContent='Video ophalen en hier kijken';watch.className='primary'
@@ -291,7 +306,7 @@
     if(b.dataset.mode==='watch'){
      importing=true;
      const clip=existing||await window.obtainVideo(item.url,msg);
-     if(clip&&location.hash==='#discover'){playLocal(clip.id);msg.textContent='Druk op afspelen.'}
+     if(clip&&location.hash==='#discover'){importing=false;show(item);detail.querySelector('video')?.play().catch(()=>{})}
      return;
     }
     if(!existing&&b.dataset.mode==='download'){

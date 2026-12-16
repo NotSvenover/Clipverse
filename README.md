@@ -1,5 +1,13 @@
 # CLIPVERSE Studio
 
+## Bijwerken op Windows
+
+1. Laat taken afronden en sluit de toepassing, inclusief het bijbehorende servervenster.
+2. Dubbelklik op **Bijwerken.cmd** in de programmamap. Ontbreekt het bestand bij een oude installatie? [Sla Bijwerken.cmd op](https://raw.githubusercontent.com/NotSvenover/Clipverse/main/Bijwerken.cmd) naast `start-clipverse.cmd` via **Link opslaan als**. Controleer dat de naam niet eindigt op .txt.
+3. Bevestig met **j** en Enter. Start na afloop de toepassing zoals gewoonlijk.
+
+De updater vereist Node.js 24+ en internet. Hij gebruikt de openbare main-versie. Bij een Git-clone moet main schoon zijn en vooruit kunnen zonder samenvoegconflicten. Bij een ZIP-installatie worden afwijkende programmabestanden vervangen na een reservekopie in `%LOCALAPPDATA%\ClipverseUpdates`. Extra bestanden blijven staan. Controleer alleen de versie met `.\Bijwerken.cmd --check`.
+
 CLIPVERSE verwerkt lokale opnamen en ondersteunde YouTube- en Twitch-bronnen tot verticale MP4-clips. Analyse, transcriptie, montage en opslag draaien lokaal. De applicatie luistert op `127.0.0.1`.
 
 ## Starten op Windows x64

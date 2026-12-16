@@ -71,7 +71,9 @@ app.use(express.json({limit:'2mb'}));
 const publishing=require('./lib/publish').register(app,{get,save,all,DATA,probe:media.probe,port:testRun?0:3212,
  canPoll:()=>ready&&!restart.stopping(),
  account:testRun||process.env.CLIPVERSE_TEST_DATA?require('./lib/accounts').accounts(async()=>({}),async()=>{throw Error()}):undefined});
-require('./lib/discovery').register(app,{get,save,all});
+const twitchAccess=testRun||process.env.CLIPVERSE_TEST_DATA?null:require('./lib/twitch-access').access();
+if(twitchAccess)app.post('/api/twitch/connect',twitchAccess.connect);
+require('./lib/discovery').register(app,{get,save,all},twitchAccess?.get);
 app.get('/studio-captions.js',(req,res)=>res.sendFile(path.join(ROOT,'lib','short-captions.js')));
 app.get('/api/short-presets',(req,res)=>res.json(presets));
 const studioVersion=()=>[__filename,...fs.readdirSync(path.join(ROOT,'lib')).filter(n=>n.endsWith('.js')).map(n=>path.join(ROOT,'lib',n))].map(f=>fs.statSync(f).mtimeMs).join('-');
@@ -141,9 +143,12 @@ async function loadTranscriber(job){
   if(!transcriber||whisperThreads!==settings.cpuThreads){
     await transcriber?.dispose();transcriber=undefined;
     whisperThreads=settings.cpuThreads;
-    if(job)event(job,'Spraakmodel','Lokaal geïnstalleerd meertalig Whisper tiny laden.');
+
     const {pipeline,env}=await import('@huggingface/transformers');env.cacheDir=path.join(ROOT,'data','models');
-    transcriber=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{device:'cpu',dtype:'q8',local_files_only:true,session_options:{intraOpNumThreads:whisperThreads}});
+    const loadSpeech=size=>pipeline('automatic-speech-recognition','onnx-community/whisper-'+size,{device:'cpu',dtype:'q8',local_files_only:true,session_options:{intraOpNumThreads:whisperThreads}});
+    let size='small';
+    try{transcriber=await loadSpeech(size)}catch{size='tiny';transcriber=await loadSpeech(size)}
+    if(job)event(job,'Spraakmodel','Whisper '+size+' geladen.');
   }
   return transcriber;
 }
@@ -569,6 +574,15 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
  }
 }
 app.get('/api/hardware',async(req,res)=>res.json(await require('./lib/hardware').usage()));
+app.post('/api/mine/visibility',(req,res)=>{
+ const {id,hidden}=req.body||{};
+ if(typeof id!=='string'||typeof hidden!=='boolean')return res.sendStatus(400);
+ for(const kind of ['source','discovery-link']){
+  const row=get(id,kind);
+  if(row){save('mine-visibility',{id:'mine:'+id,hidden});return res.json({hidden})}
+ }
+ res.sendStatus(404);
+});
 app.get('/api/state',(req,res)=>{
  const storage=disk.snapshot(true);
  const jobs=all('job').sort(newest);
@@ -596,7 +610,8 @@ app.get('/api/state',(req,res)=>{
    processing:processing?.stage,highlights:associated.reduce((sum,job)=>sum+(job.highlights||0),0),
    clips:monitorClips.get(monitor.id)?.length||0};
  });
- res.json({savedLinks:all('discovery-link').sort((a,b)=>b.updated.localeCompare(a.updated)).map(r=>({...r.item,savedAt:r.updated})),sources:all('source').filter(source=>!source.temporary).sort(newest).map(({file,transcript,signals,...s})=>({...s,missing:!file||!fs.existsSync(file)})),jobs,clips:clips.filter(c=>!c.trashedAt),trash:clips.filter(c=>c.trashedAt),
+ const removed=new Set(all('mine-visibility').filter(row=>row.hidden).map(row=>row.id.slice(5)));
+ res.json({savedLinks:all('discovery-link').sort((a,b)=>b.updated.localeCompare(a.updated)).map(r=>({...r.item,mineId:r.id,mineHidden:removed.has(r.id),savedAt:r.updated})),sources:all('source').filter(source=>!source.temporary).sort(newest).map(({file,transcript,signals,...s})=>({...s,mineHidden:removed.has(s.id),missing:!file||!fs.existsSync(file)})),jobs,clips:clips.filter(c=>!c.trashedAt),trash:clips.filter(c=>c.trashedAt),
   monitors:monitorState,downloads:all('download').sort(newest).slice(0,50),hardware:{cpu:os.cpus()[0].model,threads:os.availableParallelism(),ramGB:os.totalmem()/2**30,freeGB:os.freemem()/2**30},
   storage,settings,storageBytes:storage.usedBytes,capabilities:{live:ingest.hasTool(),urls:ingest.hasTool(),asr:true,faces:faces.available()}});
 });
@@ -646,7 +661,7 @@ app.post('/api/sources',upload.single('video'),async(req,res,next)=>{
   save('source',source);res.status(201).json({id:source.id});
  }catch(e){if(req.file)await fsp.unlink(req.file.path).catch(()=>{});next(e);}
 });
-require('./lib/viral-feed').register(app,DATA,{store:{
+require('./lib/viral-feed').register(app,DATA,{getTwitch:twitchAccess?.get,store:{
  load:()=>get('viral-feed-cache','viral-feed')?.snapshot,
  save:snapshot=>save('viral-feed',{id:'viral-feed-cache',snapshot})
 }});

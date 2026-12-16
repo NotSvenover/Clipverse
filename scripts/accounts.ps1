@@ -1,4 +1,4 @@
-param([ValidateSet('youtube','tiktok')][string]$Service,[ValidateSet('setup','read','write','clear')][string]$Action='setup')
+param([ValidateSet('youtube','tiktok','twitch')][string]$Service,[ValidateSet('setup','read','write','clear')][string]$Action='setup')
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Security
 $root=Join-Path $env:LOCALAPPDATA 'Clipverse\Accounts'

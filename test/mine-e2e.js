@@ -43,9 +43,16 @@ async function run(){
  await assert.rejects(api('sources',form),/Bevestig/);
  form.set('authorized','yes');
  const {id}=await api('sources',form);
+ const saved=(await api('state')).savedLinks[0];
+ for(const hidden of [true,false]){
+  for(const key of [id,saved.mineId])await api('mine/visibility',{id:key,hidden});
+  const snapshot=await api('state');
+  assert.equal(snapshot.sources.find(s=>s.id===id).mineHidden,hidden);
+  assert.equal(snapshot.savedLinks.find(s=>s.mineId===saved.mineId).mineHidden,hidden);
+ }
  const draft=await api('sources/'+id+'/draft',{});
  const edit=await fetch(base+'/api/clips/'+draft.id,{method:'PATCH',headers:{'content-type':'application/json'},
-  body:JSON.stringify({revision:1,start:0.5,end:2.5,hook:'Eigen clip',captions:[],layout:'fit'})});
+  body:JSON.stringify({revision:1,start:0.5,end:2.5,hook:'Eigen clip',hideCaptions:true,eraseSubtitles:true,eraseY:65,eraseH:10,captions:[],layout:'fit'})});
  assert.equal(edit.status,200);
  const job=await api('clips/'+draft.id+'/export',{revision:2});
  for(let i=0;i<300;i++){

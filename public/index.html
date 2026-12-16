@@ -54,7 +54,7 @@
 <p>Twitch- en Kick-chat via een externe koppeling vereist platformtoegang. De monitor kan al aangeleverde chatmetingen verwerken.</p></section>
 <section id="projects" class="view" hidden><h1>Projecten</h1><div id="projectFilters"></div><section class="panel"><h2>Projectclips</h2><label>Project<select id="projectClipPicker"></select></label><div id="projectClipList"></div></section><div id="sourceList" class="projectGrid"></div><section class="panel"><h2>Verwerkingsgeschiedenis</h2><div id="history"></div></section></section>
 <section id="insights" class="view" hidden><h1>Statistieken</h1><p>Je lokale bibliotheek, zonder clips in de prullenbak.</p><div id="libraryStats"></div></section>
-<section class="view" id="mine" hidden><div class="heading"><h1>Mijn clips</h1><button data-addclip class="primary">Video toevoegen</button></div>
+<section class="view" id="mine" hidden><div class="heading"><h1>Mijn clips</h1><button id="mineBin">Verwijderde bronnen</button><button data-addclip class="primary">Video toevoegen</button></div>
 <div class="actions"><label>Zoeken<input type="search" id="mineSearch" placeholder="Titel, maker of platform"></label><label>Sorteren<select id="mineSort"><option value="new">Nieuwste eerst</option><option value="old">Oudste eerst</option><option value="rank">Relevantie</option></select></label></div><div id="mineList" class="projectGrid mineGrid"></div></section>
 <section id="library" class="view" hidden><div class="heading"><h1>Bibliotheek</h1><button class="primary" data-addclip><svg aria-hidden="true" class="cvIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg>Zelf clip toevoegen</button><button id="downloadAll">Download alles</button></div>
 <div class="actions"><label>Zoek in Mijn clips en montages<input id="clipSearch" type="search"></label><button id="resetSearch">Zoekopdracht wissen</button></div><h2>Mijn clips</h2><label>Beschikbaarheid<select id="mineAvailability"><option value="">Alle bronnen</option><option value="link">Alleen link</option><option value="local">Lokaal beschikbaar</option><option value="missing">Lokaal bestand ontbreekt</option></select></label><div id="librarySources" class="projectGrid mineGrid"><p>Clips laden...</p></div><h2>Montages en exports</h2><div class="panel libraryPanel">
@@ -95,6 +95,7 @@
    <label>Grootte<input data-setting="captionSize" type="number" min="38" max="100"></label><label>Omlijning<input data-setting="captionOutline" type="number" min="0" max="12"></label>
    </div><label class="inline"><input data-setting="reducedMotion" type="checkbox"> Minder beweging in ondertitels</label><label>Afstand vanaf onderkant<input data-setting="captionBottom" type="range" min="0" max="780"></label>
    <label class="inline"><input data-setting="emphasis" type="checkbox"> Woordmarkering bij woordtijdcodes</label>
+   <label><input type="checkbox" data-setting="hideCaptions"> Ondertitelspoor uit</label><details><summary>Ingebrande tekst wegwerken</summary><p>Bij export reconstrueren we een strook uit de pixels erboven en eronder. Dit kan vervaging geven. Het origineel blijft intact.</p><label><input type="checkbox" data-setting="eraseSubtitles"> Tekststrook herstellen</label><label>Vanaf boven (%)<input type="number" min="1" max="96" data-setting="eraseY"></label><label>Hoogte (%)<input type="number" min="2" max="30" data-setting="eraseH"></label></details>
    <label>Spraaktaal<select id="captionLanguage"><option value="auto">Automatisch</option><option value="nl">Nederlands</option><option value="en">Engels</option></select></label>
    <label><input id="captionTranslate" type="checkbox"> Vertaal naar Engels</label>
    <button id="retryCaptions">Automatische ondertitels vernieuwen</button><p id="captionRetryStatus" role="status"></p>
@@ -205,8 +206,11 @@
   <p>TikTok controleert openbare profielen. De openbare zoekpagina levert hier geen betrouwbaar clipoverzicht.</p>
   <details>
    <summary>Twitch instellen</summary>
-   <p>Gebruik de Client-ID van je Twitch-app en een geldig app-toegangstoken via de lokale procesvariabelen <code>CLIPVERSE_TWITCH_CLIENT_ID</code> en <code>CLIPVERSE_TWITCH_ACCESS_TOKEN</code>. Start de studio met deze variabelen wanneer dat uitkomt.</p>
-   <p><a href="https://dev.twitch.tv/docs/authentication/register-app/" target="_blank" rel="noopener noreferrer">App registreren</a> ? <a href="https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#client-credentials-grant-flow" target="_blank" rel="noopener noreferrer">App-toegangstoken aanvragen</a></p>
+   <p>Haal openbare clips op met een vertrouwelijke app uit de <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener noreferrer">Twitch-console</a>. Clipverse bewaart de gegevens versleuteld onder je Windows-account en vernieuwt zelf het toegangstoken.</p>
+
+   <label>Client-ID <input id="helixId" autocomplete="off"></label>
+   <label>Client secret <input id="helixSecret" type="password" autocomplete="new-password"></label>
+   <button id="helixConnect" type="button">Twitch koppelen</button>
    <button id="testViralTwitch" type="button">Verbinding testen</button>
    <p id="viralTwitchStatus" role="status"></p>
   </details>

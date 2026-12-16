@@ -23,6 +23,8 @@
   return '<div class="actions">'+directButtons(s.id)+'<button class="primary" data-place-source="'+s.id+'">Plaatsen</button>'+download(s)+(mine?'':mp4)+'<button data-wmsource="'+s.id+'">Watermerk</button></div>';
  }
  window.renderMine=()=>{render(false);render(true)};
+ let removed=false;
+ $('#mineBin').onclick=()=>{removed=!removed;$('#mineBin').textContent=removed?'Terug naar Mijn clips':'Verwijderde bronnen';render(true)};
  function render(mine){
   const urls=new Set(), entries=[];
   const normalize=v=>v.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
@@ -31,6 +33,11 @@
   const words=query.split(/\s+/);
   const filter=mine?'':$('#mineAvailability').value;
   function card(s,html){
+   if(mine&&(s.media||s.mineId)){
+    if(Boolean(s.mineHidden)!==removed)return;
+    const controls=(!removed&&s.media&&!s.missing?'<button data-auto-source="'+esc(s.id)+'">Automatisch clips maken</button>':'')+'<button data-hide-source="'+esc(s.mineId||s.id)+'">'+(removed?'Terugzetten':'Verwijderen uit Mijn clips')+'</button>';
+    html=html.replace('</article>',controls+'</article>');
+   }
    if(filter&&filter!==(s.media?(s.missing?'missing':'local'):'link'))return;
    const text=normalize([s.title,s.name,s.creator,s.owner,s.platform,origin(s)].join(' '));
    if(words.every(w=>text.includes(w)))entries.push({rank:query?(normalize(s.title||s.name||'').startsWith(query)?3:text.includes(query)?2:1):0,at:Date.parse(s.savedAt||s.created)||0,html});
@@ -51,12 +58,12 @@
    const id=key(s.url);if(urls.has(id))return;urls.add(id);
    card(s,
    '<article class="panel"><small>Alleen link · '+when(s.savedAt)+' '+info(s)+'</small><h3>'+name(s)+'</h3>'+original(s)+' <button data-linkpreview="'+i+'">Voorbeeld openen</button></article>');});
-  if(mine)for(const c of state.clips.filter(exported)){
+  if(mine&&!removed)for(const c of state.clips.filter(exported)){
    const src=source(c.sourceId);
-   card({...src,name:src?.name,title:c.title||c.hook,created:c.created},'<article class="panel"><video controls playsinline preload="none" poster="'+clipUrl(c,'thumbnail')+'" src="'+clipUrl(c,'video')+'?v='+c.revision+'"></video><small>Montage · '+when(c.created)+'</small><h3>'+esc(c.title||c.hook||'Montage')+'</h3><div class="actions"><button data-edit="'+c.id+'">Bewerken</button><a download href="'+clipUrl(c,'download')+'">Downloaden</a></div></article>');
+   card({...src,media:null,name:src?.name,title:c.title||c.hook,created:c.created},'<article class="panel"><video controls playsinline preload="none" poster="'+clipUrl(c,'thumbnail')+'" src="'+clipUrl(c,'video')+'?v='+c.revision+'"></video><small>Montage · '+when(c.created)+'</small><h3>'+esc(c.title||c.hook||'Montage')+'</h3><div class="actions"><button data-edit="'+c.id+'">Bewerken</button><a download href="'+clipUrl(c,'download')+'">Downloaden</a><button data-trash="'+c.id+'">Naar prullenbak</button></div></article>');
   }
   const sort=mine?$('#mineSort').value:'new';
-  update(mine?'#mineList':'#librarySources',entries.sort((a,b)=>sort==='old'?a.at-b.at:(sort==='rank'?b.rank-a.rank:0)||b.at-a.at).map(e=>e.html).join('')||(field.value?'<p>Geen bronnen gevonden. Wis je zoekopdracht.</p>':'<p>Voeg een video toe of sla een link uit Viral clips op.</p>'));
+  update(mine?'#mineList':'#librarySources',entries.sort((a,b)=>sort==='old'?a.at-b.at:(sort==='rank'?b.rank-a.rank:0)||b.at-a.at).map(e=>e.html).join('')||(mine&&removed?'<p>Geen verwijderde bronnen gevonden.</p>':field.value?'<p>Geen bronnen gevonden. Wis je zoekopdracht.</p>':'<p>Voeg een video toe of sla een link uit Viral clips op.</p>'));
  };
  $('#mineSearch').oninput=$('#mineSort').onchange=()=>render(true);
  $('#mineAvailability').onchange=()=>window.renderMine();
@@ -176,6 +183,14 @@
  document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
+  if(d.hideSource||d.autoSource){
+   b.disabled=true;
+   (async()=>{
+    if(d.autoSource){await post('/api/sources/'+d.autoSource+'/analyze',options());location.hash='queue'}
+    else await post('/api/mine/visibility',{id:d.hideSource,hidden:!removed});
+    await freshState();window.renderMine();
+   })().catch(err=>alert(err.message)).finally(()=>b.disabled=false);
+  }
   if('addclip' in d)window.addOwnClip();
   if(d.linkpreview)window.addOwnClip(state.savedLinks[d.linkpreview]);
   if(d.watchsource){window.addOwnClip();local(source(d.watchsource))}

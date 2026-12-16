@@ -46,6 +46,15 @@
   }
  }
  const twitchButton=$('#testViralTwitch'),twitchStatus=$('#viralTwitchStatus');
+ $('#helixConnect').onclick=async e=>{
+  const button=e.currentTarget;button.disabled=true;
+  twitchStatus.textContent='Twitch controleren…';
+  try{
+   await post('/api/twitch/connect',{clientId:$('#helixId').value.trim(),secret:$('#helixSecret').value.trim()});
+   await twitchButton.onclick();
+  }catch(err){twitchStatus.textContent=err.message}
+  finally{$('#helixSecret').value='';button.disabled=false}
+ };
  twitchButton.onclick=async()=>{
   twitchButton.disabled=true;twitchStatus.textContent='Helix controleren?';
   try{const data=await api('/api/viral/twitch/test');twitchStatus.textContent=data.message;}

@@ -250,7 +250,7 @@
   if(importing){detail.scrollIntoView?.();return}
   detail.hidden=false;
   const saved=linked(item),missing=missingSource(item);
-  detail.innerHTML='<div class="viralDetail"><div class="discovery-embed"></div><div><button data-close>Sluiten ×</button><h2 id="discoverTitle">'+esc(item.title||item.creator||item.platform)+'</h2><p>'+esc(item.creator||item.platform)+'</p><p><a target="_blank" rel="noopener noreferrer" href="'+safeUrl(item.url)+'">Open originele video ↗</a></p><p data-preview-info>'+availability(item)+'</p><p>Toestemming: '+(saved?.authorization==='user-confirmed'||saved?.authorized===true?'Bevestigd door gebruiker':'Niet vastgelegd')+'</p><div class="actions">'+(saved?'<button data-mode="edit">Bewerken</button><button data-mode="mark">Watermerk</button><button data-mode="download">Downloaden</button><button data-mode="place">Plaatsing voorbereiden</button>':downloadable(item)?'<button class="primary" data-mode="download">Downloaden</button>':'')+'<button data-save>Link opslaan</button></div><p data-note role="status"></p><button data-file>Eigen bestand koppelen</button></div></div>';
+  detail.innerHTML='<div class="viralDetail"><div class="discovery-embed"></div><div><button data-close>Sluiten ×</button><h2 id="discoverTitle">'+esc(item.title||item.creator||item.platform)+'</h2><p>'+esc(item.creator||item.platform)+'</p><p><a target="_blank" rel="noopener noreferrer" href="'+safeUrl(item.url)+'">Open originele video ↗</a></p><p data-preview-info>'+availability(item)+'</p><p>Toestemming: '+(saved?.authorization==='user-confirmed'||saved?.authorized===true?'Bevestigd door gebruiker':'Niet vastgelegd')+'</p><div class="actions">'+(saved||downloadable(item)?'<button data-mode="short">Automontage 9:16</button>':'')+(saved?'<button data-mode="edit">Bewerken</button><button data-mode="mark">Watermerk</button><button data-mode="download">Downloaden</button><button data-mode="place">Plaatsing voorbereiden</button>':downloadable(item)?'<button class="primary" data-mode="download">Downloaden</button>':'')+'<button data-save>Link opslaan</button></div><p data-note role="status"></p><button data-file>Eigen bestand koppelen</button></div></div>';
   if(missing&&!saved)detail.querySelector('[data-file]').textContent='Bestand opnieuw koppelen';
   const context=document.createElement('p');
   context.textContent=[...contextFor(item),item.ranking,item.classification,item.language,...(item.notes||[])].filter(Boolean).join(' · ');
@@ -303,6 +303,12 @@
     if(b.hasAttribute('data-save')){await post('/api/discovery/save',{url:item.url,referenceOnly:true});msg.textContent='Link opgeslagen in Mijn clips.';await freshState();return}
     if(!b.dataset.mode||importing)return;
     const existing=linked(item);
+    if(b.dataset.mode==='short'){
+     importing=true;
+     const clip=existing||await window.obtainVideo(item.url,msg);
+     if(clip)window.autoShort(clip.id);
+     return;
+    }
     if(b.dataset.mode==='watch'){
      importing=true;
      const clip=existing||await window.obtainVideo(item.url,msg);

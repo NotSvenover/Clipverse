@@ -8,7 +8,7 @@ function directButtons(id,range=false){
  const button=(label,version=false)=>'<button type="button" data-direct="'+esc(id)+'" data-new="'+version+'">'+label+'</button>';
  const resume=draft?button('Verder bewerken'):'';
  if(long&&range)return resume+'<label>Van (s)<input id="rangeFrom" type="number" value="0" min="0" step="any"></label><label>Tot (s)<input id="rangeTo" type="number" value="180" step="any"></label>'+button('Bereik bewerken (max. 180 s)',true);
- return resume+button(draft?'Nieuwe versie':long?'Bereik kiezen':'Bewerken',!!draft);
+ return '<button type="button" class="primary" data-short-source="'+esc(id)+'">Automontage 9:16</button>'+resume+button(draft?'Nieuwe versie':long?'Bereik kiezen':'Bewerken',!!draft);
 }
 async function quickOpen(id,newVersion=false,range=null){
  const item=source(id);
@@ -97,3 +97,86 @@ function offerPreview(match){
  };
  box.append(toggle);
 }
+
+// Keep the source and older edits intact. All cuts use source timestamps.
+(()=>{
+ const box=document.createElement('dialog');
+ box.style.cssText='max-width:min(460px,94vw);padding:24px';
+ box.innerHTML=`<form class="grid" style="grid-template-columns:1fr">
+ <h2>Automontage · TikTok &amp; Shorts</h2>
+ <p data-about></p>
+ <label>Beeld<select name="style"><option value="auto">Automatisch</option><option value="viral">Gameplay en facecam</option><option value="speaker">Spreker volgen</option><option value="blur">Volledig beeld met blur</option></select></label>
+ <div data-short>
+ <label>Jouw eigen opening<input name="intro" maxlength="90" placeholder="Wat valt jou op aan dit moment?"></label>
+ <label>Ondertiteling<select name="speech"><option value="auto">Taal herkennen</option><option value="nl">Nederlands</option><option value="en">Engels</option><option value="off">Geen nieuwe ondertitels</option></select></label>
+ <label><input type="checkbox" name="trim"> Lange spreekpauzes inkorten</label>
+ </div>
+ <p role="status"></p><div class="actions"><button type="button">Sluiten</button><button class="primary" type="submit">Montage maken</button></div>
+ </form>`;
+ document.body.append(box);
+ const form=box.querySelector('form'),fields=form.elements,note=box.querySelector('[role=status]');
+ let item,working=false;
+ box.querySelector('[type=button]').onclick=()=>box.close();
+ box.oncancel=e=>{if(working)e.preventDefault()};
+ window.autoShort=id=>{
+  if(working)return;
+  item=source(id);
+  if(!item?.media)throw Error('Koppel eerst het videobestand.');
+  form.reset();note.textContent='';
+  const long=item.media.duration>180;
+  box.querySelector('[data-short]').hidden=long;
+  box.querySelector('[data-about]').textContent=long?'Lange video · Clipverse zoekt hoogtepunten en maakt verticale clips in de wachtrij.':'Nieuwe verticale versie met aangepast geluid en woordaccenten. Controleer de tekst vóór export.';
+  box.showModal();
+ };
+ function cut(cues,duration){
+  const parts=[];let start=0;
+  for(let i=1;i<cues.length&&parts.length<23;i++){
+   const prev=cues[i-1].end,next=cues[i].start;
+   if(next-prev>=2&&next-prev<=6&&prev>start&&next<duration){
+    parts.push({start,end:prev+.35});start=next-.35;
+   }
+  }
+  return [...parts,{start,end:duration}];
+ }
+ form.onsubmit=async e=>{
+  e.preventDefault();if(working)return;
+  working=true;
+  const {id,media}=item,style=fields.style.value,language=fields.speech.value;
+  const preset=style==='viral'?'viral-streamer':style==='speaker'?'speaker':style==='blur'?'podcast':'clean';
+  for(const el of fields)el.disabled=true;
+  try{
+   note.textContent='Montage voorbereiden…';
+   if(media.duration>180){
+    await post('/api/sources/'+id+'/analyze',{...options(),preset:style==='auto'?'auto':preset,selection:'auto',asr:true,range:'15-30'});
+    box.close();location.hash='queue';return;
+   }
+   const draft=await post('/api/sources/'+id+'/draft',{newVersion:true});
+   const url='/api/clips/'+draft.id;
+   let captions=[],warning='';
+   if(media.audio&&language!=='off'){
+    note.textContent='Spraak en woordtiming lokaal analyseren…';
+    try{
+     const result=await post(url+'/transcribe',{revision:1,language});
+     captions=result.captions;
+     warning=result.warnings?.join(' ')||(!captions.length?'Geen spraak herkend.':'');
+    }catch(err){warning='Ondertiteling mislukt. '+err.message}
+   }
+   const hook=fields.intro.value.trim();
+   const layout=style==='auto'?(media.width/media.height<.61?'fit':item.platform==='Twitch'?'viral':'auto'):style;
+   const segments=cut(fields.trim.checked?captions:[],media.duration);
+   await api(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    revision:1,start:0,end:media.duration,segments,captions,layout,preset,hook,hookEnabled:!!hook,
+    outputRatio:'9:16',safeZone:'tiktok',safeInset:24,captionSize:64,captionOutline:2,captionStyle:'bold',
+    emphasis:true,wordsPerGroup:4,accent:'FFDE38',color:'FFFFFF',normalizeAudio:true,blur:24,
+    reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches
+   })});
+   await freshState();box.close();studioOpen(draft.id);
+   if(warning)alert(warning);
+  }catch(err){note.textContent=err.message}
+  finally{working=false;for(const el of fields)el.disabled=false}
+ };
+ document.addEventListener('click',e=>{
+  const button=e.target.closest('[data-short-source]');
+  if(button){button.closest('dialog')?.close();window.autoShort(button.dataset.shortSource)}
+ });
+})();

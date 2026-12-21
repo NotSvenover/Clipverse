@@ -1,6 +1,6 @@
 # Clipverse Motion Studio
 
-De voorbeeldfilm gebruikt het thema Maanlicht. Wissel met de muziekknop tussen de volledige mix en de losse stem. Dit verandert alleen het voorbeeld. Voor een stille achtergrond bij de MP4-render gebruik je een kopie van Speech.wav als Mix.wav in een eigen productiemap.
+De voorbeeldfilm opent met Sarah zonder achtergrondmuziek. Open de oude tijdlijn voor eerder opgeslagen Heart-projecten. Daar kun je de muziek aanzetten. Gebruik voor Sarah de stemcode af_sarah en geef motion-score.py de optie --voice-only. Die maakt Mix.wav met uitsluitend de vertelstem. Sla dan de stap met moonlight.py over.
 
 Het script scripts/moonlight.py neemt het pad van de productiemap met Speech.wav en timing.json als argument. Draai het na motion-score.py en vóór de render. Het vervangt Music.wav en Mix.wav met de rustige muziek voor de 23 scènes van The Night Shift.
 

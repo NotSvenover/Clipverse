@@ -211,7 +211,7 @@ function draw(canvas,story,time){
  rows.forEach((row,j)=>{
   let xx=right?edge-19-row.reduce((n,a)=>n+a.w+9,0):edge+19
   for(let a of row){
-   const f=ease((u-a.at/total*Math.max(.2,L-.48))/.095)
+   const f=i===0?1:ease((u-a.at/total*Math.max(.2,L-.48))/.095)
    if(f>0){
     g.save();g.globalAlpha=f
     const yy=106+j*45+(1-f)*6
@@ -223,7 +223,7 @@ function draw(canvas,story,time){
    xx+=a.w+9
   }
  })
- if(k===0&&mode!=='empty')box(0,0,1280,720,0,'rgba(0,0,0,'+(1-ease(u*8))+')')
+ if(i>0&&k===0&&mode!=='empty')box(0,0,1280,720,0,'rgba(0,0,0,'+(1-ease(u*8))+')')
  g.restore()
 }
 const api={layout,draw,modes}

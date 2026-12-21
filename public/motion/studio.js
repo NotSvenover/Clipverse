@@ -1,5 +1,15 @@
 const el=id=>document.getElementById(id)
 const audio=document.querySelector('audio'),canvas=document.querySelector('canvas')
+const original=new URLSearchParams(location.search).has('original')
+if(original){
+ audio.src=audio.dataset.voice
+ el('music').disabled=false
+ el('music').textContent='Muziek uit'
+ el('music').setAttribute('aria-pressed','false')
+ el('edition').textContent='Maanlicht · Heart'
+ el('version').textContent='Nieuwe tijdlijn openen'
+ el('version').href=location.pathname
+}else window.example=window.sarah
 const labels=['Bank en bed','Lampen','Groep','Terugspoelen','Telefoon','Onderzoek','Takenlijst','Klok','Leeg podium']
 Motion.modes.forEach((v,i)=>el('scene').add(new Option(labels[i],v)))
 let rows=Motion.layout(window.example),index=0,stopAt=null,localAudio
@@ -69,17 +79,18 @@ el('load').onchange=async e=>{
   rows=next;build();select(0);el('status').textContent='Project geladen.'
  }catch{el('status').textContent='Kies een opgeslagen Night Shift-project met dezelfde tijdlijn.'}
 }
-const themeTrack=audio.getAttribute('src')
+const themeTrack=audio.dataset.theme,voiceTrack=audio.getAttribute('src')
 el('music').onclick=async()=>{
- const on=el('music').getAttribute('aria-pressed')!=='true'
+ const on=original&&!localAudio&&el('music').getAttribute('aria-pressed')!=='true'
  const position=audio.currentTime,playing=!audio.paused
  stopAt=null
  audio.pause()
  if(localAudio){URL.revokeObjectURL(localAudio);localAudio=null;el('mix').value=''}
- audio.src=on?themeTrack:audio.dataset.voice
+ audio.src=on?themeTrack:voiceTrack
  audio.currentTime=position
  el('music').setAttribute('aria-pressed',String(on))
- el('music').textContent=on?'Muziek aan':'Muziek uit'
+ el('music').textContent=original?(on?'Muziek aan':'Muziek uit'):'Alleen stem'
+ el('music').disabled=!original
  el('status').textContent=on?'De stem met de muziek van Maanlicht.':'Alleen de vertelstem.'
  if(playing)try{await audio.play()}catch{el('status').textContent='Druk op afspelen om verder te luisteren.'}
 }
@@ -88,7 +99,8 @@ el('mix').onchange=e=>{
  if(localAudio)URL.revokeObjectURL(localAudio)
  stopAt=null;audio.src=localAudio=URL.createObjectURL(file)
  el('music').setAttribute('aria-pressed','false')
- el('music').textContent='Terug naar Maanlicht'
+ el('music').disabled=false
+ el('music').textContent='Terug naar de stem'
 }
 audio.onloadedmetadata=()=>{
  if(Math.abs(audio.duration-rows.at(-1).end)>.3)el('status').textContent='Let op, je audio heeft een andere lengte dan de tijdlijn.'

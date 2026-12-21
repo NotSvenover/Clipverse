@@ -3,16 +3,20 @@ import numpy as np, wave,json,sys
 R=48000
 story=json.loads(Path('script.json').read_text(encoding='utf8'))
 beats=[]; starts=[]; lens=[]; clips=[]
-time=.085
+voice_only='--voice-only' in sys.argv
+time=.035 if voice_only else .085
 for i in range(len(story)):
  x=np.fromfile(str(i)+'.raw','<f4')
  indices=np.where(abs(x)>.008)[0]
  x=x[max(0,indices[0]-840):indices[-1]+1600]
- x=np.interp(np.arange(0,len(x),.5),np.arange(len(x)),x)
+ x=np.interp(np.arange(0,len(x),.509 if voice_only else .5),np.arange(len(x)),x)
  x=x+.36*np.diff(x,prepend=0)
  x=.73*np.tanh(x*.177/(np.sqrt(np.mean(x*x))+.00001))
  starts.append(time);lens.append(len(x)/R);clips.append(x)
- time+=len(x)/R+(.85 if i==len(story)-1 else .38 if i in [3,6,7,10,11,15,19,20,21] else .19)
+ pause=.85 if i==len(story)-1 else .38 if i in [3,6,7,10,11,15,19,20,21] else .19
+ if voice_only:
+  pause=.55 if i==len(story)-1 else .04 if i in [1,14] else .27 if i in [0,3,6,7,10,11,15,19,20,21] else .115
+ time+=len(x)/R+pause
 frames=int(np.ceil(time*24));n=frames*2000
 v=np.zeros(n);m=np.zeros((n,2));fx=m.copy()
 for at,x in zip(starts,clips):v[int(at*R):int(at*R)+len(x)]=x
@@ -71,7 +75,7 @@ def write(name,data):
   f.setparams((2,2,R,0,'NONE',''));f.writeframes((np.clip(data,-.988,.988)*32767).astype('<i2').tobytes())
 write('Music',music)
 write('Speech',np.repeat(v[:,None],2,axis=1))
-write('Mix',np.tanh((music+v[:,None])*1.34))
+write('Mix',np.repeat((v*1.14)[:,None],2,axis=1) if voice_only else np.tanh((music+v[:,None])*1.34))
 Path('timing.json').write_text(json.dumps(dict(starts=starts,lens=lens,frames=frames)))
 for i,s in enumerate(story):
  s['duration']=round((starts[i+1] if i+1<len(story) else frames/24)-(starts[i] if i else 0),6)

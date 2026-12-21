@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion Studio · Clipverse</title>
+<link rel="stylesheet" href="motion.css">
+<header><a href="/#home">‹ Clipverse</a><strong>Motion Studio</strong><button id="save">Project opslaan</button></header>
+<main>
+<section>
+<canvas width="1280" height="720" aria-label="Animatievoorbeeld"></canvas>
+<audio src="night.mp3" preload="auto" controls></audio>
+<div class="between"><b>Scènes</b><span id="counter"></span></div>
+<div id="timeline"></div>
+</section>
+<aside>
+<small>THE NIGHT SHIFT</small><h2 id="number"></h2>
+<label>Beeld<select id="scene"></select></label>
+<label>Tekst in beeld<textarea id="caption" rows="3" maxlength="96"></textarea></label>
+<label>Woord met nadruk<input id="focus" maxlength="28"></label>
+<label>Accentkleur<input type="color" id="accent"></label>
+<p>Wijzigingen zie je direct. De stem en muziek blijven gelijk totdat je een nieuwe audiomix kiest.</p>
+<button id="preview">Speel scène</button>
+<button id="reset">Scène herstellen</button>
+<hr>
+<label>Project openen<input type="file" id="load" accept=".json"></label>
+<label>Eigen audiomix<input type="file" id="mix" accept="audio/*"></label>
+<p id="status" role="status">Bewaar je wijzigingen als projectbestand. Een eigen audiomix blijft een los bestand.</p>
+</aside>
+</main>
+<script src="engine.js"></script><script src="example.js"></script><script src="studio.js"></script>
+</html>

@@ -12,6 +12,7 @@ let browser;
  const realFetch=global.fetch;
  global.fetch=(url,...args)=>String(url).startsWith('https://vm.tiktok.com/')?Response.redirect('https://www.tiktok.com/@maker/video/123456789012345'):String(url).includes('/oembed?')?Response.json({title:'Fixture'}):realFetch(url,...args);
  ingest.inspect=async url=>{
+  if(url.includes('verify12345'))throw Error('Sign in to confirm you’re not a bot.');
   if(url.includes('unavailable'))throw Error('Niet beschikbaar');
   return {meta:{...ingest.recognize(url),originalUrl:url,title:'Fixture',liveStatus:'video'},raw:{formats:[{format_id:'download',url:'https://example.invalid'}]}};
  };
@@ -68,6 +69,9 @@ let browser;
  await wait(()=>location.hash==='#edit'&&currentClip()&&source(currentClip().sourceId).platform==='TikTok');
  await paste('https://www.tiktok.com/@maker/video/123456789012345');
  await click('#directActions [data-new=true]');await wait(()=>state.clips.length===3);
+ await paste('https://youtu.be/verify12345');
+ await p.waitForSelector('#recovery:visible');
+ assert.match(await p.innerText('#recognized'), /YouTube vraagt om verificatie/);
  await paste('https://youtu.be/unavailable');await p.waitForSelector('#recovery:visible');
  await p.setInputFiles('#import input[type=file]',file);
  await wait(()=>location.hash==='#edit'&&state.clips.length===4);

@@ -40,6 +40,7 @@ const settingsId='resource-settings';
 let settings=resources.validate(get(settingsId,'settings')?.values);
 const disk=resources.storage(DATA,()=>settings);
 const rolling=path.join(DATA,'tmp','rolling');
+const {clearWork, importError} = require('./lib/task-recovery');
 function removeScratch(parent,dir){
  const target=path.resolve(dir);
  if(path.dirname(target)!==parent)throw Error('Ongeldige map voor tijdelijke bestanden.');
@@ -543,7 +544,11 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
    await encode();
   }
   const {info}=quality;
-  if(!finishing.matches(info,clip,source.media)||Math.abs(info.duration-durationOf(clip))>.3)throw new Error('Uitvoercontrole mislukt: resolutie of duur wijkt af.');
+  const expectedDuration=durationOf(clip);
+  if(!finishing.matches(info,clip,source.media)||Math.abs(info.duration-expectedDuration)>.3){
+   const expectedSize=finishing.dimensions(clip,source.media).join('×');
+   throw Error(`Uitvoercontrole mislukt. Verwacht ${expectedSize}, ${expectedDuration.toFixed(2)} s. Ontvangen ${info.width}×${info.height}, ${info.duration.toFixed(2)} s.`);
+  }
   if(serveSample)return await serveSample(path.join(stage,video));
   const qualityWarnings=[...new Set([...(clip.warnings||[]),...fixes,...result.warnings,...quality.warnings])];
   const posterTime=Math.max(0,Math.min(info.duration-.1,(clip.peak??clip.start)-clip.start));
@@ -569,8 +574,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
   }
   return true;
  }finally{
-  for(const file of [captions,thumbnail,video])await fsp.rm(path.join(stage,file),{force:true});
-  await fsp.rmdir(stage);
+  await clearWork(path.join(DATA,'tmp'),stage);
  }
 }
 app.get('/api/hardware',async(req,res)=>res.json(await require('./lib/hardware').usage()));
@@ -757,10 +761,10 @@ function startUrlJob(job,source){
   if(source)return afterImport(job,source,signal);
   const dir=path.join(DATA,'tmp','import-'+job.id);
   await fsp.mkdir(dir,{recursive:true});
-  let file,id;
+  let file,id,link;
   try{
    event(job,'Video-informatie','Bronmetadata opvragen.');
-   const link=await ingest.resolveLink(job.url,signal);
+   link=await ingest.resolveLink(job.url,signal);
    const reuse=cachedVideo(link);
    if(reuse){job.sourceId=reuse.id;job.name=reuse.name;return afterImport(job,reuse,signal);}
    const {meta,raw}=await ingest.inspect(link.url,signal);
@@ -795,9 +799,14 @@ function startUrlJob(job,source){
    if(duplicate){job.sourceId=duplicate.id;return afterImport(job,duplicate,signal);}
    const item={...meta,authorization:job.authorization,providerBreaks:breaks.providerBreaks(raw),id,file,name:meta.title,created:new Date().toISOString(),media:info};
    await sourceThumbnail(item);signal.throwIfAborted();save('source',item);job.sourceId=id;event(job,'Video opgehaald','Lokale video gereed.');
+  }catch(error){
+   throw link?.platform==='YouTube' && !signal.aborted ? importError(error) : error;
   }finally{
-   if(file&&!get(id,'source'))await fsp.rm(file,{force:true});
-   await removeScratch(path.join(DATA,'tmp'),dir);
+   try {
+    if(file&&!get(id,'source'))await fsp.rm(file,{force:true});
+   }finally{
+    await clearWork(path.join(DATA,'tmp'),dir);
+   }
   }
   await afterImport(job,get(job.sourceId,'source'),signal);
  },false);

@@ -56,7 +56,7 @@ function playSource(player,item,status){
 function recoverLink(url,reason,prepareOnly=false){
  const message=/private|sign in|login|cookies|inloggen/i.test(reason)?'Dit platform vereist toegang of aanmelding.':
   /unavailable|not available|ERROR:|failed|timeout/i.test(reason)?'De video is niet openbaar beschikbaar of het platform reageert niet.':reason;
- $('#recognized').textContent=message+' Gebruik een eigen bestand als downloaden niet beschikbaar is.';
+ $('#recognized').textContent=message.startsWith('YouTube vraagt om verificatie')?message:message+' Gebruik een eigen bestand als downloaden niet beschikbaar is.';
  const box=$('#recovery');box.hidden=false;
  box.querySelector('a').href=url;
  box.querySelector('button').onclick=()=>{

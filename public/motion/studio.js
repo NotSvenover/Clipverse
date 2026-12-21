@@ -19,7 +19,7 @@ function select(i,seek=true){
  el('caption').value=s.text
  el('focus').value=s.focus
  el('scene').value=s.scene
- el('accent').value=s.accent||'#ffffff'
+ el('accent').value=s.accent||'#ffcc82'
  Array.from(el('timeline').children).forEach((b,j)=>b.setAttribute('aria-current',j===i))
  paint()
 }
@@ -69,10 +69,26 @@ el('load').onchange=async e=>{
   rows=next;build();select(0);el('status').textContent='Project geladen.'
  }catch{el('status').textContent='Kies een opgeslagen Night Shift-project met dezelfde tijdlijn.'}
 }
+const themeTrack=audio.getAttribute('src')
+el('music').onclick=async()=>{
+ const on=el('music').getAttribute('aria-pressed')!=='true'
+ const position=audio.currentTime,playing=!audio.paused
+ stopAt=null
+ audio.pause()
+ if(localAudio){URL.revokeObjectURL(localAudio);localAudio=null;el('mix').value=''}
+ audio.src=on?themeTrack:audio.dataset.voice
+ audio.currentTime=position
+ el('music').setAttribute('aria-pressed',String(on))
+ el('music').textContent=on?'Muziek aan':'Muziek uit'
+ el('status').textContent=on?'De stem met de muziek van Maanlicht.':'Alleen de vertelstem.'
+ if(playing)try{await audio.play()}catch{el('status').textContent='Druk op afspelen om verder te luisteren.'}
+}
 el('mix').onchange=e=>{
  const file=e.target.files[0];if(!file)return
  if(localAudio)URL.revokeObjectURL(localAudio)
  stopAt=null;audio.src=localAudio=URL.createObjectURL(file)
+ el('music').setAttribute('aria-pressed','false')
+ el('music').textContent='Terug naar Maanlicht'
 }
 audio.onloadedmetadata=()=>{
  if(Math.abs(audio.duration-rows.at(-1).end)>.3)el('status').textContent='Let op, je audio heeft een andere lengte dan de tijdlijn.'

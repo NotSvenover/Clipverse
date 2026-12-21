@@ -16,7 +16,7 @@ function layout(lines){
 function draw(canvas,story,time){
  const g=canvas.getContext('2d'),t=Math.max(0,time)
  const i=Math.max(0,story.findLastIndex(x=>x.start<=t)),s=story[i],u=t-s.start,L=s.duration,k=s.step,mode=s.scene
- const chapter=chapters[mode],A=s.accent||'#fff',W='#f5f6fa',dim='#999ba4',dark='#101115'
+ const chapter=chapters[mode],A=s.accent||'#ffcc82',W='#fff7e6',dim='#9aaac7',dark='#101933'
  const anch=chapter?(chapter[0]%2?815:465):mode==='bed'?810:640
  const show=ease(u*3.4),phase=t*3,pop=1-Math.exp(-7*u)*Math.cos(10*u)
  g.save();g.scale(canvas.width/1280,canvas.height/720);g.lineCap='round';g.lineJoin='round'
@@ -43,7 +43,7 @@ function draw(canvas,story,time){
   g.save();g.globalAlpha*=power
   for(let n=0;n<12;n++){
    let w=width*(.72+n*.043)
-   let a=g.createLinearGradient(0,-50,0,550);a.addColorStop(0,'#ffffff0c');a.addColorStop(1,'#ffffff01')
+   let a=g.createLinearGradient(0,-50,0,550);a.addColorStop(0,'#a5c5ff06');a.addColorStop(1,'#ffe1a802')
    g.fillStyle=a;g.beginPath();g.moveTo(x-25,-100);g.lineTo(x+25,-100);g.lineTo(x+w,540);g.lineTo(x-w,540);g.fill()
   }
   glow(x,539,width,18,'#ffffffa8');glow(x,540,width*.66,6,'#ffffffbd');glow(x,563,width*.78,44,'#ffffff22')
@@ -60,7 +60,7 @@ function draw(canvas,story,time){
    let tilt=pose==='sleep'?-.34:pose==='check'?.14:Math.sin(beat)*.04
    g.rotate(tilt)
    const body=g.createLinearGradient(-34,0,34,0)
-   ;['#74757a','#efeff2','#ffffff','#a6a7ac'].forEach((v,j)=>body.addColorStop([0,.27,.54,1][j],v))
+   ;['#54709e','#a6bfeb','#c3d6fd','#4d6591'].forEach((v,j)=>body.addColorStop([0,.27,.54,1][j],v))
    if(bright&&!mirror)glow(0,-63,78,94,'#ffffff33')
    for(const side of [-1,1]){
     let a=pose==='alarm'?2.43+Math.sin(beat*4)*.26:pose==='shrug'?1.93+Math.sin(beat)*.2:
@@ -75,7 +75,14 @@ function draw(canvas,story,time){
    let h=g.createRadialGradient(-7,-99+breath,2,0,-91+breath,26)
    h.addColorStop(0,'#fff');h.addColorStop(.58,'#dedfe4');h.addColorStop(1,'#777982')
    oval(0,-91+breath,23,23,h)
-   if(pose==='sleep')for(let q of [-1,1])line(q*8-3,-91+breath,q*8+3,-91+breath,2,dark)
+   box(-16,-102+breath,32,20,10,dark)
+   for(let q of [-1,1]){
+    const glance=pose==='check'?4:pose==='point'?-4:0
+    const blink=pose==='sleep'||Math.sin(t*2.7+delay)>.992
+    oval(q*6+glance,-92+breath,blink?3:2,blink?1:4,W)
+   }
+   box(-18,-72+breath,36,7,3,A)
+   line(-9,-68+breath,-18+Math.sin(phase)*2,-50+breath,6,A)
    g.restore()
   }g.restore()
  }
@@ -85,8 +92,26 @@ function draw(canvas,story,time){
   for(const [a,z] of [[angle,.77],[angle/12+1,.43]])line(x,y,x+Math.sin(a)*r*z,y-Math.cos(a)*r*z,3,W)
   oval(x,y,4,4,W)
  }
- box(0,0,1280,720,0,'#030304')
- glow(640,495,690,350,'#ffffff0a');line(0,540,1280,540,1,'#ffffff21')
+ const sky=g.createLinearGradient(0,0,0,720)
+ sky.addColorStop(0,'#060a19');sky.addColorStop(.74,'#152347');sky.addColorStop(.76,'#101c38');sky.addColorStop(1,'#070d1d')
+ box(0,0,1280,720,0,sky)
+ for(let j=0;j<3;j++){
+  g.beginPath()
+  g.ellipse(640,755+j*20,915,475+j*50,-.13,Math.PI,Math.PI*2)
+  g.strokeStyle='#b9ccff15';g.lineWidth=1;g.stroke()
+ }
+ for(let j=0;j<42;j++){
+  const sx=(j*337+63)%1280,sy=236+(j*83)%276
+  const r=1.6+.5*Math.sin(t*1.5+j)
+  oval(sx,sy,r,r,'#cbdcff6a')
+  if(j%9===0){line(sx-5,sy,sx+5,sy,1,'#ffdea998');line(sx,sy-5,sx,sy+5,1,'#ffdea998')}
+ }
+ line(0,540,1280,540,1,'#9cb7f347')
+ glow(640,628,90,55,'#ffcb8217')
+ oval(640,627,16,16,A);oval(647,621,15,15,'#0e1830')
+ oval(651,624,2,2,W)
+ line(510,627,596,627,1,'#b3c9f347');line(684,627,770,627,1,'#b3c9f347')
+ text('N  I  G  H  T     S  H  I  F  T',640,674,13,'#c7d4ee',500)
  const ensemble=mode==='row'||mode==='empty'||mode==='lights'
  if(ensemble){
   for(let j=0;j<4;j++){
@@ -110,7 +135,7 @@ function draw(canvas,story,time){
  for(let q=0;q<55;q++)oval((q*157+t*6)%1280,90+(q*67+t*4)%430,1,1,'#ffffff22')
  if(chapter){
   g.save();g.shadowBlur=14;g.shadowColor='#ffffff77'
-  oval(anch,120,18,18,W);text(chapter[0],anch,127,19,dark)
+  oval(anch,120,18,18,A);text(chapter[0],anch,127,19,dark)
   text(chapter[1],anch,176,26,W,900);g.restore()
  }
  let x=anch

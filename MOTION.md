@@ -1,5 +1,9 @@
 # Clipverse Motion Studio
 
+De voorbeeldfilm gebruikt het thema Maanlicht. Wissel met de muziekknop tussen de volledige mix en de losse stem. Dit verandert alleen het voorbeeld. Voor een stille achtergrond bij de MP4-render gebruik je een kopie van Speech.wav als Mix.wav in een eigen productiemap.
+
+Het script scripts/moonlight.py neemt het pad van de productiemap met Speech.wav en timing.json als argument. Draai het na motion-score.py en vóór de render. Het vervangt Music.wav en Mix.wav met de rustige muziek voor de 23 scènes van The Night Shift.
+
 Open Motion Studio vanuit de navigatie. De lokale voorbeeldfilm The Night Shift bestaat uit 23 fragmenten. Kies een fragment, wijzig het beeld, de schermtekst, de accentkleur of het woord met nadruk. Speel de scène af. Bewaar je veranderingen via Project opslaan. Open het JSON-bestand later via Project openen.
 
 De tijdlijn blijft in deze versie gelijk. Een nieuwe tekst verandert de bestaande stem en getekende labels op de objecten niet. Een eigen audiomix wordt alleen in de huidige spelersessie geladen. De schermtekst wordt binnen elke zin verdeeld op basis van woordlengte.

@@ -317,7 +317,7 @@ function paintEditor(rebuildCaptions=true){
  updateTitleCount();
  drawTitleChips(doc);
  $('#adjustCam').hidden=!(currentClip()?.export?.camera||currentClip()?.hostCamera);
- inspector.querySelector('[data-setting=titleY]').disabled=doc.titlePlacement!=='overlay';
+ inspector.querySelector('[data-setting=titleY]').disabled=doc.titlePlacement!=='overlay'&&!clipverseCaptions.stageTitle(doc);
  for(const button of inspector.querySelectorAll('[data-cam-order]')){
   button.setAttribute('aria-pressed',String(doc.layout!=='blur'&&(button.dataset.camOrder==='bottom')===!!doc.gameTop));
  }
@@ -341,6 +341,7 @@ for(const el of settings){
   const apply=next=>{
    if(key==='layout'&&next.layout==='headline'&&value==='fit')next.hookEnabled=false;
    next[key]=value;
+   if(key==='titlePlacement'&&value==='stage')next.titleY=348;
    if(next.titlePlacement==='stage'&&(next.layout!=='track'||next.titleStyle!=='vault'))next.titlePlacement='overlay';
    if(['gameFocus','gameY','gameZoom'].includes(key))next.fitInset=false;
    if(key==='titleStyle'&&['vault','card','story'].includes(value)){next.titleY=['camera','viral'].includes(next.layout)&&!next.gameTop?768:330;next.titlePlacement='overlay'}

@@ -38,7 +38,7 @@ test('Suppress short camera jumps but keep scene changes and avoid white footer 
  for(let i=0;i<4;i++)frames.fill(255,((i*180+160)*320+120)*3,((i*180+160)*320+175)*3);
  const box=edgeCamera(host,frames,16/9);assert.ok(box.y+box.h<160/180);
 });
-test('Stage framing keeps the answer and first reaction, with the title above the picture',()=>{
+test('Stage framing keeps the answer and first reaction, with an adjustable title across the top edge',()=>{
  const rows=['What do you call a bee?', 'A buzzer!', 'Okay,', null, 'So I got that one.', 'Now let me explain.']
   .map((text,i)=>({start:i*2,end:i*2+.9,text,laugh:!text}));
  const [pick]=punchlines(rows,20,'Host');
@@ -46,7 +46,9 @@ test('Stage framing keeps the answer and first reaction, with the title above th
  assert.ok(pick.end<=10);
  const clip={...pick,titleStyle:'vault',titlePlacement:'stage',layout:'track',preset:'viral-streamer'};
  const titles=captionsFor(clip).preview.filter(row=>row.style==='Headline');
- assert.ok(titles.length&&titles.every(row=>Number(row.text.match(/540,(\d+)/)[1])<320));
+ const center=rows=>rows.reduce((sum,row)=>sum+Number(row.text.match(/540,(\d+)/)[1]),0)/rows.length;
+ assert.equal(center(titles),348);
+ assert.equal(center(captionsFor({...clip,titleY:228}).preview.filter(row=>row.style==='Headline')),228);
  const {stageTrack}=require('../lib/editor');
  const valid={points:[.35,.55],interval:.2,cuts:[1]};
  assert.deepEqual(stageTrack(valid,1),valid);

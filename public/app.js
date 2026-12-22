@@ -179,6 +179,16 @@ function renderGrid(library,clips){
   library.rendered=null;
  }
 }
+$('#comedyGo').onclick=async function(){
+ this.disabled=true;
+ try{
+  const {ids}=await post('/api/comedy-batch',{});
+  $('#comedyStatus').textContent=ids.length+' opnames in de wachtrij.';
+  location.hash='queue';
+  await refresh();
+ }catch(error){$('#comedyStatus').textContent=error.message}
+ finally{this.disabled=false}
+};
 async function refresh(){
  if(refreshing)return refreshing;
  refreshing=(async()=>{

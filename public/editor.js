@@ -427,7 +427,7 @@ $('#syncWords').onclick=async event=>{
   if(entry!==current)return;
   if(entry.dirty||entry.pending||entry.revision!==revision)throw Error('De montage is gewijzigd. Probeer opnieuw.');
   if(result.count)editDoc(doc=>{doc.captions=result.captions});
-  status.textContent=[result.count?result.count+' Engelse tekstregels opnieuw getimed.':'Geen geschatte Engelse woordtijden aangepast.',...result.warnings].join(' ');
+  status.textContent=[result.count?result.count+' tekstregels bijgewerkt.':'Geen betrouwbare aanpassingen gevonden.',...result.warnings].join(' ');
  }catch(e){if(entry===current)status.textContent=e.message}
  finally{button.disabled=false}
 };
@@ -517,7 +517,7 @@ function drawFrame(){
  const clip=currentClip();
  const framingAsset=[clip.preview,clip.export].find(asset=>asset?.revision===current.revision);
  const useFraming=Boolean(framingAsset)&&!current.dirty&&!current.pending&&clip.layout===doc.layout;
- const autoBox=doc.layout==='viral'&&!clip.groupScene&&(!framingAsset||framingAsset.layout==='camera')&&(clip.export?.camera||clip.hostCamera);
+ const autoBox=doc.layout==='camera'&&clip.camera&&['cropX','cropY','zoom'].every(k=>doc[k]===(clip[k]??defaults[k]))?clip.camera:doc.layout==='viral'&&!clip.groupScene&&(!framingAsset||framingAsset.layout==='camera')&&(clip.export?.camera||clip.hostCamera);
  const layout=useFraming?framingAsset.layout:autoBox?'camera':doc.layout;
  const safe=Object.fromEntries(Object.entries(clipverseCaptions.safeZone(doc)).map(([key,value])=>[key,value/2]));
  Object.assign($('#safeGuide').style,{left:safe.left/5.4+'%',right:safe.right/5.4+'%',top:safe.top/9.6+'%',bottom:safe.bottom/9.6+'%'});

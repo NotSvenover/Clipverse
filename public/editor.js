@@ -73,16 +73,16 @@ $('#hvApply').onclick=()=>editDoc(doc=>{
  const preset=studioPresets['viral-streamer'];
  if(!preset)return;
  const manual=doc.layout==='camera';
- Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:false,titlePoster:true,titleStyle:'gold',titlePlacement:'overlay',titleY:768});
+ Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:false,titlePoster:true,titleStyle:'card',titlePlacement:'overlay',titleY:768});
  if(manual)doc.layout='camera';
  if(doc.hook===source(currentClip()?.sourceId)?.name)doc.hook='';
 });
 for(const button of inspector.querySelectorAll('[data-cam-order]'))button.onclick=()=>editDoc(doc=>{
  const below=button.dataset.camOrder==='bottom';
- if(doc.gameTop===below&&doc.layout!=='blur'&&(below||doc.titleStyle!=='gold'||doc.titleY===768))return;
+ if(doc.gameTop===below&&doc.layout!=='blur'&&(below||!['card','gold'].includes(doc.titleStyle)||doc.titleY===768))return;
  if(doc.layout==='blur')doc.layout='viral';
  doc.gameTop=below;
- if(doc.titleStyle==='gold'){
+ if(['card','gold'].includes(doc.titleStyle)){
   if(!below){doc.titlePlacement='overlay';doc.titleY=768}
   else if(doc.titleY===768)doc.titleY=330;
  }
@@ -319,7 +319,7 @@ function paintEditor(rebuildCaptions=true){
  $('#camNote').textContent=doc.layout==='blur'?'Groepsbeeld zonder aparte facecam':doc.layout==='viral'&&!currentClip()?.hostCamera&&!currentClip()?.export?.camera?'Geen camera gevonden? Open Uitsnede aanpassen.':doc.gameTop?'Gameplay boven · facecam onder':'Facecam boven · gameplay onder';
  $('#hvFrame').hidden=!['camera','viral','blur'].includes(doc.layout);
  inspector.querySelector('[data-setting=titlePoster]').closest('label').hidden=doc.titleStyle!=='gold';
- inspector.querySelector('[data-setting=hookAccent]').closest('label').hidden=doc.titleStyle==='story';
+ inspector.querySelector('[data-setting=hookAccent]').closest('label').hidden=['story','card'].includes(doc.titleStyle);
  if(srcInfo())paintTimeline();
  if(rebuildCaptions)paintCaptions();
  status();drawFrame();
@@ -334,6 +334,7 @@ for(const el of settings){
    if(key==='layout'&&next.layout==='headline'&&value==='fit')next.hookEnabled=false;
    next[key]=value;
    if(['gameFocus','gameY','gameZoom'].includes(key))next.fitInset=false;
+   if(key==='titleStyle'&&value==='card'){next.titleY=next.layout==='camera'&&!next.gameTop?768:330;next.titlePlacement='overlay'}
    if(key==='titleStyle'&&value==='story'){next.titleY=330;next.titlePlacement='overlay'}
    if(key==='layout'&&value==='headline')next.outputRatio='9:16';
    if(key==='outputRatio'&&value!=='9:16'&&next.layout==='headline'){
@@ -582,6 +583,15 @@ function drawFrame(){
   const growth=!hook&&cue.text.includes('\\t(')?Math.min(1,(elapsed-cue.from)/.12):1;
   ctx.save();
   ctx.translate(x,y);
+  if(cue.style==='TitleCard'){
+   const rows=lines.map(s=>s.replace(/\{[^}]*\}/g,''));
+   ctx.font='bold '+size*.89+'px Arial';
+   const width=Math.max(...rows.map(s=>ctx.measureText(s).width));
+   ctx.textAlign='center';ctx.textBaseline='middle';
+   ctx.fillStyle='white';ctx.fillRect(-width/2-7,-rows.length*size/2-7,width+14,rows.length*size+14);
+   ctx.fillStyle='#101010';rows.forEach((s,i)=>ctx.fillText(s,0,(i-(rows.length-1)/2)*size));
+   ctx.restore();continue;
+  }
   const dynamic=!hook&&doc.captionProfile==='dynamic';
   if(dynamic){const scale=.98+.02*growth;ctx.scale(scale,scale);}
   else if(!hook)ctx.scale(.83+.04*growth,.96+.04*growth);

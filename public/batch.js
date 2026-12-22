@@ -16,7 +16,7 @@
   if(!names.length||names.length>6){$('#batchPicker').open=true;return status('Vink 1 tot 6 favorieten aan.')}
   scanning=true;$('#radarGo').disabled=true;status('Archieven doorzoeken en momenten vergelijken…');
   try{
-   await post('/api/radar',{names,latestOnly,humorOnly:$('#humorOnly').checked,range:$('#radarLength').value,count:$('#radarCount').value==='auto'?'auto':Number($('#radarCount').value),sides:Object.fromEntries(names.map(n=>[n,side(n)]))});
+   await post('/api/radar',{names,latestOnly,humorOnly:$('#humorOnly').value==='funny',storyMix:$('#humorOnly').value==='mixed',range:$('#radarLength').value,count:$('#radarCount').value==='auto'?'auto':Number($('#radarCount').value),sides:Object.fromEntries(names.map(n=>[n,side(n)]))});
    status('De analyse en montage gebeuren lokaal.');
   }catch(e){status(e.message)}
   finally{scanning=false;$('#radarGo').disabled=false}
@@ -105,7 +105,7 @@
  $('#batchLive').onclick=e=>{const name=e.target.dataset.forget;if(name){favorites.delete(name);picked.delete(name);persist();draw()}};
  $('#batchRun').onclick=async()=>{
   if(busy)return;
-  const opts={humorOnly:$('#humorOnly').checked,preset:$('#batchPreset').value,range:$('#batchRange').value,language:'auto',asr:true,style:'bold'};
+  const opts={humorOnly:$('#humorOnly').value==='funny',storyMix:$('#humorOnly').value==='mixed',preset:$('#batchPreset').value,range:$('#batchRange').value,language:'auto',asr:true,style:'bold'};
   const minutes=Number($('#batchMinutes').value),selection=$('#batchCount').value;
   busy=true;draw();note('Bronnen toevoegen…');
   const errors=[];let ok=0;

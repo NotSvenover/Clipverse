@@ -69,7 +69,7 @@
    if(failed.length)message(results.length+' resultaten. Ophalen mislukt bij '+failed.join(', ')+'.');
   }finally{$('#ytAll').disabled=false}
  };
- const options=()=>({humorOnly:$('#humorOnly').checked,preset:'viral-streamer',range:$('#radarLength').value,selection:$('#ytCount').value,asr:true,language:'auto',style:'bold'});
+ const options=()=>({humorOnly:$('#humorOnly').value==='funny',storyMix:$('#humorOnly').value==='mixed',preset:'viral-streamer',range:$('#radarLength').value,selection:$('#ytCount').value,asr:true,language:'auto',style:'bold'});
  const checked=()=>[...$('#ytReplays').querySelectorAll('input:checked')];
  function selection(){
   const rows=checked(),seconds=rows.reduce((n,el)=>n+results[+el.value].duration,0);

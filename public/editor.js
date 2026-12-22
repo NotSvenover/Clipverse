@@ -73,16 +73,16 @@ $('#hvApply').onclick=()=>editDoc(doc=>{
  const preset=studioPresets['viral-streamer'];
  if(!preset)return;
  const manual=doc.layout==='camera';
- Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:false,titlePoster:true,titleStyle:'card',titlePlacement:'overlay',titleY:768});
+ Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:false,titlePoster:true,titleStyle:'story',titlePlacement:'overlay',titleY:768});
  if(manual)doc.layout='camera';
  if(doc.hook===source(currentClip()?.sourceId)?.name)doc.hook='';
 });
 for(const button of inspector.querySelectorAll('[data-cam-order]'))button.onclick=()=>editDoc(doc=>{
  const below=button.dataset.camOrder==='bottom';
- if(doc.gameTop===below&&doc.layout!=='blur'&&(below||!['card','gold'].includes(doc.titleStyle)||doc.titleY===768))return;
+ if(doc.gameTop===below&&doc.layout!=='blur'&&(below||!['story','card','gold'].includes(doc.titleStyle)||doc.titleY===768))return;
  if(doc.layout==='blur')doc.layout='viral';
  doc.gameTop=below;
- if(['card','gold'].includes(doc.titleStyle)){
+ if(['story','card','gold'].includes(doc.titleStyle)){
   if(!below){doc.titlePlacement='overlay';doc.titleY=768}
   else if(doc.titleY===768)doc.titleY=330;
  }
@@ -334,8 +334,7 @@ for(const el of settings){
    if(key==='layout'&&next.layout==='headline'&&value==='fit')next.hookEnabled=false;
    next[key]=value;
    if(['gameFocus','gameY','gameZoom'].includes(key))next.fitInset=false;
-   if(key==='titleStyle'&&value==='card'){next.titleY=next.layout==='camera'&&!next.gameTop?768:330;next.titlePlacement='overlay'}
-   if(key==='titleStyle'&&value==='story'){next.titleY=330;next.titlePlacement='overlay'}
+   if(key==='titleStyle'&&['card','story'].includes(value)){next.titleY=['camera','viral'].includes(next.layout)&&!next.gameTop?768:330;next.titlePlacement='overlay'}
    if(key==='layout'&&value==='headline')next.outputRatio='9:16';
    if(key==='outputRatio'&&value!=='9:16'&&next.layout==='headline'){
     next.layout='fit';next.hookEnabled=false;
@@ -608,6 +607,7 @@ function drawFrame(){
     ctx.font=doc.titlePoster&&doc.titleStyle==='gold'?'italic '+(size*.84)+'px Impact':(yellow?'700 ':'600 ')+(size*.76)+'px "Segoe UI"';
     runs.push({text,font:ctx.font,width:ctx.measureText(text).width,yellow});
    }
+   if(doc.titleStyle==='story'){ctx.textBaseline='middle';ctx.lineJoin='round'}
    const total=runs.reduce((a,r)=>a+r.width,0);
    ctx.scale(Math.min(1,490/Math.max(1,total)),1);
    ctx.textAlign='left';

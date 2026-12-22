@@ -74,7 +74,7 @@ test('HypeVault restores short highlighted groups after a repeated ASR word',()=
  const [fixed]=cleanCues([cue],new Float32Array(96000).fill(.04));
  assert.equal(timedWords(fixed).length,11);
  assert.equal(cleanCues([fixed])[0],fixed);
- const clip={...presetSettings('viral-streamer'),layout:'camera',preset:'viral-streamer',start:0,end:6,hook:'Just let him play chess…'};
+ const clip={...presetSettings('viral-streamer'),layout:'camera',preset:'viral-streamer',start:0,end:6,titleStyle:'gold',hook:'Just let him play chess…'};
  for(const segment of [fixed,{...fixed,words:undefined}]){
   const events=captionsFor({...clip,captions:[segment]}).preview;
   const title=events.filter(e=>e.style==='Headline');
@@ -101,6 +101,18 @@ test('retain audible repetitions and correct only the known streamer name in dir
  const name={text:'Jinxie, why?',words:[{text:'Jinxie,'},{text:'why?'}]};
  assert.equal(repairRepetition(name,samples,'Jynxzi').words[0].text,'Jynxzi,');
  assert.equal(repairRepetition(name,samples,'CaseOh'),name);
+});
+test('HypeVault keeps two outlined white lines around the camera seam for the entire clip',()=>{
+ const settings=require('../lib/short-presets').presetSettings('viral-streamer');
+ const {preview}=captionsFor({...settings,preset:'viral-streamer',layout:'camera',hook:'He gave up a piece to make the game look real',start:0,end:61,captions:[]});
+ assert.equal(preview.length,2);
+ for(const [i,cue] of preview.entries()){
+  assert.equal(cue.style,'Headline');
+  assert.equal(cue.from,0);
+  assert.equal(cue.to,61);
+  assert.ok(cue.text.includes('540,'+(i?799:737)));
+  assert.match(cue.text,/FFFFFF.*08080C.*bord4/);
+ }
 });
 test('HypeVault facecam on top keeps the title on the seam and the captions over gameplay',()=>{
  const settings=require('../lib/short-presets').presetSettings('viral-streamer');

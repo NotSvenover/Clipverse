@@ -60,3 +60,18 @@ test('automatic Twitch selection adapts to votes and relative audience while fix
  assert.equal(cluster(clips,vod,2).length,2);
  assert.deepEqual(cluster([],vod,'auto'),[]);
 });
+test('crop a persistent platform tag strip, not normal captions or a brief overlay',()=>{
+ function scene(outside,background){
+  const frame=Buffer.alloc(384*224*3);
+  const fill=(y,x,end,v)=>frame.fill(v,3*(y*384+x),3*(y*384+end));
+  for(let y=30;y<194;y++)fill(y,131,253,155);
+  for(let y=197;y<224;y++)fill(y,0,384,background);
+  for(let y=204;y<210;y++)for(let x=138;x<(outside?280:245);x+=9)fill(y,x,x+5,226);
+  return {inset:classify(frame,0,384,224)};
+ }
+ const tags=scene(true,24),blue=scene(true,115),subs=scene(false,24);
+ const end=frames=>{const box=detect(frames);return box.y+box.h};
+ assert.equal(end([tags,blue,tags,blue]),194/224);
+ assert.equal(end([subs,subs,subs,subs]),1);
+ assert.equal(end([tags,subs,subs,subs]),1);
+});

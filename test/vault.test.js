@@ -4,14 +4,14 @@ const {captionsFor}=require('../lib/short-captions');
 const {presetSettings}=require('../lib/short-presets');
 const clip={...presetSettings('viral-streamer'),preset:'viral-streamer',layout:'camera',hook:'Jynxzi tried giving chat life advice',start:0,end:14.23,captions:[{start:1,end:3,text:'Just compare yourself'}]};
 const titles=patch=>captionsFor({...clip,...patch}).preview.filter(e=>e.style==='Headline');
-test('Vault title keeps the subject white and the key phrase ice blue across two lines',()=>{
+test('Vault title highlights the subject and key detail in ice blue across two lines',()=>{
  assert.equal(clip.titleStyle,'vault');
  const rows=titles({});
  assert.equal(rows.length,2);
  assert.ok(rows.every(e=>e.from===0&&e.to===14.23&&e.text.includes('TikTok Sans Black')));
- assert.ok(rows[0].text.endsWith('Jynxzi tried giving')&&!rows[0].text.includes('FFD963'));
+ assert.ok(rows[0].text.includes('FFD963&}Jynxzi'));
  assert.equal(rows[1].text.replace(/\{[^}]*\}/g,''),'chat life advice');
- assert.equal(rows[1].text.match(/FFD963/g).length,2);
+ assert.equal(rows[1].text.match(/FFD963/g).length,1);
  assert.ok(rows[0].text.includes('540,724')&&rows[1].text.includes('540,812'));
 });
 test('Vault manual accents, all-white choice and legacy subtitles remain independent',()=>{

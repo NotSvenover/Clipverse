@@ -291,7 +291,7 @@ function finishError(job,error,signal){
 }
 const comedySource=require('./lib/source-comedy');
 const captionCache=path.join(DATA,'source-captions');
-const {situation,phrases,localReactions}=require('./lib/situation');
+const {semanticAccent,situation,phrases,localReactions}=require('./lib/situation');
 function sourceFiles(source){
  const key=ingest.captionKey(source.url);
  return {events:path.join(captionCache,key+'.en.json3'),hits:path.join(captionCache,key+'.laugh-v1.json')};
@@ -306,8 +306,11 @@ function comedyPicks(source,events,hits,existing){
  const picks=events.length?comedySource.select(events,hits,source):localReactions(localLines(source),hits,source.media.duration);
  return picks.filter(c=>!phrases(c.captions).some(p=>used.has(p))&&!existing.some(k=>k.sourceId===source.id&&k.export&&intelligence.duplicate(k,c))).map(c=>{
   const title=situation(c.captions,source.creator,source.name);
-  const score=Math.min(99,Math.round(46+c.score*1.6+(title?.strength||0)*3));
-  return {...c,...title,score,sourceComedy:true,components:{responseSignal:true},categories:['Funny','Reaction'],
+  const length=c.end-c.start;
+  const bonus=length>=20&&length<=35?(c.exchange?13:7):length>=17?3:0;
+  const score=Math.min(99,Math.round(42+c.score*1.6+(title?.strength||0)*3+bonus));
+  const hookAccent=semanticAccent(title?.hook||c.hook||'',source.creator,title?.hookAccent||c.hookAccent);
+  return {...c,...title,hookAccent,score,sourceComedy:true,components:{responseSignal:true},categories:['Funny','Reaction'],
    explanation:c.localSpeech?'Lokale spraak en reactie in de audio.':'Opbouw en reactie rond een lachmoment.',quoteKey:c.captions.map(r=>r.text).join(' ').toLowerCase()};
  }).sort((a,b)=>b.score-a.score);
 }
@@ -665,6 +668,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     clip.hook=radar.headline(captions,clip.start,clip.end,source.radar?.title,source.creator||'');
     const contextTitle=situation(captions,source.creator,source.name);
     if(contextTitle)Object.assign(clip,contextTitle);
+    clip.hookAccent=semanticAccent(clip.hook||'',source.creator,clip.hookAccent);
     if(clip.sensitive)clip.warnings.push('Controleer op privégegevens voordat je deze clip gebruikt.');
     if(!clip.hook)clip.warnings.push('Geen duidelijke titel in de eerste drie seconden. Kies een titel in de editor.');
     if(clip.unresolved)clip.warnings.push('Aankondiging zonder duidelijke afloop. Controleer het einde.');
@@ -994,7 +998,7 @@ app.post('/api/comedy-batch',(req,res)=>{
   const best=index&&comedyPicks(s,index.events,index.hits,existing)[0];
   return [s.id,index?(best?.score||0):60];
  }));
- candidates.sort((a,b)=>ranks.get(b.id)-ranks.get(a.id)||count(a)-count(b)||Number(cached(b))-Number(cached(a))||String(b.created).localeCompare(String(a.created)));
+ candidates.sort((a,b)=>ranks.get(b.id)-ranks.get(a.id)||count(a)-count(b)||Number(cached(b))-Number(cached(a))||a.media.duration-b.media.duration||String(b.created).localeCompare(String(a.created)));
  const makers=new Set(),ids=[];
  for(const source of candidates){
   const key=source.creator.trim().toLowerCase().replace(/(?:\s+live|\+)$/,'').trim();
@@ -1375,7 +1379,8 @@ app.post('/api/clips/:id/opening',(req,res)=>{
  const lines=require('./lib/short-captions').montageCaptions({segments:parts,captions});
  const scale=x=>({...x,start:x.start/speed,end:x.end/speed});
  const opening=lines.map(cue=>({...scale(cue),words:cue.words?.map(scale)}));
- res.json(situation(opening,source.creator,source.name)||{hook:radar.headline(opening,0,3,source.radar?.title,source.creator||'')});
+ const title=situation(opening,source.creator,source.name)||{hook:radar.headline(opening,0,3,source.radar?.title,source.creator||'')};
+ res.json({hook:title.hook,hookAccent:semanticAccent(title.hook||'',source.creator,title.hookAccent)});
 });
 app.patch('/api/clips/:id',(req,res)=>{
  const c=get(req.params.id,'clip');if(!c||c.trashedAt)return res.sendStatus(404);const s=get(c.sourceId,'source');
@@ -1450,7 +1455,18 @@ function requestRender(preview){
   schedule(job,async signal=>{
    job.status='running';job.started=new Date().toISOString();
    event(job,'Video-editor',preview?'Controlepreview wordt opgebouwd.':'Export met huidige revisie gestart.');
-   const committed=await exportClip(c,get(c.sourceId,'source'),signal,preview);
+   const source=get(c.sourceId,'source');
+   if(req.body?.recompose===true&&c.sourceComedy&&c.revision===1&&!preview&&!c.captions.some(row=>row.manual)){
+    const title=situation(c.captions,source.creator,source.name);
+    const hook=title?.hook||c.hook;
+    const hookAccent=semanticAccent(hook,source.creator,title?.hookAccent);
+    const fresh=await comedySource.compose(source,{start:c.start,end:c.end,peak:c.peak,hook,hookAccent,captions:c.captions},signal);
+    const latest=get(c.id,'clip');
+    if(!latest||latest.trashedAt||latest.revision!==c.revision)throw Error('Montage gewijzigd tijdens de analyse.');
+    for(const key of ['layout','tracking','camera','trimFooter','gameZoom','gameFocus','gameY','titleY','hook','hookAccent'])c[key]=fresh[key];
+    c.title=hook;c.revision++;save('clip',c);
+   }
+   const committed=await exportClip(c,source,signal,preview);
    job.status=committed?'done':'cancelled';
    event(job,committed?'Gereed':'Geannuleerd',committed?'MP4 gecontroleerd.':'De clip is tijdens het renderen gewijzigd.',100);
   });

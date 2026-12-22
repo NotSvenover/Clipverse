@@ -30,7 +30,7 @@ function drawTitleChips(doc){
  titleChips.replaceChildren();
  const label=document.createElement('small');
  titleChips.classList.toggle('ice',doc.titleStyle==='vault');
- label.textContent='Hele clip zichtbaar · kies de accentwoorden';
+ label.textContent=doc.titleStyle==='vault'?'Kies maximaal 3 ijsblauwe woorden':'Hele clip zichtbaar · kies de accentwoorden';
  titleChips.append(label);
  const add=(text,on,fn)=>{
   const button=document.createElement('button');
@@ -43,7 +43,7 @@ function drawTitleChips(doc){
   const token=key(word);if(!token)continue;
   add(word,marked.has(token),()=>{
    const words=new Set(doc.hook.split(/\s+/).map(key).filter(k=>marked.has(k)));
-   if(words.has(token))words.delete(token);else words.add(token);
+   if(words.has(token))words.delete(token);else if(doc.titleStyle!=='vault'||words.size<3)words.add(token);
    return [...words].join(',')||'-';
   });
  }

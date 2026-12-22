@@ -74,6 +74,10 @@ inspector.append(extra);
 extra.append(presetLabel);
 for(const key of ['layout','hookAccent'])extra.append(inspector.querySelector('[data-setting="'+key+'"]').closest('label'));
 extra.append($('#studioWatermark'));
+$('#titleBelowTabs').onclick=()=>editDoc(doc=>{
+ doc.titlePlacement='overlay';
+ doc.titleY=clipverseCaptions.tiktokTitleY;
+});
 $('#hvApply').onclick=()=>editDoc(doc=>{
  const preset=studioPresets['viral-streamer'];
  if(!preset)return;
@@ -169,11 +173,23 @@ function snapshot(item){
   segments:structuredClone(item.segments??[{start:item.start,end:item.end}]),captions:structuredClone(item.captions||[])};
 }
 function activeDraft(entry=current){return entry?.doc;}
+function readyDownload(){
+ const clip=currentClip();
+ return clip&&exported(clip)&&clip.revision===current.revision&&!current.dirty&&!current.pending&&!current.conflict;
+}
 function status(){
  $('#saveState').textContent=current?.message||'';
  $('#recoverDraft').hidden=!current?.conflict;
  $('#reloadDraft').hidden=!current?.conflict;
- const disabled=!current||Boolean(current.conflict)||Boolean(current.requestedRender)||!currentClip();
+ const request=current?.requestedRender;
+ const job=current&&state?.jobs?.find(j=>request?j.id===request.id:
+  ['export','preview'].includes(j.type)&&j.clipIds?.includes(current.id)&&['queued','running'].includes(j.status));
+ const busy=job&&['queued','running'].includes(job.status);
+ const disabled=!current||Boolean(current.conflict||request||busy||current.submitting)||!currentClip();
+ const label=(request?.kind||job?.type)==='preview'?'Rendercontrole':'Export';
+ const progress=job?.status==='queued'?'In wachtrij…':'Bezig…';
+ $('#studioExport').textContent=busy&&job.type==='export'?progress:current?.submitting?'Even wachten…':readyDownload()?'Download MP4':'Exporteer MP4';
+ if(busy&&!current.conflict&&!current.dirty)$('#saveState').textContent=label+(job.status==='queued'?' wacht op een vrije plek in de wachtrij.':' wordt gemaakt…');
  $('#studioExport').disabled=disabled;$('#studioProof').disabled=disabled;
 }
 function store(entry){
@@ -262,7 +278,8 @@ function studioOpen(id){
   }
  };
  video.onloadedmetadata=()=>{video.playbackRate=(entry.doc.speed??1)*(+$('#previewSpeed').value||1);if(mode==='edit'||mode==='source')seek(entry.doc.segments[0].start)};
- windowStart=Math.max(0,clip.start-5);
+ $('#timelineZoom').value='context';
+ windowStart=0;
  setMode(clip.captionProfile==='dynamic'&&clip.export?.revision===clip.revision&&!current.dirty?'export':'edit',entry.doc.segments[0].start);paintEditor();refreshBrowser();location.hash='edit';
 }
 function currentClip(){return state?.clips.find(c=>c.id===current?.id);}
@@ -376,9 +393,9 @@ $('#reloadDraft').onclick=()=>{
  paintEditor();
 };
 async function renderStudio(kind){
- const entry=current;if(!entry)return;
- const button=kind==='preview'?$('#studioProof'):$('#studioExport');
- button.disabled=true;
+ const entry=current;if(!entry||entry.submitting||entry.requestedRender)return;
+ entry.submitting=true;
+ status();
  try{
   if(!await saveDraft(entry))return;
   const clip=currentClip();
@@ -389,14 +406,20 @@ async function renderStudio(kind){
   entry.message=kind==='preview'?'Rendercontrole gestart':'Export gestart';
   await refresh();
  }catch(problem){entry.message=problem.message;}
- finally{status();}
+ finally{entry.submitting=false;status();}
 }
 $('#studioPublish').onclick=()=>{
  if(current?.dirty||current?.pending||current?.conflict)return error(Error('Sla de wijzigingen op en exporteer opnieuw.'));
  const c=currentClip();
  if(c&&exported(c))window.openPublication(c.id);
 };
-$('#studioExport').onclick=()=>renderStudio('export');
+$('#studioExport').onclick=()=>{
+ if(!readyDownload())return renderStudio('export');
+ const a=document.createElement('a');
+ a.href=clipUrl(currentClip(),'download');
+ a.download='';
+ document.body.append(a);a.click();a.remove();
+};
 $('#studioProof').onclick=()=>renderStudio('preview');
 function paintCaptions(){
  const list=$('#captionList'),doc=activeDraft();
@@ -679,7 +702,9 @@ window.cvEditor={activeDraft,currentClip,srcInfo,editDoc,commit,restoreHistory,p
 function updatePosition(){
  const t=player().currentTime||0;
  $('#playPosition').value=t.toFixed(2)+' s';
- $('#playhead').style.left=((video.currentTime-windowStart)/(windowEnd-windowStart)*100)+'%';
+ const at=sourcePosition();
+ if($('#timelineZoom').value==='context')$('#timelinePan').value=at;
+ if(windowEnd>windowStart)$('#playhead').style.left=clamp(pct(at),0,100)+'%';
  $('#togglePlay').textContent=player().paused?'Afspelen':'Pauzeren';
 }
 function enforceSequence(){
@@ -745,16 +770,35 @@ canvas.addEventListener('pointermove',event=>{
 });
 canvas.addEventListener('pointerup',()=>{if(cropDrag){commit(structuredClone(activeDraft()),cropDrag.doc);cropDrag=null;}});
 canvas.addEventListener('pointercancel',()=>{if(cropDrag){current.doc=cropDrag.doc;cropDrag=null;paintEditor(false);}});
+function sourcePosition(){
+ const asset=mode==='export'?currentClip()?.export:mode==='proof'?currentClip()?.preview:null;
+ if(asset)return sourceAt(rendered.currentTime*(asset.speed??1),asset.sourceSegments??activeDraft().segments);
+ return video.readyState?video.currentTime:activeDraft()?.segments[0]?.start??0;
+}
 function showWindow(t){
+ if($('#timelineZoom').value==='context')return;
  if(t<windowStart||t>=windowEnd){windowStart=Math.max(0,t-(+$('#timelineZoom').value)/4);paintTimeline();}
 }
 const pct=t=>100*(t-windowStart)/(windowEnd-windowStart);
 function paintTimeline(){
- const doc=activeDraft(),duration=srcInfo().duration,clip=currentClip(),span=Math.min(+$('#timelineZoom').value,duration);
- windowStart=clamp(windowStart,0,Math.max(0,duration-span));windowEnd=windowStart+span;
+ const doc=activeDraft(),duration=srcInfo().duration,clip=currentClip();
+ const zoom=$('#timelineZoom').value,context=zoom==='context',pan=$('#timelinePan');
+ if(context){
+  // Keep the ruler stable while a trim handle is being dragged.
+  const parts=drag?.before?.segments??doc.segments;
+  windowStart=Math.max(0,parts[0].start-30);
+  windowEnd=Math.min(duration,parts.at(-1).end+30);
+ }else{
+  const width=Math.min(+zoom,duration);
+  windowStart=clamp(windowStart,0,Math.max(0,duration-width));
+  windowEnd=Math.min(duration,windowStart+width);
+ }
+ const span=windowEnd-windowStart;
  const text=t=>t.toFixed(2)+' s';
- $('#sourceBounds').textContent='Bron 0 – '+text(duration)+' · Montage '+text(durationOf(doc)/(doc.speed??1));
- $('#timelinePan').max=Math.max(0,duration-span);$('#timelinePan').value=windowStart;
+ $('#sourceBounds').textContent='Bron '+text(windowStart)+' – '+text(windowEnd)+' · Montage '+text(durationOf(doc)/(doc.speed??1));
+ $('#panLabel').textContent=context?'Afspeelpositie in dit venster':'Venster verplaatsen over de volledige bron';
+ pan.min=context?windowStart:0;pan.max=context?windowEnd:Math.max(0,duration-span);
+ pan.step=context?'0.001':'0.1';pan.value=context?sourcePosition():windowStart;
  const part=doc.segments[selectedPart]??doc.segments[selectedPart=0];
  if(document.activeElement!==$('#segmentStart'))$('#segmentStart').value=+part.start.toFixed(3);
  if(document.activeElement!==$('#segmentEnd'))$('#segmentEnd').value=+part.end.toFixed(3);
@@ -787,7 +831,12 @@ function paintTimeline(){
   const controller=new AbortController();waveRequest={url:wave,controller};
   const graph=$('#waveTrack'),brush=graph.getContext('2d');
   brush.clearRect(0,0,graph.width,graph.height);
-  api(wave,{signal:controller.signal}).then(({peaks})=>{
+  // The waveform endpoint accepts at most 180 seconds per request.
+  const count=Math.ceil(span/180);
+  if(count>4)return updatePosition();
+  const from=windowStart,to=windowEnd;
+  Promise.all(Array.from({length:count},(_,i)=>api(base+'/waveform?from='+(from+span*i/count)+'&to='+(i===count-1?to:from+span*(i+1)/count),{signal:controller.signal}))).then(rows=>{
+   const peaks=rows.flatMap(row=>row.peaks);
    if(controller.signal.aborted)return;
    brush.fillStyle='#94a4fc';
    for(const [i,peak] of peaks.entries()){
@@ -837,12 +886,13 @@ tracks.onpointermove=event=>{
  }else seek(t);
 };
 tracks.onpointerup=()=>{
- if(drag?.edge)commit(structuredClone(activeDraft()),drag.before);
+ const previous=drag?.edge&&drag.before;
  drag=null;
+ if(previous){commit(structuredClone(activeDraft()),previous);paintTimeline();}
 };
-tracks.onpointercancel=()=>{if(drag?.edge){current.doc=drag.before;paintEditor();}drag=null;};
-$('#timelineZoom').onchange=()=>{if(current&&srcInfo()){windowStart=video.currentTime-(+$('#timelineZoom').value)/2;paintTimeline();}};
-$('#timelinePan').oninput=event=>{if(current&&srcInfo()){windowStart=+event.target.value;paintTimeline();}};
+tracks.onpointercancel=()=>{if(drag?.edge){current.doc=drag.before;drag=null;paintEditor();}drag=null;};
+$('#timelineZoom').onchange=()=>{if(current&&srcInfo()){if($('#timelineZoom').value!=='context')windowStart=sourcePosition()-(+$('#timelineZoom').value)/2;paintTimeline();}};
+$('#timelinePan').oninput=event=>{if(current&&srcInfo()){if($('#timelineZoom').value==='context')return seek(+event.target.value);windowStart=+event.target.value;paintTimeline();}};
 for(const [id,edge] of [['#segmentStart','start'],['#segmentEnd','end']]){
  $(id).onchange=event=>{
   if(!current)return;
@@ -933,14 +983,19 @@ function refreshBrowser(){
  }
  if(clip){
   $('#studioTitle').textContent=clip.title;
+  if(!current.requestedRender){
+   const running=state.jobs.find(j=>['export','preview'].includes(j.type)&&j.clipIds?.includes(clip.id)&&['queued','running'].includes(j.status));
+   if(running)current.requestedRender={id:running.id,kind:running.type,revision:current.revision};
+  }
   if(current.requestedRender){
    const {id,kind,revision}=current.requestedRender;
    const job=state.jobs.find(j=>j.id===id);
    if(['done','failed','cancelled'].includes(job?.status)){
     const target=kind==='preview'?'proof':'export',asset=clip[kind];
     current.requestedRender=null;
-    current.message=job.status==='done'?(kind==='preview'?'Controlepreview gereed':'Export gereed'):(job.error||'Render geannuleerd');
-    if(job.status==='done'&&asset?.revision===revision&&current.revision===revision&&!current.dirty&&location.hash==='#edit')setMode(target);
+    const latest=asset?.revision===revision&&current.revision===revision&&!current.dirty;
+    current.message=job.status==='done'?(latest?(kind==='preview'?'Controlepreview gereed':'Export gereed · Download je MP4'):'Montage gewijzigd · exporteer de nieuwe versie'):(job.error||'Render geannuleerd');
+    if(job.status==='done'&&latest&&location.hash==='#edit')setMode(target);
    }
   }
  }

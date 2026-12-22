@@ -73,7 +73,7 @@ $('#hvApply').onclick=()=>editDoc(doc=>{
  const preset=studioPresets['viral-streamer'];
  if(!preset)return;
  const manual=doc.layout==='camera';
- Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:false,titleStyle:'gold',titlePlacement:'overlay',titleY:768});
+ Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:false,titlePoster:true,titleStyle:'gold',titlePlacement:'overlay',titleY:768});
  if(manual)doc.layout='camera';
  if(doc.hook===source(currentClip()?.sourceId)?.name)doc.hook='';
 });
@@ -132,7 +132,7 @@ studioPreset.onchange=()=>{
  const preset=studioPresets[studioPreset.value];
  if(activeDraft()&&preset)editDoc(doc=>Object.assign(doc,preset.settings,{preset:studioPreset.value}));
 };
-const defaults={fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
+const defaults={titlePoster:false,fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
 const drafts=new Map(), browserSelection=new Set(), projectSelection=new Set(), trashSelection=new Set();
 let current=null, mode='edit', selectedPart=0, windowStart=0, windowEnd=0, drag=null, waveRequest=null, projectScope='';
 const tabId=(()=> {
@@ -318,6 +318,7 @@ function paintEditor(rebuildCaptions=true){
  }
  $('#camNote').textContent=doc.layout==='blur'?'Groepsbeeld zonder aparte facecam':doc.layout==='viral'&&!currentClip()?.hostCamera&&!currentClip()?.export?.camera?'Geen camera gevonden? Open Uitsnede aanpassen.':doc.gameTop?'Gameplay boven · facecam onder':'Facecam boven · gameplay onder';
  $('#hvFrame').hidden=!['camera','viral','blur'].includes(doc.layout);
+ inspector.querySelector('[data-setting=titlePoster]').closest('label').hidden=doc.titleStyle!=='gold';
  inspector.querySelector('[data-setting=hookAccent]').closest('label').hidden=doc.titleStyle==='story';
  if(srcInfo())paintTimeline();
  if(rebuildCaptions)paintCaptions();
@@ -560,7 +561,7 @@ function drawFrame(){
  const elapsed=elapsedAt(t,segments)/(doc.speed??1);
  const relevant=segments.some(p=>t>=p.start&&t<p.end);
  if(!relevant)return;
- const key=JSON.stringify([layout,doc.titlePlacement,doc.titleScale,doc.titleY,doc.gameTop,doc.titleStyle,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
+ const key=JSON.stringify([layout,doc.titlePlacement,doc.titleScale,doc.titleY,doc.gameTop,doc.titleStyle,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
  if(key!==captionPreview.key){
   const first=segments[0],last=segments.at(-1),cut=segments.some((p,i)=>i&&p.start>segments[i-1].end);
   const clip={...doc,layout,start:first.start,end:last.end};
@@ -594,7 +595,7 @@ function drawFrame(){
     if(part==='{\\b0\\1c&HFFFFFF&}'){yellow=false;continue}
     const text=part.replace(/\{[^}]*\}/g,'');
     if(!text)continue;
-    ctx.font=(yellow?'700 ':'600 ')+(size*.76)+'px "Segoe UI"';
+    ctx.font=doc.titlePoster&&doc.titleStyle==='gold'?'italic '+(size*.84)+'px Impact':(yellow?'700 ':'600 ')+(size*.76)+'px "Segoe UI"';
     runs.push({text,font:ctx.font,width:ctx.measureText(text).width,yellow});
    }
    const total=runs.reduce((a,r)=>a+r.width,0);

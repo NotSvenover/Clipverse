@@ -186,7 +186,7 @@ test('Herstartknop vraagt bevestiging en ververst alleen na herstel van dezelfde
  });
  const turn = async () => {await new Promise(resolve => setImmediate(resolve));};
  await controls.get('#updateRestart').onclick();
- assert.equal(requests.length, 0);
+ assert.deepEqual(requests,[{url:'/api/update-restart',body:undefined}], 'Bij openen alleen de status opvragen');
  confirmed = true;
  const waiting = {...studio, phase: 'waiting', blockers: {monitors: 1}};
  replies.push(studio, waiting, waiting);
@@ -231,6 +231,18 @@ test('Nu herstarten bewaart het concept en vraagt direct opnieuw starten aan',as
  context.saveBeforeRestart=async()=>{throw Error('Conflict')};
  await controls.get('#restartNow').onclick();
  assert.equal(calls.length,2);
+});
+test('Pagina hervat een lopende herstart zonder opnieuw te posten',async()=>{
+ const controls=new Map(),calls=[];
+ const context={document:{querySelector(id){if(!controls.has(id))controls.set(id,{});return controls.get(id)}},
+  fetch:async(_,opts)=>{calls.push(opts.body);return Response.json({installation:'test',instance:'one',available:true,phase:'waiting',immediate:true,blockers:{work:1}})},
+  AbortSignal,clearTimeout,setTimeout:()=>{}
+ };
+ require('node:vm').runInNewContext(await fs.readFile('public/update-restart.js','utf8'),context);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(calls,[undefined,undefined]);
+ assert.equal(controls.get('#restartNow').disabled,true);
+ assert.match(controls.get('#restartStatus').textContent,/Taken bewaren/);
 });
 test('Direct herstarten onderbreekt monitors één keer en wacht op veilig afsluiten',async t=>{
  const app=require('express')();

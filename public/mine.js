@@ -67,7 +67,7 @@
    card({...src,media:null,name:src?.name,title:c.title||c.hook,created:c.created},'<article class="panel"><video controls playsinline preload="none" poster="'+clipUrl(c,'thumbnail')+'" src="'+clipUrl(c,'video')+'?v='+c.revision+'"></video><small>Montage · '+when(c.created)+'</small><h3>'+esc(c.title||c.hook||'Montage')+'</h3><div class="actions"><button data-edit="'+c.id+'">Bewerken</button><a download href="'+clipUrl(c,'download')+'">Downloaden</a><button data-trash="'+c.id+'">Naar prullenbak</button></div></article>');
   }
   const sort=mine?$('#mineSort').value:'new';
-  update(mine?'#mineList':'#librarySources',entries.sort((a,b)=>sort==='old'?a.at-b.at:(sort==='rank'?b.rank-a.rank:0)||b.at-a.at).map(e=>e.html).join('')||(mine&&removed?'<p>Geen verwijderde items gevonden.</p>':field.value?'<p>Geen bronnen gevonden. Wis je zoekopdracht.</p>':'<p>Voeg een video toe of sla een link uit Viral clips op.</p>'));
+  update(mine?'#mineList':'#librarySources',entries.sort((a,b)=>sort==='old'?a.at-b.at:(sort==='rank'?b.rank-a.rank:0)||b.at-a.at).map(e=>e.html).join('')||(mine&&removed?'<p>Geen verwijderde items gevonden.</p>':field.value?'<p>Geen bronnen gevonden. Wis je zoekopdracht.</p>':'<p>Voeg een video of een link toe via Clips maken.</p>'));
  };
  $('#mineSearch').oninput=$('#mineSort').onchange=()=>render(true);
  $('#mineAvailability').onchange=()=>window.renderMine();

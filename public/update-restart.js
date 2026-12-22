@@ -6,10 +6,12 @@
  const cancel = document.querySelector('#cancelUpdateRestart');
  const retry = document.querySelector('#checkUpdateRestart');
  const endpoint = '/api/update-restart';
+ let requestedAt=0;
  let previous, timer, deadline, watching = false;
 
  function message(text) {
   notice.hidden = false;
+  if(now.disabled)document.querySelector('#versionNotice').hidden=true;
   status.textContent = text;
  }
  async function request(body) {
@@ -55,7 +57,8 @@
      publishing && 'een account- of publicatietaak',
      due && 'een geplande inboxlevering'
     ].filter(Boolean);
-    message(state.immediate ? (publishing ? 'Accounttaak veilig afronden…' : 'Taken bewaren en Clipverse opnieuw starten…') : reasons.length ? 'Herstart wacht op ' + reasons.join(', ') +
+    const slow=state.immediate&&work&&Date.now()-requestedAt>15000;
+    message(slow?'De huidige bewerking wordt nog afgerond. Bij spraakherkenning kan dit even duren. Je hoeft niet opnieuw te klikken.' : state.immediate ? (publishing ? 'Accounttaak veilig afronden…' : 'Taken bewaren en Clipverse opnieuw starten…') : reasons.length ? 'Herstart wacht op ' + reasons.join(', ') +
      '. Gebruik de Wachtrij of Live volgen als je daar een taak wilt hervatten of stoppen.' :
      'Herstart aangevraagd. CLIPVERSE wacht tot de lopende verzoeken klaar zijn.');
    } else reconnect();
@@ -80,6 +83,7 @@
  async function start(immediate) {
   if (!confirm(immediate ? 'Clipverse nu herstarten? Bewaar werk in andere vensters. Livebeelden tijdens de onderbreking en niet-verwerkte bufferbeelden kunnen ontbreken. Lopende analyses hervatten vanaf het laatste opslagpunt.' : 'CLIPVERSE herstarten voor updates? Sla eerst wijzigingen op in alle open tabbladen. Actieve taken mogen aflopen. Dit tabblad ververst na de herstart.')) return;
   try { await globalThis.saveBeforeRestart?.(); } catch(error) { message(error.message);return; }
+  requestedAt=Date.now();
   watching=false;clearTimeout(timer);
   now.disabled=true;
   deadline = undefined;
@@ -119,4 +123,14 @@
   reconnect();
   void watch();
  };
+ // Restore a pending restart after a page refresh without posting another request.
+ request().then(state=>{
+  if(state.phase!=='waiting'||watching||button.disabled)return;
+  previous=state;
+  requestedAt=Date.now();
+  button.disabled=true;
+  now.disabled=state.immediate;
+  watching=true;
+  void watch();
+ }).catch(()=>{});
 })();

@@ -84,7 +84,7 @@ const studioVersion=()=>[__filename,...fs.readdirSync(path.join(ROOT,'lib')).fil
 const loadedVersion=studioVersion();
 app.get('/api/studio-version',(req,res)=>res.json({current:loadedVersion===studioVersion()}));
 app.get('/favicon.ico',(req,res)=>res.status(204).end());
-for(const page of ['home','create','discover','live','projects','mine','library','insights','edit','cinematic','watermark','templates','queue','settings']){
+for(const page of ['home','create','live','projects','mine','library','insights','edit','cinematic','watermark','templates','queue','settings']){
  app.get('/'+page,(req,res)=>res.redirect('/#'+page));
 }
 app.use(express.static(path.join(ROOT,'public')));
@@ -159,10 +159,14 @@ async function loadTranscriber(job){
 async function transcribe(samples,job,language,warnings,translate=false,signal){
   if(job)event(job,'Transcriptie','Lokale Whisper-inferentie gestart.');
   return decodeSpeech(samples,language,{
+   onWindow:(offset,total)=>{
+    if(job&&total>24*16000)event(job,'Transcriptie','Spraak verwerkt tot '+Math.floor(offset/16000)+' van '+Math.ceil(total/16000)+' s.');
+   },
    signal,detect:async audio=>detectLanguage(await loadTranscriber(job),audio),
    onReview:message=>warnings.push(message),
    decode:async(audio,detected,retry)=>{
     await loadTranscriber(job);
+    signal?.throwIfAborted();
     return decodeWindow(audio,detected,retry,job,warnings,translate);
    }
   });
@@ -582,6 +586,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     clip.uncertainSpeech=captions.some(c=>c.loopAdjusted);
     if(clip.uncertainSpeech)clip.warnings.push('Herhaling in transcript ingekort. Controleer de spraak.');
     clip.uncertainSpeech||=repeated;
+    clip.titlePoster=true;
     clip.titleStyle='gold';
     clip.titlePlacement='overlay';
     if(clip.hostCamera){
@@ -776,6 +781,7 @@ app.post('/api/radar/youtube',async(req,res)=>{
   res.json(await ingest.archive(handle,AbortSignal.timeout(30000),{kind,limit,seen:includeSeen===true?undefined:seen}));
  }catch{res.status(400).json({error:'Geen YouTube-archief gevonden. Controleer de kanaalnaam.'})}
 });
+require('./lib/goals').register(app,{all,save,DATA});
 require('./lib/learning').register(app,{all,get,save,db,DATA});
 app.post('/api/radar/feedback',(req,res)=>{
  const c=get(req.body?.id,'clip');
@@ -865,7 +871,7 @@ app.post('/api/sources/:id/draft',(req,res)=>{
  if(!Number.isFinite(start)||start<0||end>s.media.duration||end-start>180||end-start<1)
   return res.status(400).json({error:'Kies een bereik van 1 tot 180 seconden binnen de bron.'});
  if(!Number.isFinite(end)||end<1)return res.status(400).json({error:'Video is te kort voor de editor.'});
- const clip={id:crypto.randomUUID(),sourceId:s.id,created:new Date().toISOString(),directDraft:true,titleStyle:"gold",revision:1,start,end,
+ const clip={id:crypto.randomUUID(),sourceId:s.id,created:new Date().toISOString(),directDraft:true,titlePoster:true,titleStyle:"gold",revision:1,start,end,
   title:s.name||'Nieuwe montage',captions:[],warnings:[],review:'pending',hook:'',score:null,explanation:'Handmatig geïmporteerd',export:null,
   preset:'context',layout:s.media.width/s.media.height<.61?'fit':'blur',safeZone:'tiktok',color:'FFFFFF',captionStyle:'bold',outputRatio:'9:16'};
  save('clip',clip);res.status(201).json({id:clip.id});

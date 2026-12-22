@@ -186,7 +186,7 @@ function offerPreview(match){
    const layout=style==='auto'?(media.width/media.height<.61?'fit':item.platform==='Twitch'?'viral':'auto'):style;
    const segments=cut(fields.trim.checked?captions:[],media.duration);
    await api(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-    revision:1,start:0,end:media.duration,segments,captions,layout,preset,hook,titleStyle:"gold",hookEnabled:!!hook,titlePlacement:"overlay",titleY:330,
+    revision:1,start:0,end:media.duration,segments,captions,layout,preset,hook,titlePoster:true,titleStyle:"gold",hookEnabled:!!hook,titlePlacement:"overlay",titleY:330,
     outputRatio:'9:16',safeZone:'tiktok',safeInset:24,captionSize:64,captionOutline:2,captionStyle:'bold',
     emphasis:true,wordsPerGroup:4,accent:'FFDE38',color:'FFFFFF',normalizeAudio:true,blur:24,
     ...(layout==='viral'?{gameTop:false,titleY:768,gameZoom:1.32,captionSize:76,captionOutline:7,wordsPerGroup:3}:{}),

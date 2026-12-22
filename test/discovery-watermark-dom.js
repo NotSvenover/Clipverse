@@ -8,8 +8,7 @@ const fields=(selector)=>{
  for(const el of Object.values(collection))el.reportValidity=()=>true;
  return collection;
 };
-fields('#discoverSearch');
-const lf=fields('#discoverLinks'), wf=fields('#wmForm');
+const wf=fields('#wmForm');
 for(const select of document.querySelectorAll('select')){
  select.add=option=>select.append(option);
  let value=select.querySelector('option')?.getAttribute('value')||'';
@@ -21,71 +20,17 @@ const tik={id:'123456789012345',platform:'TikTok',title:'Training',creator:'Make
  category:'Streams',published:new Date(Date.now()-2*3600000).toISOString(),badge:'100.000+',notes:[],views:125000,preview:'https://www.tiktok.com/player/v1/123456789012345',importable:true};
 const state={sources:[{id:'one',name:'Bron',media:{duration:4}},{id:'two',name:'Schone bron',media:{duration:4}}],
  jobs:[{id:'render-test',status:'done'}]};
-const location={hash:'#discover'};
-const postCalls=[], feedCalls=[];
-let autoRefresh, offline=false;
-window.setInterval=(callback,delay)=>{assert.equal(delay,15*60000);autoRefresh=callback;return 1;};
-window.clearInterval=()=>{autoRefresh=null;};
-const ctx=vm.createContext({window,document,$,location,state,source:id=>state.sources.find(s=>s.id===id),
+const location={hash:'#home'};
+const postCalls=[];
+const ctx=vm.createContext({window,document,$,location,state,refreshing:null,source:id=>state.sources.find(s=>s.id===id),
  esc:x=>String(x??''),exported:c=>!!c.export,thumbnail:()=>'',safeUrl:x=>x||'',when:x=>x,time:x=>x,image:()=>'',error:err=>{throw err;},
- api:async url=>{
-  feedCalls.push(url);
-  if(offline)throw Error('offline');
-  if(url.includes('twitch/test'))return {message:'Configuratie ontbreekt.'};
-  const manual=url.includes('refresh=1');
-  return {successful:true, lastSuccessfulAt:Date.now(), added:manual?1:0, newIds:manual?['TikTok:'+tik.id]:[],
-   diagnostics:{TikTok:{count:1,shown:1,checked:2,succeeded:1,message:'Een deel is mislukt.',failures:[{count:1,message:'Verzoeklimiet bereikt.'}]},
-    Twitch:{count:0,shown:0,checked:0,succeeded:0,message:'Configuratie ontbreekt.'}},items:[{...tik,title:url.includes('refresh=1')?'Nieuwe training':tik.title},
-   {...tik,title:'Oude snapshot',published:'2000-01-01T00:00:00Z'}]};
- },
  post:async(url,body)=>{postCalls.push({url,body:structuredClone(body)});return url.includes('watermark')?{id:'render-test'}:tik;},
  submit:()=>{},freshState:async()=>{},refresh:async()=>{},showSource:()=>{},currentClip:()=>({sourceId:'one'}),prepared:'one',
  crypto,Option:window.Option,FormData:function(){return [];},URL,URLSearchParams,AbortController,structuredClone,setTimeout,clearTimeout,Intl});
-for(const name of ['quick','discovery','watermark'])vm.runInContext(fs.readFileSync('public/'+name+'.js','utf8'),ctx);
+for(const name of ['quick','source-import','watermark'])vm.runInContext(fs.readFileSync('public/'+name+'.js','utf8'),ctx);
 (async()=>{
  await new Promise(setImmediate);
- assert.match($('#discoverStatus').textContent,/Laatste succesvolle controle/);
- assert.match($('#viralSourceChecks').textContent,/Twitch.*Configuratie ontbreekt/);
- assert.match($('#viralSourceChecks').textContent,/Verzoeklimiet bereikt/);
- await $('#testViralTwitch').onclick();
- assert.match($('#viralTwitchStatus').textContent,/Configuratie ontbreekt/);
- assert.equal($('#viralRefresh').textContent,'Vernieuwen');
- assert.equal($('#advancedFeeds').hidden,true);
- assert.match($('#discoverResults').textContent,/Streams.*TikTok.*2 uur geleden.*125.000 weergaven/);
- assert.doesNotMatch($('#discoverResults').textContent,/Oude snapshot/);
- await $('#viralRefresh').onclick();
- assert.match(feedCalls.at(-1),/refresh=1/);
- assert.match($('#discoverResults').textContent,/Nieuwe training.*Nieuw/);
- assert.match($('#discoverStatus').textContent,/1 nieuwe clip toegevoegd/);
- offline=true;
- await $('#viralRefresh').onclick();
- assert.match($('#discoverResults').textContent,/Nieuwe training/);
- assert.match($('#discoverStatus').textContent,/mislukt/);
- offline=false;
- autoRefresh();
- await new Promise(setImmediate);
- assert.equal(feedCalls.at(-1),'/api/viral?refresh=auto');
- assert.match($('#discoverStatus').textContent,/Geen nieuwe clips gevonden/);
- $('#savedClips').onclick();
- await new Promise(setImmediate);
- assert.equal(feedCalls.at(-1),'/api/discovery?savedOnly=1');
- $('#savedClips').onclick();
- await new Promise(setImmediate);
- assert.equal(feedCalls.at(-1),'/api/viral?');
- const item=$('[data-look]');
- $('#discoverResults').onclick({target:item});
- await new Promise(setImmediate);
- assert.equal($('#discoverTitle').textContent,'Training');
- assert.equal($('#discoverDetail iframe'),null);
- assert.ok($('#discoverDetail [data-mode="watch"]'));
- $('#discoverDetail .discovery-embed button:last-child').onclick();
- assert.match($('#discoverDetail iframe').src,/tiktok/);
- assert.match($('#discoverDetail').textContent,/Alleen link/);
- assert.equal($('#discoverDetail [data-mode]').dataset.mode,'download');
- state.sources[0].attributionUrl=tik.url;
- $('#discoverResults').onclick({target:item});
- assert.equal($('#discoverDetail video').src,'/api/sources/one/video');
- assert.equal($('#discoverDetail iframe'),null);
+ assert.equal($('#discover'),null);
  state.sources[0].attributionUrl='https://m.youtube.com/shorts/abcdefghijk?feature=share';
  const status=document.createElement('span');
  const beforeDownload=postCalls.length;
@@ -106,25 +51,7 @@ for(const name of ['quick','discovery','watermark'])vm.runInContext(fs.readFileS
  assert.equal(downloads,0);
  window.obtainVideo=obtainVideo;
  delete state.sources[0].attributionUrl;
- $('#discoverResults').onclick({target:item});
- assert.equal($('#discoverDetail a').getAttribute('href'),tik.url);
- await $('#discoverDetail').onclick({target:$('[data-save]')});
- assert.equal(postCalls.at(-1).url,'/api/discovery/save');
- assert.equal(postCalls.at(-1).body.url,tik.url);
-
  state.sources[0].originalUrl=tik.url;
- state.clips=[{id:tik.id,sourceId:'one',directDraft:true}];
- let opened;
- Object.assign(ctx,{refreshing:false,fetch:async()=>({ok:true}),studioOpen:id=>{opened=id}});
- for(const mode of ['edit','mark']){
-  $('#discoverResults').onclick({target:$('[data-look]')});
-  await $('#discoverDetail').onclick({target:$('[data-mode="'+mode+'"]')});
-  if(mode==='edit')assert.equal(opened,tik.id);
-  else {assert.equal(location.hash,'watermark');assert.equal($('#wmBefore').src,'/api/sources/one/video');}
- }
- lf.links.value=tik.url+'\n'+tik.url+'?copy=1';
- await $('#discoverLinks').onsubmit({preventDefault(){},submitter:{value:'inspect'}});
- assert.match($('#discoverBatch').textContent,/Dubbele post overgeslagen/);
  $('#openWatermark').onclick();
  assert.equal($('#wmBefore').src,'/api/sources/one/video');
  let scanned=0;
@@ -170,7 +97,7 @@ for(const name of ['quick','discovery','watermark'])vm.runInContext(fs.readFileS
  $('#addClip').close=()=>$('#addClip').open=false;
  ctx.playSource=(player,item)=>{player.src='/api/sources/'+item.id+'/video'};
  vm.runInContext(fs.readFileSync('public/mine.js','utf8'),ctx);
- for(const page of ['library','discover']){
+ for(const page of ['library']){
   $('#'+page+' [data-addclip]').click();
   assert.ok($('#addClip').open);
   $('#clipLink').value=tik.url;
@@ -196,7 +123,6 @@ for(const name of ['quick','discovery','watermark'])vm.runInContext(fs.readFileS
  }
  assert.match($('#mine').textContent,/Downloaden/);
  assert.equal($('#mine a[download]').getAttribute('href'),'/api/sources/one/download');
- assert.ok($('#discoverDetail [data-mode=download]'));
  state.sources[1].created='2026-03-01';state.sources[0].created='2026-01-02';
  window.renderMine();assert.equal($('#mine [data-place-source]').dataset.placeSource,'two');
  $('#mineSort').value='old';$('#mineSort').onchange();
@@ -233,14 +159,13 @@ for(const name of ['quick','discovery','watermark'])vm.runInContext(fs.readFileS
  for(const d of document.querySelectorAll('dialog')){
   d.close=()=>{d.open=false;d.onclose?.()};d.showModal=()=>d.open=true;
  }
- $('#discoverResults').onclick({target:$('[data-look]')});
- await $('#discoverDetail').onclick({target:$('[data-mode=place]')});
+ await window.prepareClip({id:'one'});
  await new Promise(resolve=>setImmediate(resolve));
  assert.ok($('#publishDialog').open,$('#planNote')?.textContent);
  assert.ok($('#planForm [name=title]'),$('#planNote').textContent);
  await $('#publishDialog').onclick({target:$('[data-action=pick][data-arg="1"]')});
  assert.match($('#planPanel').textContent,/video.upload/);
- assert.match($('#planPanel').textContent,/Afronden in TikTok/);
+ assert.match($('#planPanel').textContent,/MP4 downloaden · Zelf uploaden/);
  assert.ok($('#planForm [name=caption]'));
  assert.ok($('[data-action=setup]'));
  $('#publishDialog').close();
@@ -300,6 +225,6 @@ for(const name of ['quick','discovery','watermark'])vm.runInContext(fs.readFileS
  assert.equal(vm.runInContext('pendingImport',ctx),'second');
  assert.match($('#recognized').textContent,/abcdefghij2/);
  $('#clearUrl').click();assert.equal($('#recognized').textContent,'');assert.equal(queued.length,2);
- console.log('DOM: providerstatus, kaart, embed, batchdeduplicatie, keyframes, undo, bronvergelijking en MP4-acties geslaagd.');
+ console.log('DOM: eigen bronnen, downloads, keyframes, undo, bronvergelijking en MP4-acties geslaagd.');
 })().catch(err=>{console.error(err);process.exitCode=1;});
 

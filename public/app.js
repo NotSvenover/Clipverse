@@ -58,6 +58,7 @@ async function checkStudio(){
   if(!r.ok&&r.status!==404)return;
   const outdated=r.status===404||!(await r.json()).current;
   const notice=$('#versionNotice');
+  if(outdated&&$('#restartNow').disabled){notice.hidden=true;return}
   if(outdated){
    const link=document.createElement('a');
    link.href='#settings';link.textContent='Nu herstarten';

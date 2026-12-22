@@ -8,7 +8,7 @@ const clip={...presetSettings('viral-streamer'),preset:'viral-streamer',start:0,
 function accents(hook,hookAccent){
  const rows=captionsFor({...clip,hook,hookAccent}).preview.filter(r=>r.style==='Headline');
  assert.ok(rows.every(r=>r.from===0&&r.to===23));
- return rows.flatMap(r=>Array.from(r.text.matchAll(/FFD963&\}([^{}]+)/g),m=>m[1]));
+ return rows.flatMap(r=>Array.from(r.text.matchAll(/6A7CFE&\}([^{}]+)/g),m=>m[1]));
 }
 test('Highlight subject, verb and object, including possessives',()=>{
  const hook='KSI’s biggest fan asked him to sign this photo';

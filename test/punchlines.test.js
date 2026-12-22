@@ -38,11 +38,11 @@ test('Suppress short camera jumps but keep scene changes and avoid white footer 
  for(let i=0;i<4;i++)frames.fill(255,((i*180+160)*320+120)*3,((i*180+160)*320+175)*3);
  const box=edgeCamera(host,frames,16/9);assert.ok(box.y+box.h<160/180);
 });
-test('Ten editable headline colors leave speech colors alone',()=>{
+test('Eleven editable headline colors leave speech colors alone',()=>{
  const base={start:0,end:7,hook:'Sam lost his camera',hookAccent:'Sam,camera',titleStyle:'vault',titlePlacement:'overlay',layout:'track',preset:'viral-streamer',captions:[{start:1,end:3,text:'It was here!'}]};
  const speech=ass=>ass.split('\n').filter(l=>!l.includes('Headline')).join('\n');
  const original=captionsFor(base).ass;
- for(const titleTint of ['red','ice','coral','rose','salmon','berry','yellow','pink','mint','orange']){
+ for(const titleTint of ['claugh','red','ice','coral','rose','salmon','berry','yellow','pink','mint','orange']){
   assert.equal(studioOptions({titleTint},base).titleTint,titleTint);
   const ass=captionsFor({...base,titleTint}).ass;
   assert.ok(ass.includes('&H'+titleColor(titleTint).match(/../g).reverse().join('')+'&}Sam'));

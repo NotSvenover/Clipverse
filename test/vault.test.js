@@ -4,21 +4,24 @@ const {captionsFor}=require('../lib/short-captions');
 const {presetSettings}=require('../lib/short-presets');
 const clip={...presetSettings('viral-streamer'),preset:'viral-streamer',layout:'camera',hook:'Jynxzi tried giving chat life advice',start:0,end:14.23,captions:[{start:1,end:3,text:'Just compare yourself'}]};
 const titles=patch=>captionsFor({...clip,...patch}).preview.filter(e=>e.style==='Headline');
-test('Vault title highlights the subject and key detail in ice blue across two lines',()=>{
+test('Vault title highlights the subject and key detail in CLAUGH coral across two lines',()=>{
  assert.equal(clip.titleStyle,'vault');
+ assert.equal(clip.titleTint,'claugh');
+ assert.ok(titles({titleTint:'ice'})[0].text.includes('FFD963&}Jynxzi'));
+ assert.ok(titles({}).every(row=>row.text.includes('FEFEFE&')&&row.text.includes('090504&')));
  const rows=titles({});
  assert.equal(rows.length,2);
  assert.ok(rows.every(e=>e.from===0&&e.to===14.23&&e.text.includes('TikTok Sans Black')));
- assert.ok(rows[0].text.includes('FFD963&}Jynxzi'));
+ assert.ok(rows[0].text.includes('6A7CFE&}Jynxzi'));
  assert.equal(rows[1].text.replace(/\{[^}]*\}/g,''),'chat life advice');
- assert.equal(rows[1].text.match(/FFD963/g).length,1);
+ assert.equal(rows[1].text.match(/6A7CFE/g).length,1);
  assert.ok(rows[0].text.includes('540,724')&&rows[1].text.includes('540,812'));
 });
 test('Vault manual accents, all-white choice and legacy subtitles remain independent',()=>{
- assert.ok(titles({hookAccent:'-' }).every(e=>!e.text.includes('FFD963')));
- assert.ok(titles({hookAccent:'chat'})[1].text.includes('FFD963&}chat'));
+ assert.ok(titles({hookAccent:'-' }).every(e=>!e.text.includes('6A7CFE')));
+ assert.ok(titles({hookAccent:'chat'})[1].text.includes('6A7CFE&}chat'));
  assert.equal(titles({hook:'Here we go'}).length,1);
- assert.ok(!titles({hook:'Here we go'})[0].text.includes('FFD963'));
+ assert.ok(!titles({hook:'Here we go'})[0].text.includes('6A7CFE'));
  assert.equal(titles({hookEnabled:false}).length,0);
  const subs=titleStyle=>captionsFor({...clip,titleStyle}).preview.filter(e=>e.style==='Caption');
  assert.deepEqual(subs('vault'),subs('story'));

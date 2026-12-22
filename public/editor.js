@@ -78,7 +78,7 @@ $('#hvApply').onclick=()=>editDoc(doc=>{
  const preset=studioPresets['viral-streamer'];
  if(!preset)return;
  const manual=doc.layout==='camera';
- Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:false,titlePoster:true,titleStyle:'vault',titlePlacement:'overlay',titleY:768});
+ Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:false,titlePoster:true,titleStyle:'vault',titleTint:'claugh',titlePlacement:'overlay',titleY:768});
  if(manual)doc.layout='camera';
  if(doc.hook===source(currentClip()?.sourceId)?.name)doc.hook='';
 });
@@ -137,7 +137,7 @@ studioPreset.onchange=()=>{
  const preset=studioPresets[studioPreset.value];
  if(activeDraft()&&preset)editDoc(doc=>Object.assign(doc,preset.settings,{preset:studioPreset.value}));
 };
-const defaults={titleTint:'ice',titlePoster:false,fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
+const defaults={titleTint:'claugh',titlePoster:false,fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
 const drafts=new Map(), browserSelection=new Set(), projectSelection=new Set(), trashSelection=new Set();
 let current=null, mode='edit', selectedPart=0, windowStart=0, windowEnd=0, drag=null, waveRequest=null, projectScope='';
 const tabId=(()=> {
@@ -604,13 +604,14 @@ function drawFrame(){
    ctx.font=(size/1.3)+'px VaultTitle, Arial';
    ctx.transform(.89,0,-.14,1,0,0);
    ctx.textBaseline='middle';ctx.textAlign='left';ctx.lineJoin='round';
-   ctx.lineWidth=4;ctx.strokeStyle='#08080c';
+   const ink=clipverseCaptions.titleInks(doc.titleTint);
+   ctx.lineWidth=4;ctx.strokeStyle='#'+ink.outline;
    const runs=cue.text.split(/(\{[^}]*\})/);
    let left=-ctx.measureText(runs.filter(s=>!s.startsWith('{')).join('')).width/2;
    let highlighted=false;
    for(const s of runs){
-    if(s.startsWith('{')){highlighted=/\\1c&H(?!FFFFFF)[A-F0-9]{6}&/i.test(s);continue}
-    ctx.fillStyle=highlighted?'#'+clipverseCaptions.titleColor(doc.titleTint):'white';
+    if(s.startsWith('{')){highlighted=/\\1c&H(?!FFFFFF|FEFEFE)[A-F0-9]{6}&/i.test(s);continue}
+    ctx.fillStyle='#'+(highlighted?ink.accent:ink.base);
     ctx.strokeText(s,left,0);ctx.fillText(s,left,0);left+=ctx.measureText(s).width;
    }
    ctx.restore();continue;

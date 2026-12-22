@@ -889,7 +889,7 @@ function browserClips(){
 function clipRow(c,key){
  const src=source(c.sourceId), selection=selectionFor(key);
  const poster=c.export?clipUrl(c,'thumbnail')+'?v='+c.export.revision:thumbnail(src||{});
- return '<article class="studioClip'+(c.id===current?.id?' activeClip':'')+'"><input type="checkbox" aria-label="Selecteer '+esc(c.title)+'" data-collection="'+key+'" value="'+c.id+'" '+(selection.has(c.id)?'checked':'')+'><button class="clipOpen" data-edit="'+c.id+'">'+image(poster)+'<span><strong>'+esc(c.title)+'</strong>'+(c.breakReview?'<small>'+esc(c.breakReview)+'</small>':'')+'<small>'+esc(src?.creator||src?.owner||src?.platform||'Lokaal')+'</small><small>'+(durationOf(c)/(c.speed??1)).toFixed(1)+' s · '+(c.score==null?'Eigen montage':c.score+'/100')+'</small></span></button><button aria-label="Favoriet" aria-pressed="'+Boolean(c.favorite)+'" data-favorite="'+c.id+'">'+(c.favorite?'★':'☆')+'</button><details data-key="'+c.id+'"><summary>Meer</summary><div class="actions"><button data-rename="'+c.id+'">Hernoemen</button><button data-duplicate="'+c.id+'">Dupliceren</button><button data-trash="'+c.id+'">Naar prullenbak</button>'+(exported(c)?'<a href="'+clipUrl(c,'download')+'">Download MP4</a>':'')+'</div></details></article>';
+ return '<article class="studioClip'+(c.id===current?.id?' activeClip':'')+'"><input type="checkbox" aria-label="Selecteer '+esc(c.title)+'" data-collection="'+key+'" value="'+c.id+'" '+(selection.has(c.id)?'checked':'')+'><button class="clipOpen" data-edit="'+c.id+'">'+image(poster)+'<span><strong>'+esc(c.title)+'</strong>'+(c.breakReview?'<small>'+esc(c.breakReview)+'</small>':'')+'<small>'+esc(src?.creator||src?.owner||src?.platform||'Lokaal')+'</small><small>'+(durationOf(c)/(c.speed??1)).toFixed(1)+' s · '+(c.score==null?'Eigen montage':c.score+'/100')+'</small></span></button><button aria-label="Favoriet" aria-pressed="'+Boolean(c.favorite)+'" data-favorite="'+c.id+'">'+(c.favorite?'★':'☆')+'</button><details data-key="'+c.id+'"><summary>Meer</summary><div class="actions"><button data-rename="'+c.id+'">Hernoemen</button><button data-duplicate="'+c.id+'">Dupliceren</button>'+(c.sourceComedy&&!c.recutOf?'<button data-recut="'+c.id+'">Opnieuw monteren als kopie</button>':'')+'<button data-trash="'+c.id+'">Naar prullenbak</button>'+(exported(c)?'<a href="'+clipUrl(c,'download')+'">Download MP4</a>':'')+'</div></details></article>';
 }
 function selectionFor(key){
  return {studio:browserSelection,library:selected,project:projectSelection,trash:trashSelection}[key];
@@ -996,6 +996,12 @@ document.addEventListener('click',async event=>{
  let action;
  if(data.trash)action=()=>trashClips([data.trash]);
  if(data.restore)action=()=>post('/api/clips/restore',{ids:[data.restore]});
+ if(data.recut)action=async()=>{
+  const entry=drafts.get(data.recut);
+  if(entry&&(entry.dirty||entry.pending)&&!await saveDraft(entry))throw Error('Sla de montage eerst op.');
+  await post('/api/clips/'+data.recut+'/recut',{});
+  location.hash='queue';
+ };
  if(data.duplicate)action=async()=>{
   const entry=drafts.get(data.duplicate);
   if(entry&&(entry.dirty||entry.pending)&&!await saveDraft(entry))throw Error('Sla het concept eerst op.');

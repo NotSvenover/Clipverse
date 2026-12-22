@@ -54,7 +54,23 @@
 <button class="primary" id="batchRun" disabled>Start selectie</button>
 <small>Live zoekt Clipverse per tijdvak één hoogtepunt. Bestaande clips blijven bewaard. Er wordt niets geplaatst.</small>
 <div id="batchMessage" role="status"></div></section></details>
-<div class="heading"><h2>Beste momenten</h2><button id="radarFilter" hidden></button><label><input id="radarReview" type="checkbox"> Ook twijfelgevallen</label><select id="batchPeriod" aria-label="Periode"><option value="1">Laatste 24 uur</option><option value="7">Laatste week</option><option value="0">Alle clips</option></select></div>
+<dialog id="learnBox" aria-labelledby="learnTitle">
+<div class="heading"><h2 id="learnTitle">Kijkcijfers</h2><button id="learnClose">Sluiten</button></div>
+<p id="learnSummary"></p>
+<form id="learnForm">
+<label>1 · Kies je montage<select name="clipId"></select></label>
+<div class="actions"><label>2 · Platform<select name="platform"><option value="youtube">YouTube Shorts</option><option value="tiktok">TikTok</option></select></label>
+<label>Videolink of ID<input name="video" required maxlength="500"></label></div>
+<div class="actions"><label>Weergaven<input name="views" type="number" min="0" required></label>
+<label><span id="learnLabel"></span><input name="percent" type="number" min="0" step="any" required></label></div>
+<button class="primary">Cijfers bewaren</button>
+</form>
+<p id="learnNote" role="status"></p>
+<details><summary>Rapport importeren</summary><p>Kies een CSV met video-ID, weergaven en percentage. Bestaande koppelingen blijven behouden. CSV’s in data/learning leest Clipverse bij het starten in. Klik daarna op een rij om de juiste montage te kiezen.</p>
+<small>YouTube · Video, Views, Average percentage viewed (%)<br>TikTok · Video ID, Video views, Watched full video (%)</small>
+<input id="learnFile" type="file" accept=".csv,text/csv"></details>
+<h3>Opgeslagen video's</h3><div id="learnRows"></div></dialog>
+<div class="heading"><h2>Beste momenten</h2><button data-rate="">Kijkcijfers</button><button id="radarFilter" hidden></button><label><input id="radarReview" type="checkbox"> Ook twijfelgevallen</label><select id="batchPeriod" aria-label="Periode"><option value="1">Laatste 24 uur</option><option value="7">Laatste week</option><option value="0">Alle clips</option></select></div>
 
 <div id="batchResults"></div><button id="moreResults" hidden>Meer clips tonen</button></section>
 <section class="view" id="queue" hidden><h1>Wachtrij</h1><p>Lokale analyses pauzeren na het huidige blok. Livemonitoring blijft doorlopen.</p><div id="allJobs"></div></section>
@@ -363,6 +379,6 @@
 <form id="checkClip"><label>Plak een YouTube- of TikTok-link<input required id="clipLink"></label>
 <div class="actions"><button type="button" id="clipPaste">Plakken</button><button>Voorbeeld bekijken</button></div></form>
 <label id="clipDrop">Kies een video of sleep deze hierheen<input id="clipFile" type="file" accept="video/*"></label>
-<div id="clipSample"></div><p role="status" id="clipNote"></p><div class="actions" id="clipChoices"></div></dialog><script src="/app.js"></script><script src="/studio-captions.js"></script><script src="/framing.js"></script><script src="/quick.js"></script><script src="/batch.js"></script><script src="/youtube-radar.js"></script><script src="/editor.js"></script><script defer src="/finish.js"></script><script src="/library.js"></script><script src="/cinematic.js"></script><script src="/discovery.js"></script><script src="/mine.js"></script><script src="/obs.js"></script><script src="/marks.js"></script><script src="/prepare.js"></script><script src="/watermark.js"></script><dialog id="publishDialog" aria-label="Publiceren"></dialog><script src="/plan-time.js"></script><script src="/publish.js"></script><script src="/planner.js"></script><script src="/update-restart.js"></script></body></html>
+<div id="clipSample"></div><p role="status" id="clipNote"></p><div class="actions" id="clipChoices"></div></dialog><script src="/app.js"></script><script src="/studio-captions.js"></script><script src="/framing.js"></script><script src="/quick.js"></script><script src="/learning.js"></script><script src="/batch.js"></script><script src="/youtube-radar.js"></script><script src="/editor.js"></script><script defer src="/finish.js"></script><script src="/library.js"></script><script src="/cinematic.js"></script><script src="/discovery.js"></script><script src="/mine.js"></script><script src="/obs.js"></script><script src="/marks.js"></script><script src="/prepare.js"></script><script src="/watermark.js"></script><dialog id="publishDialog" aria-label="Publiceren"></dialog><script src="/plan-time.js"></script><script src="/publish.js"></script><script src="/planner.js"></script><script src="/update-restart.js"></script></body></html>
 
 

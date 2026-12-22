@@ -156,10 +156,10 @@ async function loadTranscriber(job){
   }
   return transcriber;
 }
-async function transcribe(samples,job,language,warnings,translate=false){
+async function transcribe(samples,job,language,warnings,translate=false,signal){
   if(job)event(job,'Transcriptie','Lokale Whisper-inferentie gestart.');
   return decodeSpeech(samples,language,{
-   detect:async audio=>detectLanguage(await loadTranscriber(job),audio),
+   signal,detect:async audio=>detectLanguage(await loadTranscriber(job),audio),
    onReview:message=>warnings.push(message),
    decode:async(audio,detected,retry)=>{
     await loadTranscriber(job);
@@ -328,7 +328,7 @@ async function analyze(job,source,options,signal){
        try{laughs=await require('./lib/laughter').scan(features.samples,signal)}
        catch{signal.throwIfAborted();warnings.push('Lachdetectie mislukt. Selectie gebruikt de overige signalen.')}
       }
-      if(options.asr&&levels.some(level=>level>.001))segments=await transcribe(features.samples,job,options.language,warnings);
+      if(options.asr&&levels.some(level=>level>.001))segments=await transcribe(features.samples,job,options.language,warnings,false,signal);
       if(options.preset==='viral-streamer')segments=segments.map(cue=>repairRepetition(cue,features.samples,source.creator));
      }
      signal?.throwIfAborted();
@@ -403,7 +403,7 @@ async function analyze(job,source,options,signal){
      if(laughs?.length){
       const comedy=reactionsFound.filter(p=>
        p.peak>=Math.max(startLimit,offset?margin:0)&&p.peak<=Math.min(endLimit,offset+length<source.media.duration?length-margin:length)&&
-       (options.range!=='story'||p.end-p.start>=15)&&p.score>=options.threshold&&!conflict(job,shifted(p))&&
+       (options.range!=='story'||p.end-p.start>=8)&&p.score>=options.threshold&&!conflict(job,shifted(p))&&
        !breaks.detect({segments:usable,duration:length}).some(b=>b.confirmed&&breaks.overlap(b,p))&&
        stats.slice(Math.floor(p.start),Math.ceil(p.end)).some(f=>f.clarity>=12));
       pool.push(...radar.rank(comedy,anchor,offset,bias).filter(p=>p.score>=options.threshold));
@@ -411,6 +411,10 @@ async function analyze(job,source,options,signal){
      if(audit){
       job.radarAudit={...audit,proposals:picked.length,gameplay:ranked.length,reactions:dialogue.length,matched:pool.length};
       event(job,'Radarselectie',radar.summary(job.radarAudit));
+     }
+     if(options.preset==='viral-streamer'&&options.range==='story'){
+      const model=require('./lib/learning').build(all('clip'),all('metric'));
+      for(let i=0;i<pool.length;i++)pool[i]=require('./lib/comedy').tune(pool[i],{segments,laughs,levels,visuals,offset,model});
      }
      const sceneFor=candidate=>perScene?require('./public/framing').scene(samples,source.media.width*(source.media.sar||1)/source.media.height,candidate.start,candidate.end):{hostCamera,groupScene};
      const candidates=pool.filter(p=>options.preset!=='viral-streamer'||!require('./lib/inset-video').brokenScene(samples.slice(Math.ceil(p.start),Math.ceil(p.end)))).map(candidate=>({...shifted(candidate),...(options.preset==='viral-streamer'?{...sceneFor(candidate),radar:!!anchor}:{}),peak:offset+candidate.peak,
@@ -513,7 +517,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
       '-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
      const {samples,levels}=media.audioFeatures(data);
      if(levels.some(level=>level>.001)){
-      const retry=await transcribe(samples,job,options.language,clipWarnings);
+      const retry=await transcribe(samples,job,options.language,clipWarnings,false,signal);
       const shift=cue=>({...cue,start:cue.start+candidate.start,end:cue.end+candidate.start});
       const revised=cleanCues(retry,samples,source.creator).filter(cue=>!sparseSegment(cue)).map(cue=>({...shift(cue),words:cue.words?.map(shift)}));
       if(revised.length)captions=revised;
@@ -540,6 +544,9 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
    if(options.preset==='viral-streamer'){
     clip.hook=radar.headline(captions,clip.start,clip.end,source.radar?.title,source.creator||'');
     clip.hook=require('./lib/laughter').decorate(clip.hook,clip);
+    if(clip.sensitive)clip.warnings.push('Controleer op privégegevens voordat je deze clip gebruikt.');
+    if(!clip.hook)clip.warnings.push('Geen duidelijke titel in de eerste drie seconden. Kies een titel in de editor.');
+    if(clip.unresolved)clip.warnings.push('Aankondiging zonder duidelijke afloop. Controleer het einde.');
     const repeated=captions.some(c=>c.repetitionDetected);
     if(repeated)clip.warnings.push('Herhaling in de audio gevonden. Controleer het aantal woorden.');
     clip.uncertainSpeech=captions.some(c=>c.loopAdjusted);
@@ -626,7 +633,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
  let result,quality;
  const fixes=[...(adaptive?.warnings||[])];
  const encode=async()=>{
-  result=await media.render(source.file,{...clip,layout,tracking,camera:adaptive?.camera,inset:adaptive?.inset,inputMedia:source.media},stage,undefined,signal);
+  result=await media.render(source.file,{...clip,layout,tracking,shared:adaptive?.shared,camera:adaptive?.camera,inset:adaptive?.inset,inputMedia:source.media},stage,undefined,signal);
   quality=await checkRender(path.join(stage,video),clip,source.media,signal);
  };
  try{
@@ -651,7 +658,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
   const latest=get(clip.id,'clip');
   if(latest?.trashedAt||latest?.revision!==revision)return false;
   const framing=layout==='track'&&tracking?{points:tracking.points,cuts:tracking.cuts,interval:tracking.interval}:null;
-  const meta={revision,encoder:result.encoder,layout,framing,camera:adaptive?.camera,inset:adaptive?.inset,sourceSegments,speed,faceCoverage:adaptive?.coverage??tracking?.coverage??null,
+  const meta={revision,encoder:result.encoder,layout,framing,shared:adaptive?.shared,camera:adaptive?.camera,inset:adaptive?.inset,sourceSegments,speed,faceCoverage:adaptive?.coverage??tracking?.coverage??null,
    sceneChanges:adaptive?.sceneChanges??null,speakerSamples:adaptive?.speakerSamples??null,warnings:qualityWarnings,needsReview:qualityWarnings.length>0,media:info,seconds:(Date.now()-begun)/1000};
   if(preview){
    const file='preview-'+video;
@@ -664,7 +671,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
    // Commit only one validated revision. Keep a previous export until the replacement is ready.
    for(const file of [captions,thumbnail,video])fs.renameSync(path.join(stage,file),path.join(dir,file));
    latest.export={...meta,file:video,thumbnail};
-   if(latest.radar||latest.preset==='viral-streamer')latest.checkBeforeUse=!latest.hook||latest.uncertainCamera||latest.uncertainSpeech||radar.review(meta);
+   if(latest.radar||latest.preset==='viral-streamer')latest.checkBeforeUse=latest.sensitive||!latest.hook||latest.uncertainCamera||latest.uncertainSpeech||radar.review(meta);
    save('clip',latest);
   }
   return true;
@@ -739,6 +746,7 @@ app.post('/api/radar/youtube',async(req,res)=>{
   res.json(await ingest.archive(handle,AbortSignal.timeout(30000),{kind,limit,seen:includeSeen===true?undefined:seen}));
  }catch{res.status(400).json({error:'Geen YouTube-archief gevonden. Controleer de kanaalnaam.'})}
 });
+require('./lib/learning').register(app,{all,get,save,db,DATA});
 app.post('/api/radar/feedback',(req,res)=>{
  const c=get(req.body?.id,'clip');
  const {views,completion,comments}=req.body||{};
@@ -1198,6 +1206,22 @@ app.post('/api/monitors/:id/stop',(req,res)=>{
  controller?.abort();res.json(monitor);
 });
 
+app.post('/api/clips/:id/opening',(req,res)=>{
+ const c=get(req.params.id,'clip');
+ if(!c||c.trashedAt)return res.sendStatus(404);
+ const source=get(c.sourceId,'source');
+ const {captions,segments,start,end,speed=1}=req.body||{};
+ if(!Number.isFinite(start)||!Number.isFinite(end))return res.sendStatus(400);
+ const parts=segmentsFor(segments,start,end);
+ if(!source||!parts||!Number.isFinite(speed)||speed<.5||speed>2||!Array.isArray(captions)||captions.length>500||
+    captions.some(x=>!x||typeof x.text!=='string'||x.text.length>2000||!Number.isFinite(x.start)||!Number.isFinite(x.end)||
+    x.words!=null&&(!Array.isArray(x.words)||x.words.length>100||x.words.some(w=>!w||typeof w.text!=='string'||!Number.isFinite(w.start)||!Number.isFinite(w.end)))))
+  return res.sendStatus(400);
+ const lines=require('./lib/short-captions').montageCaptions({segments:parts,captions});
+ const scale=x=>({...x,start:x.start/speed,end:x.end/speed});
+ const opening=lines.map(cue=>({...scale(cue),words:cue.words?.map(scale)}));
+ res.json({hook:radar.headline(opening,0,3,source.radar?.title,source.creator||'')});
+});
 app.patch('/api/clips/:id',(req,res)=>{
  const c=get(req.params.id,'clip');if(!c||c.trashedAt)return res.sendStatus(404);const s=get(c.sourceId,'source');
  if(req.body.revision!==undefined&&req.body.revision!==c.revision)return res.status(409).json({error:'Een andere editor heeft deze clip gewijzigd.',clip:c});

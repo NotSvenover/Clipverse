@@ -1,3 +1,18 @@
+#titleChips:not([hidden]){display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+#titleChips small{width:100%;margin-bottom:3px}
+#titleChips button{padding:5px 8px;background:#252439;color:white}
+#titleChips [aria-pressed=true]{color:#ffe918;box-shadow:inset 0 0 0 1px #ffe91866}
+#titleChips button:nth-last-child(-n+2){color:#c1b5ff}
+#learnBox{width:min(640px,92vw);max-height:85vh;overflow:auto;background:#11121c;color:#f5f4ff;border:1px solid #49425e;border-radius:20px;padding:24px}
+#learnBox::backdrop{background:#05050bd9}
+#learnBox form,#learnBox label,#learnRows{display:grid;gap:8px;min-width:0}
+#learnBox form{gap:16px;background:#1a1b29;border-radius:14px;padding:16px}
+#learnBox .actions{display:grid;grid-template-columns:1fr 1.4fr;gap:12px}
+#learnBox :is(input,select){width:100%;min-width:0}
+#learnRows button{text-align:left;background:#242338;color:#f7f6ff;padding:12px;overflow-wrap:anywhere}
+#learnBox :is(p,small){color:#c6c5dc;font-size:14px;line-height:1.55}
+#learnBox details{margin-bottom:20px}
+#learnBox summary{cursor:pointer}
 .batchGrid,#batchResults{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:16px}
 #batch .panel{min-width:0;margin:0;padding:18px}
 #batch h2{margin:0 0 12px}

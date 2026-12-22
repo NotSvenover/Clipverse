@@ -11,6 +11,52 @@ const inspector=$('#studioSettings');
 const hookField=inspector.querySelector('[data-setting="hook"]');
 const titleCount=document.createElement('small');
 hookField.after(titleCount);
+const suggestTitle=document.createElement('button');
+suggestTitle.type='button';
+suggestTitle.textContent='Titel bedenken';
+hookField.closest('label').after(suggestTitle);
+suggestTitle.title='Gebaseerd op de eerste 3 seconden. Blijft de hele clip zichtbaar in HypeVault.';
+const titleChips=document.createElement('div');
+titleChips.id='titleChips';
+suggestTitle.after(titleChips);
+function drawTitleChips(doc){
+ titleChips.hidden=doc.titleStyle!=='gold'||doc.hookEnabled===false||!doc.hook;
+ if(titleChips.hidden)return;
+ const marked=clipverseCaptions.titleWords(doc.hook,doc.hookAccent);
+ const key=w=>w.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+ titleChips.replaceChildren();
+ const label=document.createElement('small');
+ label.textContent='Hele clip zichtbaar · klik woorden geel';
+ titleChips.append(label);
+ const add=(text,on,fn)=>{
+  const button=document.createElement('button');
+  button.type='button';button.textContent=text;
+  button.setAttribute('aria-pressed',String(on));
+  button.onclick=()=>editDoc(next=>{next.hookAccent=fn()});
+  titleChips.append(button);
+ };
+ for(const word of doc.hook.split(/\s+/)){
+  const token=key(word);if(!token)continue;
+  add(word,marked.has(token),()=>{
+   const words=new Set(doc.hook.split(/\s+/).map(key).filter(k=>marked.has(k)));
+   if(words.has(token))words.delete(token);else words.add(token);
+   return [...words].join(',')||'-';
+  });
+ }
+ add('Auto',!doc.hookAccent,()=>'');
+ add('Alles wit',doc.hookAccent==='-',()=>'-');
+}
+suggestTitle.onclick=async()=>{
+ const doc=activeDraft(),id=currentClip()?.id;
+ if(!doc||!id)return;
+ const {start,end,segments,captions,speed,hook}=doc;
+ try{
+  const result=await post('/api/clips/'+id+'/opening',{start,end,segments,captions,speed});
+  if(currentClip()?.id!==id||activeDraft()?.hook!==hook)return;
+  if(!result.hook){titleCount.textContent='Geen duidelijk onderwerp. Vul zelf een korte titel in.';return}
+  editDoc(d=>{d.hook=result.hook;d.hookEnabled=true;if(d.hookAccent!=='-')d.hookAccent=''});
+ }catch(e){titleCount.textContent=e.message}
+};
 function updateTitleCount(){
  const length=hookField.value.trim().length;
  titleCount.textContent=length>48?'Lange titel · probeer minder dan 49 tekens':length+' / 90 tekens';
@@ -264,6 +310,7 @@ function paintEditor(rebuildCaptions=true){
   else el.value=el.type==='color'?'#'+value:value;
  }
  updateTitleCount();
+ drawTitleChips(doc);
  $('#adjustCam').hidden=!(currentClip()?.export?.camera||currentClip()?.hostCamera);
  inspector.querySelector('[data-setting=titleY]').disabled=doc.titlePlacement!=='overlay';
  for(const button of inspector.querySelectorAll('[data-cam-order]')){
@@ -472,6 +519,7 @@ function drawFrame(){
  }else if(layout==='blur'||layout==='headline'||layout==='viral'||layout==='speaker'){
   ctx.filter='blur('+(doc.blur??22)+'px) brightness(.77)';cover(-24,-24,588,1008);ctx.filter='none';
   if(layout==='headline')fit(0,240,540,480);
+  else if(useFraming&&framingAsset.shared)fit(0,0,540,960,video.videoWidth*framingAsset.shared.x,0,video.videoWidth*framingAsset.shared.w,video.videoHeight);
   else fit(0,0,540,960);
  }else if(layout==='split'){
   fit(0,0,540,540);fit(0,540,540,420,video.videoWidth/2,video.videoHeight/2,video.videoWidth/2,video.videoHeight/2);

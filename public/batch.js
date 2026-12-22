@@ -30,13 +30,6 @@
   timer=setInterval(()=>{if(picked.size&&!state.jobs.some(j=>active(j.status)))scan([...picked],true)},3600000);
   status('Uurcontrole actief voor aangevinkte favorieten. Sluit de studio om te stoppen.');
  };
- $('#batchResults').addEventListener('click',async e=>{
-  const b=e.target;if(!b.dataset.rate)return;
-  const labels=['Weergaven','Volledig bekeken (%)','Reacties'];
-  const values=[];for(const label of labels){const value=prompt(label);if(!value?.trim())return;values.push(Number(value.replace(',','.')))}
-  try{await post('/api/radar/feedback',{id:b.dataset.rate,views:values[0],completion:values[1],comments:values[2]});status('Cijfers opgeslagen voor volgende selecties.')}
-  catch(err){status(err.message)}
- });
  let maxResults=24;
  $('#moreResults').onclick=()=>{maxResults+=24;draw()};
  $('#radarList').onclick=e=>{
@@ -95,7 +88,7 @@
    shown.push(c);if(shown.length>maxResults)break;
   }
   $('#moreResults').hidden=shown.length<=maxResults;
-  update('#batchResults',shown.slice(0,maxResults).map(c=>`<article class="panel"><video controls playsinline preload="none" poster="${clipUrl(c,'thumbnail')}" src="${clipUrl(c,'video')}?v=${c.revision}"></video><div><small>${esc(source(c.sourceId)?.creator||source(c.sourceId)?.name||'Clip')} · ${Math.round(c.end-c.start)} s</small><h3>${esc(c.hook||c.title)}</h3><p>${c.checkBeforeUse?'Twijfelgeval · ':''}Score ${Math.round(c.score||0)} · ${(c.export?.warnings?.length||c.warnings?.length)?'Controleer montage':'Klaar voor review'}</p><button data-edit="${esc(c.id)}">Bewerken</button> <a href="${clipUrl(c,'download')}">MP4</a>${c.radar?'<button data-rate="'+esc(c.id)+'">Cijfers</button>':''}</div></article>`).join('')||'<p>Geen selecties in deze periode. Vink ook twijfelgevallen aan om alle concepten te zien.</p>');
+  update('#batchResults',shown.slice(0,maxResults).map(c=>`<article class="panel"><video controls playsinline preload="none" poster="${clipUrl(c,'thumbnail')}" src="${clipUrl(c,'video')}?v=${c.revision}"></video><div><small>${esc(source(c.sourceId)?.creator||source(c.sourceId)?.name||'Clip')} · ${Math.round(c.export?.media?.duration??durationOf(c))} s</small><h3>${esc(c.hook||c.title)}</h3><p>${c.checkBeforeUse?'Twijfelgeval · ':''}Score ${Math.round(c.score||0)} · ${(c.export?.warnings?.length||c.warnings?.length)?'Controleer montage':'Klaar voor review'}</p>${c.learningAdjustment?'<small>Eigen kijkcijfers · '+(c.learningAdjustment>0?'+':'')+c.learningAdjustment+' punten</small>':''}${c.checkBeforeUse?'<small>'+esc(c.export?.warnings?.find(w=>/privégegevens|duidelijke titel|zwart vlak|platformtekst|dubbele tekst|camera|clipgrens|afloop/i.test(w))||'Controleer beeld en spraak.')+'</small>':''}<button data-edit="${esc(c.id)}">Bewerken</button> <a href="${clipUrl(c,'download')}">MP4</a><button data-rate="${esc(c.id)}">Cijfers</button></div></article>`).join('')||'<p>Geen selecties in deze periode. Vink ook twijfelgevallen aan om alle concepten te zien.</p>');
  }
  $('#batchAdd').onsubmit=e=>{
   e.preventDefault();const input=e.target.querySelector('input'),name=channel(input.value);

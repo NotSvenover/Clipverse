@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CLIPVERSE Studio</title><link rel="stylesheet" href="/style.css"></head>
-<body><aside><button id="navToggle" aria-controls="primaryNav" aria-expanded="true" aria-label="Navigatie inklappen" title="Navigatie inklappen">☰</button><a class="brand" href="#home"><span><svg aria-hidden="true" class="cvIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5l7-3 9 5v10l-9 5-7-3V5zM10 8l6 4-6 4z"/></svg></span> CLIPVERSE</a><nav id="primaryNav" aria-label="Hoofdnavigatie">
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CLIPVERSE Studio</title><link rel="icon" href="/clipverse.ico"><link rel="stylesheet" href="/style.css"></head>
+<body><aside><button id="navToggle" aria-controls="primaryNav" aria-expanded="true" aria-label="Navigatie inklappen" title="Navigatie inklappen">☰</button><a class="brand" href="#home"><span><img src="/clipverse.svg" width="32" height="32" style="display:block" alt=""></span> CLIPVERSE</a><nav id="primaryNav" aria-label="Hoofdnavigatie">
 <a href="#home"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3z M14 3h7v4h-7z M3 14h7v7H3z M14 11h7v10h-7z"/></svg>Home</a><a href="#create"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M12 9v6 M9 12h6"/></svg>Clips maken</a><a href="#discover"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M16 8l-2 6-6 2 2-6z"/></svg>Viral clips</a><a href="#live"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7a6 6 0 0 0 0 10 M16 7a6 6 0 0 1 0 10 M5 4a10 10 0 0 0 0 16 M19 4a10 10 0 0 1 0 16 M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Live volgen</a><a href="#mine"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6h18v15H3zM6 3h12M10 10l5 3.5-5 3.5z"/></svg>Mijn clips</a><a href="#library"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18 M8 3v18 M13 4l4-1 5 17-4 1z"/></svg>Bibliotheek</a><a href="#edit"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h6 M13 6h8 M3 18h10 M17 18h4 M9 3h4v6H9z M13 15h4v6h-4z"/></svg>Editor</a>
 <a href="/motion/index.html"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h18v14H3z M10 9l5 3-5 3z"/></svg>Motion Studio</a>
 </nav><small>Lokale studio</small></aside>
@@ -84,6 +84,16 @@
    <p id="previewStatus" class="muted" role="status"></p>
   </div>
   <aside class="studioPane inspector"><h2>Montage</h2>
+   <details class="storyCheck">
+    <summary>Eigen verhaal controleren</summary>
+    <p>Wat leert of ziet iemand hier dat in de losse clip ontbreekt?</p>
+    <ol>
+     <li>Mag je het beeld en geluid gebruiken én publiceren?</li>
+     <li>Wat voeg je zelf toe? Denk aan een voorspelling, een reconstructie of jouw uitleg van een gemist detail.</li>
+     <li>Laat alleen de fragmenten zien die je verhaal nodig heeft. Klopt de context nog?</li>
+    </ol>
+    <small>Alleen zoomen, spiegelen of ondertitels toevoegen geeft je clip nog geen eigen verhaal. TikTok beoordeelt de video zelf.</small>
+   </details>
    <fieldset id="studioSettings" disabled>
    <label>Herkadrering<select data-setting="layout"><option value="speaker">Spreker volgen</option><option value="viral">Gameplay + automatische facecam</option><option value="camera">Facecam handmatig · X, Y en zoom</option><option value="auto">Automatisch</option><option value="manual">Handmatige uitsnede</option><option value="track">Gezicht volgen</option><option value="fit">Volledig beeld</option><option value="headline">Volledig beeld + openingshook</option><option value="blur">Volledig + bewegende blur</option><option value="crop">Centrale uitsnede</option><option value="split">Split-screen</option></select></label>
    <div class="studioPair"><label>Horizontaal<input data-setting="cropX" type="range" min="0" max="1" step=".01"></label><label>Verticaal<input data-setting="cropY" type="range" min="0" max="1" step=".01"></label></div>

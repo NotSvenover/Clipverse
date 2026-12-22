@@ -369,3 +369,9 @@ body .viralDetail{padding:clamp(12px,2vw,24px)}
 @media(prefers-reduced-motion:reduce){body *{transition:none!important;animation-duration:.01ms!important}}
 
 #mineList{max-height:none;overflow:visible}.mineGrid :is(img,video){width:100%;height:180px;object-fit:contain;background:#090914;border-radius:12px}#quickImport #clearUrl{background:transparent;color:inherit}
+
+.storyCheck {padding: 10px 12px; margin: 8px 0; border: 1px solid #534476; border-radius: 12px; background: #191629; line-height: 1.5; font-size: 13px}
+.storyCheck summary {color: #d3bfff; font-weight: 650; cursor: pointer}
+.storyCheck ol {padding-left: 18px}
+.storyCheck li {margin-bottom: 6px}
+.storyCheck small {color: #c6bfd7}

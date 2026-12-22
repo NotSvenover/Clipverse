@@ -582,7 +582,7 @@ function drawFrame(){
   const stage=clipverseCaptions.stageTitle(doc);
   const height=stage?660:960;
   const width=video.videoHeight*(1-(clip.trimFooter||0))*540/height,available=video.videoWidth-width;
-  if(stage&&available>0)ctx.drawImage(video,clamp(video.videoWidth*center-width/2,0,available),0,width,video.videoHeight*(1-(clip.trimFooter||0)),0,174,540,height);
+  if((stage||clip.trimFooter)&&available>0)ctx.drawImage(video,clamp(video.videoWidth*center-width/2,0,available),0,width,video.videoHeight*(1-(clip.trimFooter||0)),0,stage?174:0,540,height);
   else cover(0,0,540,960,available>0?clamp((video.videoWidth*center-width/2)/available,0,1):.5);
  }else if(layout==='crop')cover(0,0,540,960);
  else fit(0,0,540,960);

@@ -31,6 +31,11 @@ if(testRun&&!/^[a-z0-9-]+$/.test(testRun))throw Error('Ongeldige naam voor geïs
 const DATA=testRun?path.join(ROOT,'test-output',testRun,'api'):
  path.join(ROOT,process.env.CLIPVERSE_TEST_DATA==='viral'?'test-output/viral-streamer/api':process.env.CLIPVERSE_TEST_DATA==='1'?'data/test-integration':'data');
 for(const p of ['uploads','exports','models','tmp','tmp/live-analysis','tmp/rolling']) fs.mkdirSync(path.join(DATA,p),{recursive:true});
+let desktopRoot;
+if(!testRun&&!process.env.CLIPVERSE_TEST_DATA){
+ try{desktopRoot=JSON.parse(fs.readFileSync(path.join(DATA,'desktop-library.json'),'utf8')).root}
+ catch(e){if(e.code!=='ENOENT')console.warn('Ongeldige instelling voor de bureaubladmap.')}
+}
 const db=new DatabaseSync(path.join(DATA,'clipverse.sqlite'));
 db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL);');
 const all=kind=>db.prepare('SELECT body FROM records WHERE kind=?').all(kind).map(r=>JSON.parse(r.body));
@@ -825,6 +830,13 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
    latest.export={...meta,file:video,thumbnail,titleTint:clip.titleStyle==='vault'?clip.titleTint??'claugh':undefined};
    if(latest.radar||latest.preset==='viral-streamer')latest.checkBeforeUse=latest.sensitive||!latest.hook||latest.uncertainCamera||latest.uncertainSpeech||radar.review(meta);
    save('clip',latest);
+   if(desktopRoot)try{
+    await require('./lib/desktop-library').archive(desktopRoot,dir,latest,source);
+   }catch(error){
+    console.warn('Bureaubladkopie mislukt',error.code);
+    latest.export.warnings.push('Kopiëren naar het bureaublad mislukt. De MP4 staat in Mijn clips.');
+    save('clip',latest);
+   }
   }
   return true;
  }finally{
@@ -1974,5 +1986,18 @@ async function startManaged(options){
  ready=false;
  await recover(options.updating);
  ready=true;
+ // Catch exports made by the previous running version exactly once.
+ if(desktopRoot){
+  const marker=path.join(DATA,'desktop-library.pending');
+  if(fs.existsSync(marker)){
+   const sources=new Map(all('source').map(s=>[s.id,s]));
+   const {archive}=require('./lib/desktop-library');
+   for(const clip of all('clip')){
+    try{await archive(desktopRoot,path.join(DATA,'exports'),clip,sources.get(clip.sourceId))}
+    catch(error){if(error.code!=='ENOENT'){console.warn('Bureaubladmap niet bijgewerkt',error.code);return}}
+   }
+   await fsp.unlink(marker).catch(()=>{});
+  }
+ }
 }
 module.exports={app,db,recover,createServer,startManaged};

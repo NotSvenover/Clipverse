@@ -20,3 +20,11 @@ test('Repeated colored source subtitles trigger a trim but a flash does not',()=
  }
  assert.ok(coloredFooter(data)>.08&&coloredFooter(data)<.14);
 });
+
+test('recurring magenta and cyan captions share one lower band',()=>{
+ const data=Buffer.alloc(320*180*3*17);
+ for(const frame of [1,3,7,9]){
+  for(let x=80;x<160;x++)data.set(frame===7?[0,210,210]:[215,5,170],((frame*180+165)*320+x)*3);
+ }
+ assert.ok(coloredFooter(data)>.09);
+});

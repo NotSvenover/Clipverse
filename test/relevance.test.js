@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {relevantCut}=require('../lib/relevance');
+const {relevantCut,reactionEnding}=require('../lib/relevance');
 const {select}=require('../lib/source-comedy');
 const clip=(texts,peak)=>({start:0,end:texts.length*2,peak,captions:texts.map((text,i)=>({text,start:i*2,end:i*2+1.8}))});
 test('Drop the introduction and prize admin, preserve first cheer and tracking',()=>{
@@ -26,6 +26,18 @@ test('Keep a follow-up that starts with a filler word',()=>{
  assert.equal(relevantCut(c).captions.at(-1).text,'Yeah but it was still on me!');
  delete c.peak;
  assert.equal(relevantCut(c),c);
+});
+test('Short ending is opt-in for existing recuts and leaves room for an estimated scream',()=>{
+ const c=clip(['Did you see it?', 'AHHHHH', 'Okay wait.', 'I need a minute.'],2);
+ assert.equal(reactionEnding(c),c);
+ c.recutOf='original';
+ c.captions[1].timing='estimated';
+ const cut=reactionEnding(c);
+ assert.equal(cut.start,c.start);
+ assert.ok(cut.end>4.3&&cut.end<5);
+ assert.equal(cut.captions.length,2);
+ assert.equal(reactionEnding(cut),cut);
+ assert.equal(c.end,8);
 });
 test('Uncertain context, manual cues and custom cuts stay intact',()=>{
  const c=clip(['Hello.','How is chat?','Hi there.'],2);

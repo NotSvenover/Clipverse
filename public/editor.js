@@ -28,9 +28,10 @@ function drawTitleChips(doc){
  const marked=clipverseCaptions.titleWords(doc.hook,doc.hookAccent,doc.titleStyle);
  const key=w=>w.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
  titleChips.replaceChildren();
+ titleChips.style.setProperty('--titleTint','#'+clipverseCaptions.titleColor(doc.titleTint));
  const label=document.createElement('small');
  titleChips.classList.toggle('ice',doc.titleStyle==='vault');
- label.textContent=doc.titleStyle==='vault'?'Kies maximaal 3 ijsblauwe woorden':'Hele clip zichtbaar · kies de accentwoorden';
+ label.textContent=doc.titleStyle==='vault'?'Kies maximaal 3 accentwoorden':'Hele clip zichtbaar · kies de accentwoorden';
  titleChips.append(label);
  const add=(text,on,fn)=>{
   const button=document.createElement('button');
@@ -136,7 +137,7 @@ studioPreset.onchange=()=>{
  const preset=studioPresets[studioPreset.value];
  if(activeDraft()&&preset)editDoc(doc=>Object.assign(doc,preset.settings,{preset:studioPreset.value}));
 };
-const defaults={titlePoster:false,fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
+const defaults={titleTint:'ice',titlePoster:false,fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
 const drafts=new Map(), browserSelection=new Set(), projectSelection=new Set(), trashSelection=new Set();
 let current=null, mode='edit', selectedPart=0, windowStart=0, windowEnd=0, drag=null, waveRequest=null, projectScope='';
 const tabId=(()=> {
@@ -322,6 +323,7 @@ function paintEditor(rebuildCaptions=true){
  }
  $('#camNote').textContent=doc.layout==='blur'?'Groepsbeeld zonder aparte facecam':doc.layout==='viral'&&!currentClip()?.hostCamera&&!currentClip()?.export?.camera?'Geen camera gevonden? Open Uitsnede aanpassen.':doc.gameTop?'Gameplay boven · facecam onder':'Facecam boven · gameplay onder';
  $('#hvFrame').hidden=!['camera','viral','blur'].includes(doc.layout);
+ inspector.querySelector('[data-setting=titleTint]').closest('label').hidden=doc.titleStyle!=='vault';
  inspector.querySelector('[data-setting=titlePoster]').closest('label').hidden=doc.titleStyle!=='gold';
  inspector.querySelector('[data-setting=hookAccent]').closest('label').hidden=['story','card'].includes(doc.titleStyle);
  if(srcInfo())paintTimeline();
@@ -565,7 +567,7 @@ function drawFrame(){
  const elapsed=elapsedAt(t,segments)/(doc.speed??1);
  const relevant=segments.some(p=>t>=p.start&&t<p.end);
  if(!relevant)return;
- const key=JSON.stringify([layout,doc.titlePlacement,doc.titleScale,doc.titleY,doc.gameTop,doc.titleStyle,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
+ const key=JSON.stringify([layout,doc.titlePlacement,doc.titleScale,doc.titleY,doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
  if(key!==captionPreview.key){
   const first=segments[0],last=segments.at(-1),cut=segments.some((p,i)=>i&&p.start>segments[i-1].end);
   const clip={...doc,layout,start:first.start,end:last.end};
@@ -605,10 +607,10 @@ function drawFrame(){
    ctx.lineWidth=4;ctx.strokeStyle='#08080c';
    const runs=cue.text.split(/(\{[^}]*\})/);
    let left=-ctx.measureText(runs.filter(s=>!s.startsWith('{')).join('')).width/2;
-   let ice=false;
+   let highlighted=false;
    for(const s of runs){
-    if(s.startsWith('{')){ice=s.includes('FFD963');continue}
-    ctx.fillStyle=ice?'#63d9ff':'white';
+    if(s.startsWith('{')){highlighted=/\\1c&H(?!FFFFFF)[A-F0-9]{6}&/i.test(s);continue}
+    ctx.fillStyle=highlighted?'#'+clipverseCaptions.titleColor(doc.titleTint):'white';
     ctx.strokeText(s,left,0);ctx.fillText(s,left,0);left+=ctx.measureText(s).width;
    }
    ctx.restore();continue;
@@ -889,7 +891,7 @@ function browserClips(){
 function clipRow(c,key){
  const src=source(c.sourceId), selection=selectionFor(key);
  const poster=c.export?clipUrl(c,'thumbnail')+'?v='+c.export.revision:thumbnail(src||{});
- return '<article class="studioClip'+(c.id===current?.id?' activeClip':'')+'"><input type="checkbox" aria-label="Selecteer '+esc(c.title)+'" data-collection="'+key+'" value="'+c.id+'" '+(selection.has(c.id)?'checked':'')+'><button class="clipOpen" data-edit="'+c.id+'">'+image(poster)+'<span><strong>'+esc(c.title)+'</strong>'+(c.breakReview?'<small>'+esc(c.breakReview)+'</small>':'')+'<small>'+esc(src?.creator||src?.owner||src?.platform||'Lokaal')+'</small><small>'+(durationOf(c)/(c.speed??1)).toFixed(1)+' s · '+(c.score==null?'Eigen montage':c.score+'/100')+'</small></span></button><button aria-label="Favoriet" aria-pressed="'+Boolean(c.favorite)+'" data-favorite="'+c.id+'">'+(c.favorite?'★':'☆')+'</button><details data-key="'+c.id+'"><summary>Meer</summary><div class="actions"><button data-rename="'+c.id+'">Hernoemen</button><button data-duplicate="'+c.id+'">Dupliceren</button>'+(c.sourceComedy&&!c.recutOf?'<button data-recut="'+c.id+'">Opnieuw monteren als kopie</button>':'')+'<button data-trash="'+c.id+'">Naar prullenbak</button>'+(exported(c)?'<a href="'+clipUrl(c,'download')+'">Download MP4</a>':'')+'</div></details></article>';
+ return '<article class="studioClip'+(c.id===current?.id?' activeClip':'')+'"><input type="checkbox" aria-label="Selecteer '+esc(c.title)+'" data-collection="'+key+'" value="'+c.id+'" '+(selection.has(c.id)?'checked':'')+'><button class="clipOpen" data-edit="'+c.id+'">'+image(poster)+'<span><strong>'+esc(c.title)+'</strong>'+(c.breakReview?'<small>'+esc(c.breakReview)+'</small>':'')+'<small>'+esc(src?.creator||src?.owner||src?.platform||'Lokaal')+'</small><small>'+(durationOf(c)/(c.speed??1)).toFixed(1)+' s · '+(c.score==null?'Eigen montage':c.score+'/100')+'</small></span></button><button aria-label="Favoriet" aria-pressed="'+Boolean(c.favorite)+'" data-favorite="'+c.id+'">'+(c.favorite?'★':'☆')+'</button><details data-key="'+c.id+'"><summary>Meer</summary><div class="actions"><button data-rename="'+c.id+'">Hernoemen</button><button data-duplicate="'+c.id+'">Dupliceren</button>'+(c.sourceComedy&&!c.shortEnding?'<button data-recut="'+c.id+'">'+(c.recutOf?'Korter einde als kopie':'Opnieuw monteren als kopie')+'</button>':'')+'<button data-trash="'+c.id+'">Naar prullenbak</button>'+(exported(c)?'<a href="'+clipUrl(c,'download')+'">Download MP4</a>':'')+'</div></details></article>';
 }
 function selectionFor(key){
  return {studio:browserSelection,library:selected,project:projectSelection,trash:trashSelection}[key];

@@ -289,7 +289,7 @@ function finishError(job,error,signal){
  job.status=signal?.aborted?'cancelled':'failed';job.error=signal?.aborted?undefined:error.message;job.errorCode=error.code;
  event(job,signal?.aborted?'Geannuleerd':'Fout',job.error||'Taak gestopt.');
 }
-const {relevantCut}=require('./lib/relevance');
+const {relevantCut,reactionEnding}=require('./lib/relevance');
 const comedySource=require('./lib/source-comedy');
 const captionCache=path.join(DATA,'source-captions');
 const {semanticAccent,situation,phrases,localReactions}=require('./lib/situation');
@@ -304,15 +304,17 @@ function localLines(source){
 }
 function comedyPicks(source,events,hits,existing){
  const used=new Set(existing.flatMap(c=>phrases(c.captions||[])));
- const picks=events.length?comedySource.select(events,hits,source):localReactions(localLines(source),hits,source.media.duration);
+ const lines=events.length?[]:localLines(source);
+ const picks=events.length?comedySource.select(events,hits,source):[...require('./lib/punchlines').punchlines(lines,source.media.duration,source.creator),...localReactions(lines,hits,source.media.duration)];
  return picks.filter(c=>!phrases(c.captions).some(p=>used.has(p))&&!existing.some(k=>k.sourceId===source.id&&k.export&&intelligence.duplicate(k,c))).map(c=>{
-  const title=situation(c.captions,source.creator,source.name);
-  const trimmed=relevantCut(c);
-  const bonus=(c.exchange?7:0)+(trimmed!==c?6:0);
+  const suggested=situation(c.captions,source.creator,source.name);
+  const title=c.kind&&!(suggested?.strength>=4)?undefined:suggested;
+  const trimmed=c.kind?c:relevantCut(c);
+  const bonus=(c.kind?12:0)+(c.exchange?7:0)+(trimmed!==c?6:0);
   const score=Math.min(99,Math.round(42+c.score*1.6+(title?.strength||0)*3+bonus));
   const hookAccent=semanticAccent(title?.hook||c.hook||'',source.creator,title?.hookAccent||c.hookAccent);
   return {...trimmed,...title,hookAccent,score,sourceComedy:true,components:{responseSignal:true},categories:['Funny','Reaction'],
-   explanation:c.localSpeech?'Lokale spraak en reactie in de audio.':'Opbouw en reactie rond een lachmoment.',quoteKey:c.captions.map(r=>r.text).join(' ').toLowerCase()};
+   explanation:c.kind?'Humorselectie · '+c.kind:c.localSpeech?'Lokale spraak en reactie in de audio.':'Opbouw en reactie rond een lachmoment.',quoteKey:c.captions.map(r=>r.text).join(' ').toLowerCase()};
  }).sort((a,b)=>b.score-a.score);
 }
 function readIndex(source){
@@ -321,7 +323,7 @@ function readIndex(source){
   const data=JSON.parse(fs.readFileSync(files.hits,'utf8'));
   if(data.duration!==source.media.duration||!Array.isArray(data.hits))return;
   const events=data.marked?JSON.parse(fs.readFileSync(files.events,'utf8')).events:[];
-  if(data.marked&&!comedySource.markers(events,source.media.duration).length)return;
+  if(data.marked&&!comedySource.validatedMarkers(events,source.media.duration))return;
   return {events,hits:data.hits};
  }catch{}
 }
@@ -332,7 +334,15 @@ async function findComedy(job,source,signal){
   let events=[];
   try{events=await ingest.youtubeCaptions(source.url,captionCache,signal)}
   catch(e){signal.throwIfAborted();if(!localLines(source).length)throw e}
-  const marks=comedySource.markers(events,source.media.duration);
+  const marks=comedySource.validatedMarkers(events,source.media.duration);
+  if(!marks)return [];
+  if(!marks.length&&events.length){
+   const dry=comedyPicks(source,events,[],all('clip').filter(c=>!c.trashedAt));
+   if(dry.length){
+    await fsp.writeFile(sourceFiles(source).hits,JSON.stringify({duration:source.media.duration,marked:true,hits:[]}));
+    return dry;
+   }
+  }
   if(!marks.length&&!localLines(source).length)return [];
   const hits=await comedySource.scan(source,signal,p=>event(job,'Lachdetectie','Reacties in de opname controleren.',Math.round(5+p*55)),marks.length?marks:null);
   index={events:marks.length?events:[],hits};
@@ -390,7 +400,7 @@ async function analyze(job,source,options,signal){
     await enqueue(()=>renderHighlights(suitable,job,source,options,signal,warnings,limit),job.id);
     job.highlights=job.clipIds.length;
     job.status='done';
-    event(job,job.highlights?'Gereed':'Geen nieuwe grap',job.highlights?job.highlights+(job.highlights===1?' clip':' clips')+' met bronondertiteling.':picks.length?'Geen nieuw moment dat aan de selectie voldoet.':'Geen nieuwe grap gevonden. Controleer of er Engelse ondertitels met lachmomenten zijn.',100);
+    event(job,job.highlights?'Gereed':'Geen nieuwe grap',job.highlights?job.highlights+(job.highlights===1?' clip':' clips')+' met bronondertiteling.':picks.length?'Geen nieuw moment dat aan de selectie voldoet.':'Geen nieuwe grap gevonden. Controleer of er Engelse ondertitels zijn.',100);
     return;
    }
    event(job,'Lokale analyse','Geen bruikbare bronreacties. Verder met lokale herkenning.');
@@ -1458,8 +1468,9 @@ function requestRender(preview){
    event(job,'Video-editor',preview?'Controlepreview wordt opgebouwd.':'Export met huidige revisie gestart.');
    const source=get(c.sourceId,'source');
    if(req.body?.recompose===true&&c.sourceComedy&&c.revision===1&&!preview&&!c.captions.some(row=>row.manual)){
+    c.captions=require('./lib/situation').movieNames(c.captions,source.name);
     const title=situation(c.captions,source.creator,source.name);
-    const hook=title?.hook||c.hook;
+    const hook=c.kind&&!(title?.strength>=4)?c.hook:title?.hook||c.hook;
     const hookAccent=semanticAccent(hook,source.creator,title?.hookAccent);
     const fresh=await comedySource.compose(source,{start:c.start,end:c.end,peak:c.peak,hook,hookAccent,captions:c.captions},signal);
     const latest=get(c.id,'clip');
@@ -1512,14 +1523,14 @@ app.post('/api/clips/:id/rename',(req,res)=>{
 app.post('/api/clips/:id/recut',(req,res)=>{
  const original=get(req.params.id,'clip');
  if(!original||original.trashedAt)return res.sendStatus(404);
- if(!original.sourceComedy||original.recutOf||original.segments?.length>1)return res.status(400).json({error:'Kies een oorspronkelijke humorclip zonder losse knips.'});
+ if(!original.sourceComedy||original.shortEnding||original.segments?.length>1)return res.status(400).json({error:'Kies een oorspronkelijke humorclip zonder losse knips.'});
  const source=get(original.sourceId,'source');
  if(!source||!fs.existsSync(source.file))return res.status(404).json({error:'Originele opname ontbreekt.'});
- const cut=relevantCut(original);
+ const cut=original.recutOf?reactionEnding(original):relevantCut(original);
  if(cut===original)return res.status(422).json({error:'Geen veilige kortere montage gevonden. De clip blijft behouden.'});
  const existing=all('clip').find(c=>c.recutOf===original.id&&c.parentRevision===original.revision&&!c.trashedAt);
  if(existing)return res.status(409).json({error:'Deze versie is al opnieuw gemonteerd. Kijk bij Mijn clips.'});
- const copy={...cut,id:crypto.randomUUID(),created:new Date().toISOString(),title:original.title+' · Nieuwe montage',revision:1,review:'pending',favorite:false,recutOf:original.id,parentRevision:original.revision};
+ const copy={...cut,id:crypto.randomUUID(),created:new Date().toISOString(),title:original.title+(cut.shortEnding?' · Korte reactie':' · Nieuwe montage'),revision:1,review:'pending',favorite:false,recutOf:original.id,parentRevision:original.revision};
  for(const key of ['export','preview','analysisJobId','segments','protected','autoGenerated'])delete copy[key];
  save('clip',copy);
  const job=newJob({type:'export',sourceId:source.id,clipIds:[copy.id]});

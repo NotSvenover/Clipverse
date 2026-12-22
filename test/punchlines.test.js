@@ -1,0 +1,52 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {punchlines}=require('../lib/punchlines');
+const {validatedMarkers,stableTrack,edgeCamera,select}=require('../lib/source-comedy');
+const {captionsFor,titleColor}=require('../lib/short-captions');
+const {studioOptions}=require('../lib/editor');
+const {movieNames,situation}=require('../lib/situation');
+const story=['Morgan got banned from bowling.','His response was simple.','That is like me getting kicked out of a library.','I never go there.','So who cares?','Next question.'];
+test('Spoken comparison includes its context and closing tag without a laughter marker',()=>{
+ const events=story.map((utf8,i)=>({tStartMs:i*2000,segs:[{utf8}]}));
+ const [p]=select(events,[],{creator:'Sam',media:{duration:30}});
+ assert.equal(p.kind,'Vergelijking');assert.equal(p.hook,'Sam reacts to Morgan getting banned');
+ assert.equal(p.captions.at(-1).text,story[4]);assert.ok(p.end<=10);
+ assert.deepEqual(select(events,[],{creator:'Sam',media:{duration:30}},()=>true),[]);
+ assert.deepEqual(validatedMarkers(events,30),[]);
+ assert.equal(validatedMarkers([{tStartMs:1,segs:[null]}],30),null);
+});
+test('Reject incomplete comparisons, promotions and isolated laughs',()=>{
+ const timed=lines=>lines.map((text,i)=>({start:i*2,end:i*2+1.9,text}));
+ assert.deepEqual(punchlines(timed(story.slice(0,3)),30),[]);
+ assert.deepEqual(punchlines(timed(story.map(t=>t.replace('response','sponsored response'))),30),[]);
+ assert.deepEqual(punchlines([{laugh:true,start:3}],30),[]);
+});
+test('Avoid assigning a guest reply to the channel owner',()=>{
+ const captions=[{text:'Look at his cheekbones!',start:0},{text:"That's my grandma right there.",start:3}];
+ assert.doesNotMatch(situation(captions,'Host').hook,/Host/);
+ assert.equal(punchlines([...captions.map(c=>({...c,end:c.start+2})),{laugh:true,start:6}],20)[0].kind,'Gevat antwoord');
+});
+test('Fix past tense with word timings and protect manual edits',()=>{
+ const text='I got catfish and left.',cue={text,words:text.split(' ').map((text,start)=>({text,start}))};
+ assert.equal(movieNames([cue],'')[0].words[2].text,'catfished');
+ assert.equal(movieNames([{...cue,manual:true}],'')[0].text,text);
+});
+test('Suppress short camera jumps but keep scene changes and avoid white footer bands',()=>{
+ assert.deepEqual(stableTrack([.4,.4,.8,.8,.41,.42,.8,.8,.8,.8]).cuts,[6]);
+ const host={x:0,y:.5,w:.36,h:.46},frames=Buffer.alloc(320*180*3*4);
+ assert.equal(edgeCamera(host,frames,16/9),host);
+ for(let i=0;i<4;i++)frames.fill(255,((i*180+160)*320+120)*3,((i*180+160)*320+175)*3);
+ const box=edgeCamera(host,frames,16/9);assert.ok(box.y+box.h<160/180);
+});
+test('Ten editable headline colors leave speech colors alone',()=>{
+ const base={start:0,end:7,hook:'Sam lost his camera',hookAccent:'Sam,camera',titleStyle:'vault',titlePlacement:'overlay',layout:'track',preset:'viral-streamer',captions:[{start:1,end:3,text:'It was here!'}]};
+ const speech=ass=>ass.split('\n').filter(l=>!l.includes('Headline')).join('\n');
+ const original=captionsFor(base).ass;
+ for(const titleTint of ['red','ice','coral','rose','salmon','berry','yellow','pink','mint','orange']){
+  assert.equal(studioOptions({titleTint},base).titleTint,titleTint);
+  const ass=captionsFor({...base,titleTint}).ass;
+  assert.ok(ass.includes('&H'+titleColor(titleTint).match(/../g).reverse().join('')+'&}Sam'));
+  assert.equal(speech(ass),speech(original));
+ }
+ assert.equal(titleColor('invalid'),'63D9FF');
+});

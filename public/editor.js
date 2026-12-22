@@ -32,7 +32,7 @@ studioPreset.onchange=()=>{
  const preset=studioPresets[studioPreset.value];
  if(activeDraft()&&preset)editDoc(doc=>Object.assign(doc,preset.settings,{preset:studioPreset.value}));
 };
-const defaults={hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
+const defaults={titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
 const drafts=new Map(), browserSelection=new Set(), projectSelection=new Set(), trashSelection=new Set();
 let current=null, mode='edit', selectedPart=0, windowStart=0, windowEnd=0, drag=null, waveRequest=null, projectScope='';
 const tabId=(()=> {
@@ -399,11 +399,13 @@ function drawFrame(){
  const safe=Object.fromEntries(Object.entries(clipverseCaptions.safeZone(doc)).map(([key,value])=>[key,value/2]));
  Object.assign($('#safeGuide').style,{left:safe.left/5.4+'%',right:safe.right/5.4+'%',top:safe.top/9.6+'%',bottom:safe.bottom/9.6+'%'});
  ctx.fillStyle='#101014';ctx.fillRect(0,0,540,960);
+ const gold=clipverseCaptions.goldTitle(doc);
  if(layout==='camera'){
   const w=video.videoWidth,h=video.videoHeight;
   const box=useFraming&&framingAsset.camera||clipFraming.manual(doc,w/h);
-  ctx.drawImage(video,w*box.x,h*box.y,w*box.w,h*box.h,0,0,540,384);
-  cover(0,384,540,576);
+  ctx.drawImage(video,w*box.x,h*box.y,w*box.w,h*box.h,0,gold?99:0,540,gold?338:384);
+  if(gold)cover(0,437,540,424);
+  else cover(0,384,540,576);
  }else if(layout==='blur'||layout==='headline'||layout==='viral'||layout==='speaker'){
   ctx.filter='blur('+(doc.blur??22)+'px) brightness(.77)';cover(-24,-24,588,1008);ctx.filter='none';
   if(layout==='headline')fit(0,240,540,480);
@@ -420,10 +422,18 @@ function drawFrame(){
   cover(0,0,540,960,available>0?clamp((video.videoWidth*center-width/2)/available,0,1):.5);
  }else if(layout==='crop')cover(0,0,540,960);
  else fit(0,0,540,960);
+ if(gold){
+  ctx.save();ctx.filter='blur(18px) brightness(.46)';
+  ctx.beginPath();ctx.rect(0,0,540,99);ctx.rect(0,861,540,99);ctx.clip();
+  ctx.drawImage(video,0,0,video.videoWidth,video.videoHeight*.25,-32,-32,604,163);
+  ctx.translate(0,960);ctx.scale(1,-1);
+  ctx.drawImage(video,0,0,video.videoWidth,video.videoHeight*.25,-32,-32,604,163);
+  ctx.restore();
+ }
  const elapsed=elapsedAt(t,segments)/(doc.speed??1);
  const relevant=segments.some(p=>t>=p.start&&t<p.end);
  if(!relevant)return;
- const key=JSON.stringify([layout,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
+ const key=JSON.stringify([layout,doc.titleStyle,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
  if(key!==captionPreview.key){
   const first=segments[0],last=segments.at(-1),cut=segments.some((p,i)=>i&&p.start>segments[i-1].end);
   const clip={...doc,layout,start:first.start,end:last.end};
@@ -447,6 +457,13 @@ function drawFrame(){
   const dynamic=!hook&&doc.captionProfile==='dynamic';
   if(dynamic){const scale=.98+.02*growth;ctx.scale(scale,scale);}
   else if(!hook)ctx.scale(.83+.04*growth,.96+.04*growth);
+  if(headline&&doc.titleStyle==='gold'){
+   ctx.font=(cue.text.includes('61DCFF')?'700 ':'600 ')+(size*.76)+'px "Segoe UI"';
+   ctx.textAlign='center';
+   ctx.fillStyle=cue.text.includes('61DCFF')?'#ffdc61':'white';
+   ctx.fillText(cue.text.replace(/\{[^}]*\}/g,''),0,0,490);
+   ctx.restore();continue;
+  }
   ctx.font='bold '+size+'px "'+(hook?'Arial':doc.captionFont||'Arial')+'"';
   ctx.textBaseline='middle';ctx.textAlign='left';ctx.lineJoin='round';
   if(hook&&!headline){

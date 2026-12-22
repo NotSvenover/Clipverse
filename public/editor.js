@@ -29,7 +29,8 @@ function drawTitleChips(doc){
  const key=w=>w.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
  titleChips.replaceChildren();
  const label=document.createElement('small');
- label.textContent='Hele clip zichtbaar · klik woorden geel';
+ titleChips.classList.toggle('ice',doc.titleStyle==='vault');
+ label.textContent='Hele clip zichtbaar · kies de accentwoorden';
  titleChips.append(label);
  const add=(text,on,fn)=>{
   const button=document.createElement('button');
@@ -57,7 +58,7 @@ suggestTitle.onclick=async()=>{
   const result=await post('/api/clips/'+id+'/opening',{start,end,segments,captions,speed});
   if(currentClip()?.id!==id||activeDraft()?.hook!==hook)return;
   if(!result.hook){titleCount.textContent='Geen duidelijk onderwerp. Vul zelf een korte titel in.';return}
-  editDoc(d=>{d.hook=result.hook;d.hookEnabled=true;if(d.hookAccent!=='-')d.hookAccent=''});
+  editDoc(d=>{d.hook=result.hook;d.hookEnabled=true;if(d.hookAccent!=='-')d.hookAccent=result.hookAccent||''});
  }catch(e){titleCount.textContent=e.message}
 };
 function updateTitleCount(){
@@ -604,10 +605,10 @@ function drawFrame(){
    ctx.lineWidth=4;ctx.strokeStyle='#08080c';
    const runs=cue.text.split(/(\{[^}]*\})/);
    let left=-ctx.measureText(runs.filter(s=>!s.startsWith('{')).join('')).width/2;
-   let yellow=false;
+   let ice=false;
    for(const s of runs){
-    if(s.startsWith('{')){yellow=s.includes('18E9FF');continue}
-    ctx.fillStyle=yellow?'#ffe918':'white';
+    if(s.startsWith('{')){ice=s.includes('FFD963');continue}
+    ctx.fillStyle=ice?'#63d9ff':'white';
     ctx.strokeText(s,left,0);ctx.fillText(s,left,0);left+=ctx.measureText(s).width;
    }
    ctx.restore();continue;

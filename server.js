@@ -77,6 +77,7 @@ const restart=require('./lib/update-restart').restartControl(app,{
 });
 app.use((req,res,next)=>{const origin=req.get('origin'); if(origin&&!(testRun&&/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)&&origin==='http://'+req.get('host'))&&!['http://127.0.0.1:3212','http://localhost:3212','http://127.0.0.1:3211','http://127.0.0.1:3213'].includes(origin)) return res.status(403).json({error:'Andere origin geweigerd'});res.set('X-Content-Type-Options','nosniff'); next();});
 app.use(express.json({limit:'2mb'}));
+require('./lib/calendar').register(app,{DATA,get,save});
 const publishing=require('./lib/publish').register(app,{get,save,all,DATA,probe:media.probe,port:testRun?0:3212,
  canPoll:()=>ready&&!restart.stopping(),
  account:testRun||process.env.CLIPVERSE_TEST_DATA?require('./lib/accounts').accounts(async()=>({}),async()=>{throw Error()}):undefined});

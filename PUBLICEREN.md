@@ -73,3 +73,17 @@ Een geplande video gaat na goedkeuring direct als nieuwe privé-upload naar YouT
 **TikTok** gebruikt uitsluitend de [inboxroute](https://developers.tiktok.com/doc/content-posting-api-reference-upload-video) met goedgekeurd `video.upload` of een lokale herinnering. De geselecteerde minuut is het venster waarin de overdracht moet beginnen. Accountcontrole, bestandstoegang en verbinding moeten dan beschikbaar zijn. Na afloop volgt geen automatische inhaalactie. De ontvanger kiest de daadwerkelijke tekst, interacties, zichtbaarheid en verklaringen in TikTok. Een geleverde inboxvideo kan CLIPVERSE niet terughalen. **Afronden in TikTok** betekent dat de gebruiker nog zelf moet handelen.
 
 De server controleert wachtende taken om de vijf seconden en leest niet-afgeronde externe resultaten met een platform-ID periodiek opnieuw uit. Een inboxmoment dat tijdens een herstart of onderbreking is verstreken, vereist nieuwe goedkeuring, ook binnen de oorspronkelijke minuut. **Status controleren** vraagt direct een nieuwe meting aan. Bij ontbrekende ID na verbindingsverlies is handmatige controle vereist. Ontkoppelen trekt lokale wachttaken voor dat account in en annuleert geen YouTube-planning.
+
+## Publicatiekalender
+
+Open **Kalender** in Studio. Per dag staan TikTok en YouTube naast elkaar. Op kleine schermen staan de platforms onder elkaar. Kies een datum of platform om te filteren. **Vanaf vandaag** verbergt oudere dagen. **Lokale planner** beheert de bestaande lokale taken.
+
+**Bekijken en wijzigen** toont de lokale montage als die beschikbaar is. Een voorstel wordt alleen lokaal opgeslagen. Het verandert geen publicatietijd bij een platform. Open Studio voor direct beheer of kopieer de opdracht voor Codex en laat de wijziging na controle uitvoeren. Bij een verstreken tijd blijft de uitkomst onbekend tot de volgende controle.
+
+### Handmatig bijwerken via Codex
+
+Lees voor een synchronisatie de bestaande lokale GET /api/calendar en vergelijk op publicatie-ID met de actuele vidIQ-planning en ingelogde Studio-overzichten. Controleer de tijden in Europe/Amsterdam. Houd een platform-ID apart van de vidIQ-publicatie-ID. Behoud de stabiele id bij een verhuizing en controleer bij dubbele vermeldingen ook account, titel en tijd. Bewaar eerdere en onzekere afspraken. Een ontbrekende tijd bij YouTube betekent geen annulering. Een vidIQ-upload bewijst geen openbare publicatie.
+
+Ververs alleen op verzoek het lokale, door Git genegeerde data/calendar.json. Schrijf eerst een tijdelijk bestand en vervang het origineel pas na validatie. Het object bevat checkedAt als ISO-tijd en rows met id, platform (TikTok of YouTube), name, at als ISO-tijd met offset, status, title, text, privacy en indien bekend clip, videoId, postId, tags, category en comments. Gebruik partial bij ontbrekende gegevens. Gebruik studio voor een geverifieerde afspraak, vidiq voor de externe wachtrij, uploaded voor een upload met onbevestigde tijd en draft voor een concept. Bewaar geen toegangscodes. Voorstellen blijven in SQLite en worden na een import gemarkeerd voor hercontrole.
+
+Klik **Lokale gegevens herladen** na het bijwerken. Er is geen achtergrondkoppeling met Codex. Een synchronisatie verstuurt of annuleert geen posts.

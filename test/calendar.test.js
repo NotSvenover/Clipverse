@@ -1,0 +1,40 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {validate,register}=require('../lib/calendar');
+const row={id:'a',platform:'TikTok',status:'vidiq'};
+const input={id:'a',action:'change',version:0,checkedAt:'source',privacy:'public',local:'2030-12-23T00:45',text:'Hi #fyp',comments:true};
+test('Amsterdam date and comments survive, rejects invalid hours',()=>{
+ assert.equal(validate(row,input).at,'2030-12-22T23:45:00.000Z');
+ assert.throws(()=>validate(row,{...input,local:'2030-03-31T02:30'}));
+ assert.throws(()=>validate(row,{...input,local:'2030-10-27T02:30'}));
+ assert.throws(()=>validate(row,{...input,comments:undefined}));
+ assert.throws(()=>validate(row,{...input,privacy:'unlisted'}));
+});
+test('YouTube requires its own title, tags and category',()=>{
+ const yt={platform:'YouTube'};
+ assert.throws(()=>validate(yt,input));
+ assert.equal(validate(yt,{...input,tags:'music',title:'Title',category:24}).tags,'music');
+});
+test('proposal, stale tab and reset never mutate the original schedule',async t=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const DATA=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'calendar-'));
+ t.after(()=>fs.rmSync(DATA,{recursive:true,force:true}));
+ const file=path.join(DATA,'calendar.json');
+ const snapshot=JSON.stringify({checkedAt:'source',rows:[row]});
+ fs.writeFileSync(file,snapshot);
+ const app=require('express')(),map=new Map();
+ app.use(require('express').json());
+ register(app,{DATA,get:id=>map.get(id),save:(kind,item)=>map.set(item.id,item)});
+ const server=app.listen(0,'127.0.0.1');
+ t.after(()=>server.close());
+ await require('node:events').once(server,'listening');
+ const url='http://127.0.0.1:'+server.address().port+'/api/calendar';
+ const edit=b=>fetch(url+'/edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+ assert.equal((await edit(input)).status,200);
+ assert.equal((await edit(input)).status,409);
+ assert.equal((await edit({...input,version:1,checkedAt:'old'})).status,409);
+ assert.equal((await (await fetch(url)).json()).rows[0].edit.changes.text,input.text);
+ assert.equal((await (await edit({...input,version:1,action:'cancel'})).json()).changes.action,'cancel');
+ assert.equal((await (await edit({...input,version:2,action:'reset'})).json()).changes,null);
+ assert.equal(fs.readFileSync(file,'utf8'),snapshot);
+});

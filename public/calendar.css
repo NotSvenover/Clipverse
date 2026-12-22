@@ -1,0 +1,31 @@
+#calendar header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#calendar h1,#calendar h2,#calendar h3{margin:14px 0 8px}
+#calendar h2{font-size:21px;text-transform:capitalize;margin-top:32px}
+#calendar h3{font-size:15px;color:#c6bbff}
+#calendar input,#calendar select{width:auto}
+#calendar a,#calendarEdit a{color:#c6bbff;font-size:14px}
+#calendar p,#calendarEdit p{color:#bdbdd0;line-height:1.55}
+.calGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,410px),1fr));gap:20px}
+.calGrid>div{min-width:0}
+.calCard{display:flex;align-items:flex-start;gap:14px;padding:16px;margin-bottom:12px;border:1px solid #323244;background:#171721;border-radius:16px}
+.calCard time{font-weight:700;font-variant-numeric:tabular-nums}
+.calCard img{width:72px;height:128px;border-radius:9px;object-fit:cover}
+.calCard>div{min-width:0;overflow-wrap:anywhere}
+.calCard small,.calCard strong,.calCard b{display:block;margin-bottom:6px}
+.calCard small{color:#9fe6d6}
+.calCard b{color:#ffe1a3;font-size:13px}
+.calCard p{font-size:14px;margin:6px 0 10px}
+#calendarEdit{width:min(580px,94vw);max-height:90vh;overflow:auto;background:#181824;color:white;border:1px solid #414157;border-radius:18px;padding:24px}
+#calendarEdit::backdrop{background:#05050bc9}
+#calendarEdit label:not([hidden]){display:block;margin:12px 0}
+#calendarEdit textarea{width:100%;resize:vertical}
+#calendarEdit [role=status]{color:#ffb8ae}
+@media(max-width:600px){.calCard{flex-wrap:wrap}.calCard img{width:54px;height:96px}}
+#calendarEdit video{display:block;width:145px;aspect-ratio:9/16;margin:12px auto;border-radius:12px;background:black}
+.calCard[data-state=draft] small,.calCard[data-state=uploaded] small{color:#ffcf80}
+.calCard[data-state=failed] small{color:#ff9494}
+.calCard[data-state=vidiq] small{color:#c0b5ff}
+#calendarEdit form{display:block}
+#calendarEdit .actions{margin-top:12px}
+#calendar .actions{flex-wrap:wrap}
+@media(min-width:1450px){.calCard{min-height:196px}}

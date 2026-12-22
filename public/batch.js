@@ -16,7 +16,7 @@
   if(!names.length||names.length>6){$('#batchPicker').open=true;return status('Vink 1 tot 6 favorieten aan.')}
   scanning=true;$('#radarGo').disabled=true;status('Archieven doorzoeken en momenten vergelijken…');
   try{
-   await post('/api/radar',{names,latestOnly,range:$('#radarLength').value,count:Number($('#radarCount').value),sides:Object.fromEntries(names.map(n=>[n,side(n)]))});
+   await post('/api/radar',{names,latestOnly,range:$('#radarLength').value,count:$('#radarCount').value==='auto'?'auto':Number($('#radarCount').value),sides:Object.fromEntries(names.map(n=>[n,side(n)]))});
    status('De analyse en montage gebeuren lokaal.');
   }catch(e){status(e.message)}
   finally{scanning=false;$('#radarGo').disabled=false}
@@ -119,7 +119,7 @@
   try{
    for(const [key,live] of [...Array.from(picked,k=>[k,true]),...Array.from(files,k=>[k,false])]){
     try{
-     if(live)await post('/api/monitors',{...opts,url:'https://www.twitch.tv/'+key,watchlist:false,minutes,selection:'1'});
+     if(live)await post('/api/monitors',{...opts,url:'https://www.twitch.tv/'+key,watchlist:false,minutes,selection:selection==='auto'?'auto':'1'});
      else await post('/api/sources/'+key+'/analyze',{...opts,selection});
      (live?picked:files).delete(key);ok++;
     }catch(error){errors.push((live?key:source(key)?.name)+' · '+error.message)}

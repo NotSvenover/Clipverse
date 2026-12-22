@@ -86,7 +86,7 @@ studioPreset.onchange=()=>{
  const preset=studioPresets[studioPreset.value];
  if(activeDraft()&&preset)editDoc(doc=>Object.assign(doc,preset.settings,{preset:studioPreset.value}));
 };
-const defaults={titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
+const defaults={fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
 const drafts=new Map(), browserSelection=new Set(), projectSelection=new Set(), trashSelection=new Set();
 let current=null, mode='edit', selectedPart=0, windowStart=0, windowEnd=0, drag=null, waveRequest=null, projectScope='';
 const tabId=(()=> {
@@ -285,6 +285,7 @@ for(const el of settings){
   const apply=next=>{
    if(key==='layout'&&next.layout==='headline'&&value==='fit')next.hookEnabled=false;
    next[key]=value;
+   if(['gameFocus','gameY','gameZoom'].includes(key))next.fitInset=false;
    if(key==='titleStyle'&&value==='story'){next.titleY=330;next.titlePlacement='overlay'}
    if(key==='layout'&&value==='headline')next.outputRatio='9:16';
    if(key==='outputRatio'&&value!=='9:16'&&next.layout==='headline'){
@@ -460,7 +461,14 @@ function drawFrame(){
   const box=clipFraming.fitBox(useFraming&&framingAsset.camera||autoBox||clipFraming.manual(doc,w/h),w/h,gold);
   const top=gold?99:0,gameHeight=gold?424:576,camHeight=gold?338:384;
   ctx.drawImage(video,w*box.x,h*box.y,w*box.w,h*box.h,0,top+(doc.gameTop?gameHeight:0),540,camHeight);
-  cover(0,top+(doc.gameTop?0:camHeight),540,gameHeight,doc.gameFocus??.5,doc.gameY??.5,doc.gameZoom??1);
+  const inset=doc.layout==='viral'&&doc.fitInset!==false&&(framingAsset||clip.export)?.inset;
+  const panelY=top+(doc.gameTop?0:camHeight);
+  if(inset){
+   const rect=[w*inset.x,h*inset.y,w*inset.w,h*inset.h];
+   ctx.save();ctx.beginPath();ctx.rect(0,panelY,540,gameHeight);ctx.clip();
+   ctx.filter='blur(36px) brightness(.65)';ctx.drawImage(video,...rect,-40,panelY-40,620,gameHeight+80);
+   ctx.restore();fit(0,panelY,540,gameHeight,...rect);
+  }else cover(0,panelY,540,gameHeight,doc.gameFocus??.5,doc.gameY??.5,doc.gameZoom??1);
  }else if(layout==='blur'||layout==='headline'||layout==='viral'||layout==='speaker'){
   ctx.filter='blur('+(doc.blur??22)+'px) brightness(.77)';cover(-24,-24,588,1008);ctx.filter='none';
   if(layout==='headline')fit(0,240,540,480);
@@ -624,7 +632,7 @@ canvas.addEventListener('pointermove',event=>{
  const dx=event.clientX-cropDrag.x,dy=event.clientY-cropDrag.y;
  if(Math.abs(dx)+Math.abs(dy)<2)return;
  const {box,doc,game}=cropDrag;
- if(game)Object.assign(activeDraft(),{gameFocus:clamp(doc.gameFocus-dx/canvas.clientWidth,0,1),gameY:clamp(doc.gameY-dy/canvas.clientHeight,0,1)});
+ if(game)Object.assign(activeDraft(),{fitInset:false,gameFocus:clamp(doc.gameFocus-dx/canvas.clientWidth,0,1),gameY:clamp(doc.gameY-dy/canvas.clientHeight,0,1)});
  else Object.assign(activeDraft(),{layout:box||doc.layout==='camera'?'camera':'manual',
   zoom:box?clamp(.4/box.h,1,5):doc.zoom,
   cropX:clamp((box?box.x+box.w/2:doc.cropX)-dx/canvas.clientWidth,0,1),

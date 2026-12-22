@@ -303,7 +303,7 @@ async function analyze(job,source,options,signal){
   // Reconcile a crash between committing a render and saving the job.
   job.clipIds=job.clipIds.filter(id=>{const c=get(id,'clip');return c&&!c.trashedAt&&c.export;});
   const checkpoint=job.checkpoint??{offset:0,transcriptEnd:0,transcriptCount:0};
-  const limit=options.limits[options.selection]??Infinity;
+  const limit=options.selection==='auto'&&options.preset==='viral-streamer'?10:options.limits[options.selection]??Infinity;
   const transcript=[],warnings=[];
   for(let offset=checkpoint.offset;offset<source.media.duration;offset+=stride){
    await waitForStorage(job,signal,!source.liveWindow);
@@ -369,7 +369,8 @@ async function analyze(job,source,options,signal){
      const anchor=options.preset==='viral-streamer'?source.radar:null;
      const audit=anchor?{seconds:0,signals:0,cuts:0,clear:0,stories:0}:null;
      const stats=intelligence.frameStats(frames.data);
-     const picked=intelligence.inspect({audit,margin:anchor?2:0,excluded:job.breaks?.filter(x=>x.confirmed),levels,visuals,frames:stats,
+     const reference=options.range==='story'?require('./lib/reference-timing').profile(source.creator):null;
+     const picked=intelligence.inspect({audit,reference,guardInsets:options.preset==='viral-streamer',margin:anchor?2:0,excluded:job.breaks?.filter(x=>x.confirmed),levels,visuals,frames:stats,
       segments:usable,semantics,duration:length,target:options.duration,range:options.range,threshold:options.threshold,offset,
       startLimit:Math.max(startLimit,offset?margin:0),endLimit:Math.min(endLimit,offset+length<source.media.duration?length-margin:length),faces:samples,pulses,
       hasChat:sourceSignals?.hasChat,audience:sourceSignals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))});
@@ -412,7 +413,7 @@ async function analyze(job,source,options,signal){
       event(job,'Radarselectie',radar.summary(job.radarAudit));
      }
      const sceneFor=candidate=>perScene?require('./public/framing').scene(samples,source.media.width*(source.media.sar||1)/source.media.height,candidate.start,candidate.end):{hostCamera,groupScene};
-     const candidates=pool.map(candidate=>({...shifted(candidate),...(options.preset==='viral-streamer'?{...sceneFor(candidate),radar:!!anchor}:{}),peak:offset+candidate.peak,
+     const candidates=pool.filter(p=>options.preset!=='viral-streamer'||!require('./lib/inset-video').brokenScene(samples.slice(Math.ceil(p.start),Math.ceil(p.end)))).map(candidate=>({...shifted(candidate),...(options.preset==='viral-streamer'?{...sceneFor(candidate),radar:!!anchor}:{}),peak:offset+candidate.peak,
       captions:(candidate.laughCut?candidate.captions:segments).filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
        (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
      const chunk=segments.map(shifted).filter(segment=>segment.start>=checkpoint.transcriptEnd);
@@ -479,13 +480,17 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
   if(clip.analysisJobId!==job.id)continue;
   if(!clip.trashedAt && clip.export && !job.clipIds.includes(clip.id))job.clipIds.push(clip.id);
  }
- const accepted=[];
+ let accepted=[];
  for(const candidate of candidates.sort((a,b)=>b.score-a.score)){
   if(conflict(job,candidate))continue;
   
   const timed=live?{...candidate,start:candidate.start+live.start,end:candidate.end+live.start}:candidate;
   if(previous.some(clip=>!clip.trashedAt&&clip.export&&intelligence.duplicate(live?{...clip,start:clip.liveStart,end:clip.liveEnd}:clip,timed)))continue;
   accepted.push(candidate);
+ }
+ if(options.preset==='viral-streamer'&&options.selection==='auto'){
+  accepted=require('./lib/reference-timing').shortlist(accepted,intelligence.duplicate);
+  event(job,'Automatische selectie',Math.min(limit-job.clipIds.length,accepted.length)+' verschillende momenten na de kwaliteitscontrole.');
  }
  job.highlights=Math.min(limit,job.clipIds.length+accepted.length);save('job',job);
  if((accepted.length||job.breaks?.some(x=>x.confirmed))&&source.temporary){
@@ -621,7 +626,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
  let result,quality;
  const fixes=[...(adaptive?.warnings||[])];
  const encode=async()=>{
-  result=await media.render(source.file,{...clip,layout,tracking,camera:adaptive?.camera,inputMedia:source.media},stage,undefined,signal);
+  result=await media.render(source.file,{...clip,layout,tracking,camera:adaptive?.camera,inset:adaptive?.inset,inputMedia:source.media},stage,undefined,signal);
   quality=await checkRender(path.join(stage,video),clip,source.media,signal);
  };
  try{
@@ -646,7 +651,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
   const latest=get(clip.id,'clip');
   if(latest?.trashedAt||latest?.revision!==revision)return false;
   const framing=layout==='track'&&tracking?{points:tracking.points,cuts:tracking.cuts,interval:tracking.interval}:null;
-  const meta={revision,encoder:result.encoder,layout,framing,camera:adaptive?.camera,sourceSegments,speed,faceCoverage:adaptive?.coverage??tracking?.coverage??null,
+  const meta={revision,encoder:result.encoder,layout,framing,camera:adaptive?.camera,inset:adaptive?.inset,sourceSegments,speed,faceCoverage:adaptive?.coverage??tracking?.coverage??null,
    sceneChanges:adaptive?.sceneChanges??null,speakerSamples:adaptive?.speakerSamples??null,warnings:qualityWarnings,needsReview:qualityWarnings.length>0,media:info,seconds:(Date.now()-begun)/1000};
   if(preview){
    const file='preview-'+video;
@@ -759,7 +764,7 @@ app.post('/api/radar',async(req,res)=>{
    const row={name,jobs:[]};results.push(row);
    try{
     disk.check();
-    const vod=await radar.scan(name,used,[1,2,3,5,10].includes(req.body.count)?req.body.count:2,signal,req.body.latestOnly===true);
+    const vod=await radar.scan(name,used,req.body.count==='auto'?'auto':[1,2,3,5,10].includes(req.body.count)?req.body.count:2,signal,req.body.latestOnly===true);
     row.vod=vod.id;row.date=vod.date;row.total=vod.picks.length;
     await radar.collect(vod,DATA,signal,async source=>{
      disk.check();
@@ -767,7 +772,7 @@ app.post('/api/radar',async(req,res)=>{
      await sourceThumbnail(source);
      source.radar.side=['left','right'].includes(req.body.sides?.[name])?req.body.sides[name]:'auto';
      save('source',source);Object.defineProperty(source,'committed',{value:true});
-     const job=newJob({sourceId:source.id,type:'analyze',options:optionsFor({preset:'viral-streamer',range:['15-30','story'].includes(req.body.range)?req.body.range:'compact',language:req.body.language,asr:true,selection:'1',style:'bold'})});
+     const job=newJob({sourceId:source.id,type:'analyze',options:optionsFor({preset:'viral-streamer',range:['15-30','story'].includes(req.body.range)?req.body.range:'compact',language:req.body.language,threshold:req.body.count==='auto'?58:0,asr:true,selection:'1',style:'bold'})});
      schedule(job,s=>analyze(job,source,optionsFor(job.options),s),false);
      row.jobs.push(job.id);
     });

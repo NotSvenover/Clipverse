@@ -107,7 +107,7 @@ function offerPreview(match){
  <small>HYPEVAULT &nbsp; / &nbsp; 9:16</small><h2>Maak een Short</h2>
  <p data-about></p>
  <div data-auto>
- <label>Hoeveel clips?<select name="count"><option value="1">De beste clip</option><option value="3">Tot 3 clips</option><option value="5">Tot 5 clips</option></select></label>
+ <label>Hoeveel clips?<select name="count"><option value="auto" selected>Automatisch</option><option value="1">De beste clip</option><option value="3">Tot 3 clips</option><option value="5">Tot 5 clips</option></select></label>
  <label>Lengte<select name="pace"><option value="story">Automatisch per moment</option><option value="compact">Extra kort</option></select></label>
  <p>Je ziet de voortgang in Wachtrij. De clips komen in Mijn clips. Je origineel blijft bewaard.</p>
  </div>

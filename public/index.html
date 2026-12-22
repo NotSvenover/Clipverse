@@ -15,9 +15,9 @@
 <p>Kies tot zes streamers. Radar zoekt ook als ze offline zijn.</p>
 <div class="radarTools"><button class="primary" id="radarGo">Zoek in Twitch-archief</button>
 <label>Duur<select id="radarLength"><option value="story">Automatisch per moment</option><option value="compact">Extra kort</option><option value="15-30">15–30 s</option></select></label>
-<label>Per streamer <select id="radarCount"><option>1</option><option selected>2</option><option>3</option><option>5</option><option>10</option></select></label>
+<label>Per streamer <select id="radarCount"><option value="auto" selected>Automatisch</option><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></label>
 <label><input id="radarAuto" type="checkbox"> Elk uur zoeken zolang de studio open is</label></div>
-<button hidden id="radarStop">Stop ophalen</button><p id="radarProgress" role="status"></p><p id="radarStatus" role="status"></p>
+<small id="durationGuide">Automatisch · maximaal 10 verschillende momenten per bron. De lengte volgt de scène en 102 TikToks en Shorts dienen als referentie.</small><button hidden id="radarStop">Stop ophalen</button><p id="radarProgress" role="status"></p><p id="radarStatus" role="status"></p>
 <div id="radarList"></div>
 <details id="ytRadar"><summary>YouTube Radar · video’s, eerdere streams en live</summary>
 <form id="ytLookup">
@@ -30,7 +30,7 @@
 <button type="button" id="ytSave">Kanaal bewaren</button>
 </form>
 <div id="ytFavorites"></div><button hidden id="ytAll" type="button">Doorzoek bewaarde kanalen</button>
-<div class="ytActions"><label>Per bron<select id="ytCount"><option value="1">Beste moment</option><option selected value="3">Top 3</option><option value="5">Top 5</option></select></label>
+<div class="ytActions"><label>Per bron<select id="ytCount"><option value="auto" selected>Automatisch</option><option value="1">Beste moment</option><option value="3">Top 3</option><option value="5">Top 5</option></select></label>
 <label id="ytOrderLabel">Sorteer<select id="ytOrder"><option value="recent">Nieuwste</option><option value="popular">Meeste views</option><option value="short">Kortste</option></select></label>
 <button id="ytRun" class="primary" disabled>Analyseer selectie</button></div>
 <p id="ytMessage" role="status">Gebruik de duurkeuze hierboven. Alleen lokale concepten.</p>
@@ -50,7 +50,7 @@
 <section class="panel batchControl">
 <label>Montage<select id="batchPreset"><option value="viral-streamer">HypeVault</option><option value="speaker">Spreker volgen</option><option value="auto">Automatisch</option></select></label>
 <label>Clipduur<select id="batchRange"><option value="story">Automatisch per moment</option><option value="compact">Extra kort</option><option>15-30</option><option>30-60</option><option>10-15</option></select></label>
-<label>Per opname<select id="batchCount"><option value="1">Beste moment</option><option value="3" selected>Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option></select></label>
+<label>Per opname<select id="batchCount"><option value="auto" selected>Automatisch</option><option value="1">Beste moment</option><option value="3">Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option></select></label>
 <button class="primary" id="batchRun" disabled>Start selectie</button>
 <small>Live zoekt Clipverse per tijdvak één hoogtepunt. Bestaande clips blijven bewaard. Er wordt niets geplaatst.</small>
 <div id="batchMessage" role="status"></div></section></details>
@@ -139,7 +139,7 @@
 <small>Facecam</small><button type="button" data-cam-order="top">Boven</button><button type="button" data-cam-order="bottom">Onder</button></div>
 <small id="camNote"></small>
 <details class="cameraFine"><summary>Uitsnede aanpassen</summary><small>Waar staat de camera in je bron?</small><div class="hvPositions"><button type="button" data-side="left">Links</button><button type="button" data-side="right">Rechts</button><button type="button" data-side="auto">Auto</button><button type="button" data-side="group">Groep</button></div>
-<label>Zoom gameplay<input data-setting="gameZoom" type="range" min="1" max="2" step=".01"></label><label>Gameplay verticaal<input data-setting="gameY" type="range" min="0" max="1" step=".01"></label><label>Gameplay horizontaal<input data-setting="gameFocus" type="range" min="0" max="1" step=".01"></label></details></div>
+<label class="inline"><input type="checkbox" data-setting="fitInset"> Verticale bron heel houden</label><label>Zoom gameplay<input data-setting="gameZoom" type="range" min="1" max="2" step=".01"></label><label>Gameplay verticaal<input data-setting="gameY" type="range" min="0" max="1" step=".01"></label><label>Gameplay horizontaal<input data-setting="gameFocus" type="range" min="0" max="1" step=".01"></label></details></div>
 </div>
    <label>Herkadrering<select data-setting="layout"><option value="speaker">Spreker volgen</option><option value="viral">Gameplay + automatische facecam</option><option value="camera">Facecam handmatig · X, Y en zoom</option><option value="auto">Automatisch</option><option value="manual">Handmatige uitsnede</option><option value="track">Gezicht volgen</option><option value="fit">Volledig beeld</option><option value="headline">Volledig beeld + openingshook</option><option value="blur">Volledig + bewegende blur</option><option value="crop">Centrale uitsnede</option><option value="split">Split-screen</option></select></label>
    <label>Titel<input type="text" data-setting="hook" maxlength="90" placeholder="Wat gebeurt er in deze clip?"></label><label><input type="checkbox" data-setting="hookEnabled"> Titel tonen</label><label>Titelstijl<select data-setting="titleStyle"><option value="story">HypeVault · wit in beeld · hele clip</option><option value="gold">HypeVault · wit met selectief geel · hele clip (9:16)</option><option value="classic">Klassiek · korte opening</option></select></label><label class="classicWords">Accentwoorden<input placeholder="Automatisch · vul - in voor wit" data-setting="hookAccent" maxlength="90"></label>

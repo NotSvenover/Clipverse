@@ -28,7 +28,18 @@
  window.addEventListener('storage',e=>{if(e.key===key){load();redraw();}});
  const normalize=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('nl');
  $('#clipSearch').placeholder='Titel, bron, maker, platform, tag of collectie';
+ const round=$('#roundFilter');
+ let roundJobs=new Map();
+ round.onchange=redraw;
+ $('#latestRound').onclick=()=>{
+  $('#clearFilters').click();
+  round.selectedIndex=1;
+  redraw();
+  location.hash='library';
+ };
+ $('#reviewRound').onclick=()=>$('#planSelection').click();
  function matches(c){
+  if(round.value&&roundJobs.get(c.analysisJobId)!==round.value)return false;
   const search=normalize($('#clipSearch').value.trim()),tag=$('#clipTag').value,collection=$('#clipCollection').value;
   const tags=values(c.id,'tags'),collections=values(c.id,'collections');
   if((tag&&!tags.includes(tag))||(collection&&!collections.includes(collection)))return false;
@@ -66,6 +77,16 @@
  function sync(){
   const clips=state.clips;
   syncTrash(clips,state.trash||[]);
+  const rounds=new Map(),oldRound=round.value;
+  roundJobs=new Map();
+  for(const job of state.jobs||[]){
+   if(!job.roundId)continue;
+   roundJobs.set(job.id,job.roundId);
+   if(!rounds.has(job.roundId))rounds.set(job.roundId,job.created);
+  }
+  update('#roundFilter','<option value="">Alle clips</option>'+[...rounds].map(([id,date])=>'<option value="'+esc(id)+'">'+esc(when(date))+'</option>').join(''));
+  if(rounds.has(oldRound))round.value=oldRound;
+  $('#latestRound').hidden=!rounds.size;
   for(const [field,selector,title] of [['collections','#clipCollection','Alle collecties'],['tags','#clipTag','Alle tags']]){
    const names=[...new Set(clips.flatMap(c=>values(c.id,field)))].sort((a,b)=>a.localeCompare(b,'nl'));
    const select=$(selector),old=select.value;
@@ -83,6 +104,13 @@
  }
  function counts(clips){
   const picked=clips.filter(c=>selected.has(c.id));
+  const jobs=(state.jobs||[]).filter(j=>round.value&&j.roundId===round.value);
+  const pending=jobs.filter(j=>active(j.status)).length;
+  const failed=jobs.filter(j=>j.status==='failed').length;
+  const ready=state.clips.filter(c=>roundJobs.get(c.analysisJobId)===round.value&&exported(c)).length;
+  $('#reviewRound').hidden=!round.value||!picked.length;
+  $('#reviewRound').disabled=!picked.every(exported);
+  $('#roundCount').textContent=round.value?ready+' klaar · '+picked.length+' gekozen (doel 4–6)'+(pending?' · '+pending+(pending===1?' opname bezig':' opnames bezig'):ready<10?' · Voeg meer bronnen toe via YouTube Radar':'')+(failed?' · '+failed+' mislukt, zie Wachtrij':''):'';
   $('#clipCount').textContent=clips.length+' van '+state.clips.length+' clips · '+picked.length+' geselecteerd in beeld';
   $('#bulkLabels').disabled=!picked.length;
   $('#bulkStars').disabled=busy||!picked.length;
@@ -104,6 +132,7 @@
   status.value=status.value==='favorite'?'':'favorite';redraw();
  };
  $('#clearFilters').onclick=()=>{
+  round.value='';
   $('#clipSearch').value='';
   document.querySelectorAll('#organizeFilters input,#clipFilters input').forEach(el=>el.value='');
   document.querySelectorAll('#organizeFilters select,#clipFilters select').forEach(el=>el.selectedIndex=0);

@@ -16,7 +16,7 @@ function library(){
   source:()=>({creator:'José',platform:'Twitch'}),localStorage:{getItem:()=>null},
   MutationObserver:class{constructor(fn){changed=fn;}observe(){}},
   setTimeout:fn=>{timer=fn;},clearTimeout:()=>{timer=null;},
-  update(){},exported:c=>c.ready,time:String,durationOf:()=>0,esc:String,
+  when:String,active:s=>s==="running",update(){},exported:c=>c.ready,time:String,durationOf:()=>0,esc:String,
   filtered:clips=>clips.filter(c=>context.window.clipLibrary.matches(c)),
   post:async(path,body)=>requests.push([path,body]),refresh:async()=>{},error:e=>{throw e;}
  };
@@ -57,4 +57,17 @@ test('Hoverpreview stopt bij verwijderde kaart en respecteert verminderde bewegi
  video.isConnected=true;window.matchMedia=()=>({matches:true});
  listeners.pointerover(event);tick();
  assert.ok(video.paused&&!video.muted);
+});
+
+test('round excludes hidden selections and counts only ready exports',()=>{
+ const {$,api,state,selected}=library();
+ state.jobs=[{id:'one',roundId:'new',status:'running'},{id:'two',roundId:'old'}];
+ state.clips[0].analysisJobId='one';
+ state.clips[1].analysisJobId='two';
+ selected.add('a');selected.add('b');
+ $('#roundFilter').value='new';
+ api.sync();
+ assert.deepEqual([...api.downloadIds()],['a']);
+ api.counts(state.clips.filter(api.matches));
+ assert.match($('#roundCount').textContent,/1 klaar · 1 gekozen.*1 opname bezig/);
 });

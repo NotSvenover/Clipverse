@@ -21,6 +21,7 @@
 <small>De selectie geldt ook voor YouTube en HypeVault-opnames. Automatisch houdt de uitdaging en afloop bij elkaar.</small><small id="durationGuide">Automatisch · maximaal 10 verschillende momenten per bron. De lengte volgt de scène en 102 TikToks en Shorts dienen als referentie.</small><button hidden id="radarStop">Stop ophalen</button><p id="radarProgress" role="status"></p><p id="radarStatus" role="status"></p>
 <div id="radarList"></div>
 <details id="ytRadar"><summary>YouTube Radar · video’s, eerdere streams en live</summary>
+<button type="button" id="ytCore">Zoek CORE-video’s</button> <small>Lacy · Marlon · JasonTheWeen · Stable Ronaldo · Silky · Adapt</small>
 <form id="ytLookup">
 <label>Kanaal of videolink<input id="ytInput" required placeholder="@kanaal of YouTube-link" maxlength="400"></label>
 <label>Bron<select id="ytKind"><option value="videos">Video’s</option><option value="streams">Eerdere streams</option><option value="live">Live volgen</option></select></label>
@@ -107,7 +108,7 @@
 </section>
 <div id="importProgress" aria-live="polite"></div><p><a href="#queue">Bekijk alle taken →</a></p></section>
 <section id="home" class="view">
-<section class="panel"><div class="heading"><div><h2>Humorselectie</h2><small>Tot drie makers uit je bewaarde Engelse YouTube-video’s · één grap per maker · alleen lokale concepten</small></div><button id="comedyGo">Maak 3 grappige clips</button></div><div id="comedyStatus" role="status"></div></section>
+<section class="panel"><div class="heading"><div><h2>Humorselectie</h2><small>Doel 10–15 nieuwe concepten uit je bewaarde Engelse YouTube-video’s. Kies zelf de beste 4–6. Bij te weinig goede momenten krijg je er minder.</small></div><button id="comedyGo">Maak 10–15 concepten</button></div><button id="latestRound" hidden>Bekijk laatste ronde</button><div id="comedyStatus" role="status"></div></section>
 <div id="homeInput"></div>
 <section id="currentWork" class="panel" hidden><h2>Nu bezig</h2><div id="jobs" aria-live="polite"></div></section>
 
@@ -125,6 +126,7 @@
 <section class="view" id="mine" hidden><div class="heading"><h1>Alle bestanden</h1><button id="mineBin">Prullenbak</button><button data-addclip class="primary">Video toevoegen</button></div>
 <div class="actions"><label>Zoeken<input type="search" id="mineSearch" placeholder="Titel, maker of platform"></label><label>Sorteren<select id="mineSort"><option value="new">Nieuwste eerst</option><option value="old">Oudste eerst</option><option value="rank">Relevantie</option></select></label></div><div id="mineList" class="projectGrid mineGrid"></div></section>
 <section id="library" class="view" hidden><div class="heading"><h1>Mijn clips</h1><button class="primary" data-addclip><svg aria-hidden="true" class="cvIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg>Zelf clip toevoegen</button><button id="downloadAll">Download alles</button></div>
+<div class="actions"><label>Humorselectie<select id="roundFilter"><option value="">Alle clips</option></select></label><strong id="roundCount" role="status"></strong><button id="reviewRound" hidden>Planning bekijken</button></div>
 <div class="actions"><label>Zoek een clip<input id="clipSearch" type="search"></label><button id="resetSearch">Zoekopdracht wissen</button></div><details class="sourceShelf"><summary>Bronvideo’s · opnieuw knippen</summary><label>Beschikbaarheid<select id="mineAvailability"><option value="">Alle bronnen</option><option value="link">Alleen link</option><option value="local">Lokaal beschikbaar</option><option value="missing">Lokaal bestand ontbreekt</option></select></label><div id="librarySources" class="projectGrid mineGrid"><p>Clips laden...</p></div></details><details class="panel libraryPanel"><summary>Filters en selectie</summary>
 <div class="filterRow" id="organizeFilters">
 

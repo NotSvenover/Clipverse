@@ -159,7 +159,7 @@ function renderCollections(){
 }
 function renderGrid(library,clips){
  const existing=new Map([...library.children].map(element=>[element.dataset.clip,element]));
- if(!clips.length)update('#clips',state.clips.length?'<p>Geen montages gevonden. Wis de filters of zoekopdracht.</p>':'<p>Nog geen montages. Open Bronvideo’s en kies Maak een Short.</p>');
+ if(!clips.length)update('#clips',$('#roundFilter').value?'<p>Nog geen zichtbare clips in deze ronde. Bekijk de voortgang hierboven of controleer je filters.</p>':state.clips.length?'<p>Geen montages gevonden. Wis de filters of zoekopdracht.</p>':'<p>Nog geen montages. Open Bronvideo’s en kies Maak een Short.</p>');
  else{
   for(const [id,element] of existing)if(!clips.some(clip=>clip.id===id)){element.remove();existing.delete(id);}
   clips.forEach((clip,index)=>{
@@ -182,10 +182,14 @@ function renderGrid(library,clips){
 $('#comedyGo').onclick=async function(){
  this.disabled=true;
  try{
-  const {ids}=await post('/api/comedy-batch',{});
+  const {ids,roundId}=await post('/api/comedy-batch',{});
   $('#comedyStatus').textContent=ids.length+' opnames in de wachtrij.';
-  location.hash='queue';
   await refresh();
+  if(!state.jobs.some(job=>job.roundId===roundId))await refresh();
+  $('#clearFilters').click();
+  $('#roundFilter').value=roundId;
+  renderCollections();
+  location.hash='library';
  }catch(error){$('#comedyStatus').textContent=error.message}
  finally{this.disabled=false}
 };

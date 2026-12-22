@@ -397,7 +397,14 @@ async function analyze(job,source,options,signal){
    signal.throwIfAborted();
    if(picks.length||job.comedyBatch){
     const suitable=picks.filter(c=>c.score>=options.threshold);
-    await enqueue(()=>renderHighlights(suitable,job,source,options,signal,warnings,limit),job.id);
+    await enqueue(()=>{
+     // Other jobs can commit a matching excerpt while this one waits.
+     if(!job.roundId)return renderHighlights(suitable,job,source,options,signal,warnings,limit);
+     const existing=all('clip');
+     const used=new Set(existing.flatMap(c=>phrases(c.captions||[])));
+     const fresh=suitable.filter(c=>!phrases(c.captions).some(k=>used.has(k))&&!existing.some(k=>k.sourceId===source.id&&k.export&&intelligence.duplicate(k,c)));
+     return renderHighlights(fresh,job,source,options,signal,warnings,limit);
+    },job.id);
     job.highlights=job.clipIds.length;
     job.status='done';
     event(job,job.highlights?'Gereed':'Geen nieuwe grap',job.highlights?job.highlights+(job.highlights===1?' clip':' clips')+' met bronondertiteling.':picks.length?'Geen nieuw moment dat aan de selectie voldoet.':'Geen nieuwe grap gevonden. Controleer of er Engelse ondertitels zijn.',100);
@@ -631,7 +638,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
  const rendered=[];
  for(const candidate of accepted){
    if(job.clipIds.length>=limit)break;
-   if(conflict(job,candidate)||rendered.some(other=>!conflict(job,other)&&intelligence.duplicate(other,candidate)))continue;
+   if(conflict(job,candidate)||job.roundId&&rendered.some(other=>{const used=new Set(phrases(other.captions));return phrases(candidate.captions).some(k=>used.has(k))})||rendered.some(other=>!conflict(job,other)&&intelligence.duplicate(other,candidate)))continue;
    signal?.throwIfAborted();
    disk.check();
    let clip;
@@ -1007,26 +1014,23 @@ app.post('/api/comedy-batch',(req,res)=>{
  const cached=s=>fs.existsSync(path.join(captionCache,ingest.captionKey(s.url)+'.en.json3'));
  const candidates=all('source').filter(s=>s.platform==='YouTube'&&s.creator&&s.media?.audio&&s.media.duration>=180&&!s.trashedAt&&!s.temporary&&!s.liveWindow&&
   !/league of legends/i.test(s.name)&&!/^nl/i.test(s.language)&&ingest.captionKey(s.url)&&fs.existsSync(s.file)&&!active.some(j=>j.sourceId===s.id));
- const existing=all('clip').filter(c=>!c.trashedAt);
- const ranks=new Map(candidates.map(s=>{
-  const index=readIndex(s);
-  const best=index&&comedyPicks(s,index.events,index.hits,existing)[0];
-  return [s.id,index?(best?.score||0):60];
- }));
- candidates.sort((a,b)=>ranks.get(b.id)-ranks.get(a.id)||count(a)-count(b)||Number(cached(b))-Number(cached(a))||a.media.duration-b.media.duration||String(b.created).localeCompare(String(a.created)));
- const makers=new Set(),ids=[];
- for(const source of candidates){
-  const key=source.creator.trim().toLowerCase().replace(/(?:\s+live|\+)$/,'').trim();
-  if(makers.has(key))continue;
-  makers.add(key);
-  const options=optionsFor({preset:'viral-streamer',humorOnly:true,selection:'1',range:'story',language:'en',threshold:58});
-  const job=newJob({sourceId:source.id,type:'analyze',options,comedyBatch:true});
+ const existing=all('clip');
+ const rows=candidates.map(source=>{
+  const index=readIndex(source);
+  const picks=index&&comedyPicks(source,index.events,index.hits,existing);
+  return {source,picks,rank:picks?(picks[0]?.score||0):60};
+ });
+ rows.sort((a,b)=>b.rank-a.rank||count(a.source)-count(b.source)||Number(cached(b.source))-Number(cached(a.source))||String(b.source.created).localeCompare(String(a.source.created)));
+ const roundId=crypto.randomUUID(),ids=[];
+ const plan=require('./lib/comedy-round').planRound(rows);
+ for(const {source,picks} of plan){
+  const options=optionsFor({preset:'viral-streamer',humorOnly:true,selection:String(picks.length),range:'story',language:'en',threshold:58});
+  const job=newJob({sourceId:source.id,type:'analyze',options,comedyBatch:true,roundId});
   schedule(job,signal=>analyze(job,source,options,signal),false);
   ids.push(job.id);
-  if(ids.length===3)break;
  }
- if(!ids.length)return res.status(400).json({error:'Voeg eerst een Engelse YouTube-video van minstens 3 minuten toe met een bekende maker.'});
- res.status(202).json({ids});
+ if(!ids.length)return res.status(400).json({error:'Geen nieuwe grappen gevonden. Voeg via YouTube Radar Engelse opnames van minstens 3 minuten toe.'});
+ res.status(202).json({ids,roundId});
 });
 app.post('/api/sources/:id/analyze',(req,res)=>{
  const source=get(req.params.id,'source');if(!source)return res.sendStatus(404);

@@ -46,6 +46,13 @@
    favorites.add(key.startsWith('@')?key:match.url);persist();
   }catch(e){message(e.message)}
  };
+ $('#ytCore').onclick=()=>{
+  if(busy)return;
+  $('#ytInput').value='https://www.youtube.com/channel/UC6H8_DvqnEp1tYEp10GzH0g';
+  $('#ytKind').value='videos';
+  $('#ytSeen').checked=false;
+  $('#ytLookup').requestSubmit();
+ };
  function list(handle,kind){
   return post('/api/radar/youtube',{handle,kind,limit:Number($('#ytLimit').value),includeSeen:$('#ytSeen').checked});
  }

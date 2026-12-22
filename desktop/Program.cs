@@ -61,7 +61,7 @@ class Studio : Form {
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Clipverse","WebView");
         await web.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null,dir));
         void External(string url) {
-            if(Uri.TryCreate(url,UriKind.Absolute,out var uri) && uri.Scheme=="https")
+            if(Uri.TryCreate(url,UriKind.Absolute,out var uri) && (uri.Scheme=="https" || uri.AbsoluteUri=="http://localhost:4007/"))
                 Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});
         }
         web.CoreWebView2.NavigationStarting += (_,e) => {

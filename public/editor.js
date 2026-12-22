@@ -156,9 +156,20 @@ function currentClip(){return state?.clips.find(c=>c.id===current?.id);}
 $('#storyPlan').onclick=async()=>{
  const note=$('#storyState');
  try {
-  const {online}=await (await fetch('/api/story/planner')).json();
-  note.textContent=online?'Planner bereikbaar op http://localhost:4007. Voeg zelf je export toe.':'Open Docker Desktop en Start Postiz om de planner te starten.';
+  const {online,connected,channels}=await (await fetch('/api/story/planner')).json();
+  note.textContent=connected?'Postiz gekoppeld · '+channels+' kanalen · localhost:4007':online?'Postiz bereikbaar. Controleer de API-koppeling.':'Open Docker Desktop en Start Postiz om de planner te starten.';
  } catch {note.textContent='Plannercontrole mislukt.';}
+};
+$('#storyMedia').onclick=async()=>{
+ const clip=currentClip(),note=$('#storyState'),button=$('#storyMedia');
+ if(!clip||current.dirty||current.pending||current.conflict||!exported(clip)){note.textContent='Exporteer eerst de huidige montage.';return;}
+ button.disabled=true;
+ note.textContent='Export overzetten…';
+ try {
+  await post('/api/clips/'+encodeURIComponent(clip.id)+'/postiz-media',{revision:clip.revision});
+  note.textContent='In de lokale Postiz-bibliotheek gezet. Niets gepubliceerd.';
+ } catch {note.textContent='Overdracht niet bevestigd. Controleer Postiz en de export.';}
+ finally {button.disabled=false;}
 };
 $('#storyTrim').onclick=async()=>{
  const clip=currentClip(),note=$('#storyState'),button=$('#storyTrim');

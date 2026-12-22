@@ -17,6 +17,16 @@ test('Weekverdeling slaat dubbelen, bezette tijden en klokwissel over',()=>{
  const slots=Time.slots(['a','b','a','c'],[0],['02:30','19:00'],['2027-03-28T19:00'],Date.parse('2027-03-27T00:00Z'));
  assert.deepEqual([...slots.values()],['2027-04-04T02:30','2027-04-04T19:00','2027-04-11T02:30']);
 });
+test('Platformhashtag staat één keer in nieuwe voorstellen en blijft bewerkbaar',()=>{
+ const planner=createPlanner({get:()=>undefined});
+ const clip={id:'a',title:'SHORTS funny',start:0,end:10,export:{media}};
+ const tags=p=>planner.suggestions(clip,p).values.hashtags;
+ assert.equal(tags('youtube'),'#funny #Shorts');
+ assert.equal(tags('tiktok'),'#funny #fyp');
+ clip.title='';
+ assert.equal(tags('youtube'),'#Shorts');
+ assert.equal(tags('tiktok'),'#fyp');
+});
 test('Lokale teksten, voorkeuren en playlist gebruiken alleen de geselecteerde inhoud',()=>{
  const clip={title:'Bospad',start:10,end:30,export:{media},frameTime:'4.75'};
  const blank=suggest(clip);

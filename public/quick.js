@@ -7,8 +7,9 @@ function directButtons(id,range=false){
  const long=source(id)?.media.duration>180;
  const button=(label,version=false)=>'<button type="button" data-direct="'+esc(id)+'" data-new="'+version+'">'+label+'</button>';
  const resume=draft?button('Verder bewerken'):'';
- if(long&&range)return resume+'<label>Van (s)<input id="rangeFrom" type="number" value="0" min="0" step="any"></label><label>Tot (s)<input id="rangeTo" type="number" value="180" step="any"></label>'+button('Bereik bewerken (max. 180 s)',true);
- return '<button type="button" class="primary" data-short-source="'+esc(id)+'">Automontage 9:16</button>'+resume+button(draft?'Nieuwe versie':long?'Bereik kiezen':'Bewerken',!!draft);
+ const automatic='<button type="button" class="primary" data-short-source="'+esc(id)+'">Maak een Short</button>';
+ if(long&&range)return automatic+resume+'<label>Van (s)<input id="rangeFrom" type="number" value="0" min="0" step="any"></label><label>Tot (s)<input id="rangeTo" type="number" value="180" step="any"></label>'+button('Bereik bewerken (max. 180 s)',true);
+ return automatic+resume+button(draft?'Nieuwe versie':long?'Bereik kiezen':'Bewerken',!!draft);
 }
 async function quickOpen(id,newVersion=false,range=null){
  const item=source(id);
@@ -101,17 +102,23 @@ function offerPreview(match){
 // Keep the source and older edits intact. All cuts use source timestamps.
 (()=>{
  const box=document.createElement('dialog');
- box.style.cssText='max-width:min(460px,94vw);padding:24px';
+ box.id='shortWizard';
  box.innerHTML=`<form class="grid" style="grid-template-columns:1fr">
- <h2>Maak een verticale clip</h2>
+ <small>HYPEVAULT &nbsp; / &nbsp; 9:16</small><h2>Maak een Short</h2>
  <p data-about></p>
- <label>Beeld<select name="style"><option value="auto">Automatisch</option><option value="viral">HypeVault · gameplay en facecam</option><option value="speaker">Spreker volgen</option><option value="blur">Volledig beeld met blur</option></select></label>
+ <div data-auto>
+ <label>Hoeveel clips?<select name="count"><option value="1">De beste clip</option><option value="3">Tot 3 clips</option><option value="5">Tot 5 clips</option></select></label>
+ <label>Tempo<select name="pace"><option value="compact">Snel naar de grap</option><option value="story">Meer tijd voor het verhaal</option></select></label>
+ <p>Je ziet de voortgang in Wachtrij. De clips komen in Mijn clips. Je origineel blijft bewaard.</p>
+ </div>
+ <label class="inline" data-whole><input name="whole" type="checkbox"> Hele video houden en zelf instellen</label>
+ <div data-custom hidden><label>Beeld<select name="style"><option value="auto">Automatisch</option><option value="viral">HypeVault · gameplay en facecam</option><option value="speaker">Spreker volgen</option><option value="blur">Volledig beeld met blur</option></select></label>
  <div data-short>
- <label>Jouw titel · wit en goud, hele clip<input name="intro" maxlength="90" placeholder="Wat valt jou op aan dit moment?"></label>
+ <label>Titel in beeld (optioneel)<input name="intro" maxlength="90" placeholder="Wat valt jou op aan dit moment?"></label>
  <label>Ondertiteling<select name="speech"><option value="auto">Taal herkennen</option><option value="nl">Nederlands</option><option value="en">Engels</option><option value="off">Geen nieuwe ondertitels</option></select></label>
  <label><input type="checkbox" name="trim"> Lange spreekpauzes inkorten</label>
- </div>
- <p role="status"></p><div class="actions"><button type="button">Sluiten</button><button type="button" data-manual>Zelf bewerken</button><button class="primary" type="submit">Montage maken</button></div>
+ </div></div>
+ <p role="status"></p><button class="primary" type="submit">Maak mijn Short</button><div class="actions"><button type="button">Annuleren</button><button type="button" data-manual>Zelf knippen</button></div>
  </form>`;
  document.body.append(box);
  const form=box.querySelector('form'),fields=form.elements,note=box.querySelector('[role=status]');
@@ -127,11 +134,18 @@ function offerPreview(match){
   item=source(id);
   if(!item?.media)throw Error('Koppel eerst het videobestand.');
   form.reset();note.textContent='';
-  const long=item.media.duration>180;
-  box.querySelector('[data-short]').hidden=long;
-  box.querySelector('[type=submit]').textContent=long?'Zoek hoogtepunten':'Maak montage';
+  const tiny=item.media.duration<8;
+  fields.whole.checked=tiny;
   fields.style.value=item.platform==='Twitch'?'viral':'auto';
-  box.querySelector('[data-about]').textContent=long?'Lange video · Clipverse zoekt hoogtepunten en maakt verticale clips in de wachtrij.':'Kies de uitsnede en vul een korte titel in. Je kunt alles nog aanpassen in de editor.';
+  box.querySelector('[data-whole]').hidden=tiny||item.media.duration>180;
+  fields.whole.onchange=fields.count.onchange=()=>{
+   const whole=fields.whole.checked;
+   box.querySelector('[data-auto]').hidden=whole;
+   box.querySelector('[data-custom]').hidden=!whole;
+   box.querySelector('[type=submit]').textContent=whole?'Open in de editor':fields.count.value==='1'?'Maak mijn Short':'Maak mijn Shorts';
+   box.querySelector('[data-about]').textContent=whole?'Je houdt alle '+Math.ceil(item.media.duration)+' seconden. Je kiest zelf de titel en het beeld.':'Clipverse zoekt het moment, knipt de video en kiest het beeld, de titel en de ondertitels.';
+  };
+  fields.whole.onchange();
   box.showModal();
  };
  function cut(cues,duration){
@@ -152,8 +166,8 @@ function offerPreview(match){
   for(const el of fields)el.disabled=true;
   try{
    note.textContent='Montage voorbereiden…';
-   if(media.duration>180){
-    await post('/api/sources/'+id+'/analyze',{...options(),preset:style==='auto'?'auto':preset,selection:'auto',asr:true,range:'15-30'});
+   if(!fields.whole.checked){
+    await post('/api/sources/'+id+'/analyze',{...options(),preset:'viral-streamer',selection:fields.count.value,asr:true,range:fields.pace.value,style:'bold',language:'auto',threshold:25});
     box.close();location.hash='queue';return;
    }
    const draft=await post('/api/sources/'+id+'/draft',{newVersion:true});
@@ -171,7 +185,7 @@ function offerPreview(match){
    const layout=style==='auto'?(media.width/media.height<.61?'fit':item.platform==='Twitch'?'viral':'auto'):style;
    const segments=cut(fields.trim.checked?captions:[],media.duration);
    await api(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-    revision:1,start:0,end:media.duration,segments,captions,layout,preset,hook,titleStyle:"gold",hookEnabled:!!hook,
+    revision:1,start:0,end:media.duration,segments,captions,layout,preset,hook,titleStyle:"gold",hookEnabled:!!hook,titlePlacement:"overlay",titleY:330,
     outputRatio:'9:16',safeZone:'tiktok',safeInset:24,captionSize:64,captionOutline:2,captionStyle:'bold',
     emphasis:true,wordsPerGroup:4,accent:'FFDE38',color:'FFFFFF',normalizeAudio:true,blur:24,
     ...(layout==='viral'?{gameTop:true,gameZoom:1.32,captionSize:76,captionOutline:7,wordsPerGroup:3}:{}),

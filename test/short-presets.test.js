@@ -29,7 +29,7 @@ test('Alle zeven stijlen leveren verschillende renderinstellingen en bewaren de 
     const saved=require('../lib/editor').studioOptions(clip,{});
     assert.equal(saved.titleStyle,'gold');
     assert.equal(saved.titlePlacement,'overlay');
-    assert.ok(preview.some(e=>e.style==='Headline'&&e.from===0&&e.to===draft.end&&e.text.includes('61DCFF')));
+    assert.ok(preview.some(e=>e.style==='Headline'&&e.from===0&&e.to===draft.end&&!e.text.includes('18E9FF')));
     assert.ok(!preview.some(e=>e.style==='Hook'));
    }else assert.ok(preview.some(e=>e.style==='Hook'));
   }

@@ -319,10 +319,15 @@ async function analyze(job,source,options,signal){
       catch(error){signal.throwIfAborted();if(error.code==='CLIPVERSE_STORAGE')throw error}
      }
      const frames=prepared?{data:prepared.frames}:await media.run([...input,'-vf','fps=1,scale=64:36','-pix_fmt','gray','-f','rawvideo','-an','pipe:1'],undefined,undefined,undefined,signal);
-     const visuals=media.visualFeatures(frames.data);let levels=[],segments=[],pulses=[];
+     const visuals=media.visualFeatures(frames.data);let levels=[],segments=[],pulses=[],laughs=[],speechSamples;
      if(source.media.audio){
       const audio=await media.run([...input,'-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
       const features=media.audioFeatures(audio.data);levels=features.levels;pulses=intelligence.bursts(features.samples);
+      if(options.preset==='viral-streamer'&&['compact','story','auto'].includes(options.range)){
+       speechSamples=features.samples;
+       try{laughs=await require('./lib/laughter').scan(features.samples,signal)}
+       catch{signal.throwIfAborted();warnings.push('Lachdetectie mislukt. Selectie gebruikt de overige signalen.')}
+      }
       if(options.asr&&levels.some(level=>level>.001))segments=await transcribe(features.samples,job,options.language,warnings);
       if(options.preset==='viral-streamer')segments=segments.map(cue=>repairRepetition(cue,features.samples,source.creator));
      }
@@ -363,7 +368,8 @@ async function analyze(job,source,options,signal){
      prepared=null;
      const anchor=options.preset==='viral-streamer'?source.radar:null;
      const audit=anchor?{seconds:0,signals:0,cuts:0,clear:0,stories:0}:null;
-     const picked=intelligence.inspect({audit,margin:anchor?2:0,excluded:job.breaks?.filter(x=>x.confirmed),levels,visuals,frames:intelligence.frameStats(frames.data),
+     const stats=intelligence.frameStats(frames.data);
+     const picked=intelligence.inspect({audit,margin:anchor?2:0,excluded:job.breaks?.filter(x=>x.confirmed),levels,visuals,frames:stats,
       segments:usable,semantics,duration:length,target:options.duration,range:options.range,threshold:options.threshold,offset,
       startLimit:Math.max(startLimit,offset?margin:0),endLimit:Math.min(endLimit,offset+length<source.media.duration?length-margin:length),faces:samples,pulses,
       hasChat:sourceSignals?.hasChat,audience:sourceSignals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))});
@@ -389,13 +395,21 @@ async function analyze(job,source,options,signal){
       pool.push(...matched.filter(p=>!peaks.has(p.peak)));
       event(job,'Reactieselectie',picked.length+' kandidaten voor controle, '+matched.length+' bruikbare reacties.');
      }
+     if(laughs?.length){
+      const comedy=require('./lib/laughter').moments(laughs,usable,length,speechSamples).filter(p=>
+       p.peak>=Math.max(startLimit,offset?margin:0)&&p.peak<=Math.min(endLimit,offset+length<source.media.duration?length-margin:length)&&
+       p.score>=options.threshold&&!conflict(job,shifted(p))&&
+       !breaks.detect({segments:usable,duration:length}).some(b=>b.confirmed&&breaks.overlap(b,p))&&
+       stats.slice(Math.floor(p.start),Math.ceil(p.end)).some(f=>f.clarity>=12));
+      pool.push(...radar.rank(comedy,anchor,offset,bias).filter(p=>p.score>=options.threshold));
+     }
      if(audit){
       job.radarAudit={...audit,proposals:picked.length,gameplay:ranked.length,reactions:dialogue.length,matched:pool.length};
       event(job,'Radarselectie',radar.summary(job.radarAudit));
      }
      const sceneFor=candidate=>perScene?require('./public/framing').scene(samples,source.media.width*(source.media.sar||1)/source.media.height,candidate.start,candidate.end):{hostCamera,groupScene};
      const candidates=pool.map(candidate=>({...shifted(candidate),...(options.preset==='viral-streamer'?{...sceneFor(candidate),radar:!!anchor}:{}),peak:offset+candidate.peak,
-      captions:segments.filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
+      captions:(candidate.components?.laughter?candidate.captions:segments).filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
        (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
      const chunk=segments.map(shifted).filter(segment=>segment.start>=checkpoint.transcriptEnd);
      const id=job.id+'-transcript-'+offset;
@@ -516,6 +530,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
    if(clip.hostCamera)clip.gameFocus=radar.focus(clip.hostCamera,source.media.width*(source.media.sar||1)/source.media.height,clip.gameZoom||1);
    if(options.preset==='viral-streamer'){
     clip.hook=radar.headline(captions,clip.start,clip.end,source.radar?.title,source.creator||'');
+    clip.hook=require('./lib/laughter').decorate(clip.hook,clip);
     clip.gameTop=true;
     const repeated=captions.some(c=>c.repetitionDetected);
     if(repeated)clip.warnings.push('Herhaling in de audio gevonden. Controleer het aantal woorden.');

@@ -59,7 +59,7 @@ test('use the spoken action, keep short headlines on a single line',()=>{
  assert.equal(goldLines('window massacre').length,1);
  assert.equal(goldLines('This is a very long title with a lot of words').length,2);
  const lines=captionsFor({hook,start:0,end:10,captions:[],layout:'camera',titleStyle:'gold'}).preview;
- assert.equal(lines.length,1);assert.match(lines[0].text,/61DCFF/);
+ assert.equal(lines.length,1);assert.match(lines[0].text,/18E9FF/);
  assert.equal(r.headline([],0,20,'window massacre','Jynxzi'),'');
 });
 

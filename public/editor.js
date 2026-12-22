@@ -29,7 +29,7 @@ $('#hvApply').onclick=()=>editDoc(doc=>{
  const manual=doc.layout==='camera';
  Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:true,titleStyle:'gold',titlePlacement:'overlay',titleY:330});
  if(manual)doc.layout='camera';
- if(!doc.hook?.trim())doc.hook=(doc.title||currentClip()?.title||'').trim().slice(0,90);
+ if(doc.hook===source(currentClip()?.sourceId)?.name)doc.hook='';
 });
 for(const button of inspector.querySelectorAll('[data-side]'))button.onclick=()=>editDoc(doc=>{
  const side=button.dataset.side;
@@ -183,6 +183,8 @@ function studioOpen(id){
  }
  current=entry; selectedPart=0;
  $('#studioTitle').textContent=clip.title;
+ $('#shortFromDraft').hidden=!clip.directDraft;
+ $('#shortFromDraft button').dataset.shortSource=clip.sourceId;
  $('#studioSettings').disabled=false;
  const src=source(clip.sourceId);
  if(!src){error(Error('Bron niet beschikbaar. Open het project opnieuw.'));return;}
@@ -255,7 +257,7 @@ function paintEditor(rebuildCaptions=true){
  $('#adjustCam').hidden=!(currentClip()?.export?.camera||currentClip()?.hostCamera);
  inspector.querySelector('[data-setting=titleY]').disabled=doc.titlePlacement!=='overlay';
  $('#hvFrame').hidden=!['camera','viral','blur'].includes(doc.layout);
- inspector.querySelector('[data-setting=hookAccent]').closest('label').hidden=doc.titleStyle!=='classic';
+ inspector.querySelector('[data-setting=hookAccent]').closest('label').hidden=doc.titleStyle==='story';
  if(srcInfo())paintTimeline();
  if(rebuildCaptions)paintCaptions();
  status();drawFrame();
@@ -498,26 +500,27 @@ function drawFrame(){
   else if(!hook)ctx.scale(.83+.04*growth,.96+.04*growth);
   if(headline&&['story','gold'].includes(doc.titleStyle)){
    if(!gold){ctx.shadowColor='#080812';ctx.shadowBlur=5;ctx.shadowOffsetY=1}
-   const parts=cue.text.split('{\\b700\\1c&H61DCFF&}');
-   if(parts.length===2){
-    const white=parts[0].replace(/\{[^}]*\}/g,'');
-    ctx.font='600 '+(size*.76)+'px "Segoe UI"';
-    ctx.textAlign='left';
-    const a=ctx.measureText(white).width;
-    ctx.font='700 '+(size*.76)+'px "Segoe UI"';
-    const total=a+ctx.measureText(parts[1]).width;
-    ctx.scale(Math.min(1,490/total),1);
-    ctx.fillStyle='#ffdc61';ctx.fillText(parts[1],a-total/2,0);
-    ctx.font='600 '+(size*.76)+'px "Segoe UI"';
-    ctx.fillStyle='white';ctx.fillText(white,-total/2,0);
-    ctx.restore();continue;
+   const pieces=cue.text.split(/(\{\\b700\\1c&H18E9FF&\}|\{\\b0\\1c&HFFFFFF&\})/);
+   let yellow=false;
+   const runs=[];
+   for(const part of pieces){
+    if(part==='{\\b700\\1c&H18E9FF&}'){yellow=true;continue}
+    if(part==='{\\b0\\1c&HFFFFFF&}'){yellow=false;continue}
+    const text=part.replace(/\{[^}]*\}/g,'');
+    if(!text)continue;
+    ctx.font=(yellow?'700 ':'600 ')+(size*.76)+'px "Segoe UI"';
+    runs.push({text,font:ctx.font,width:ctx.measureText(text).width,yellow});
    }
-   ctx.font=(cue.text.includes('61DCFF')?'700 ':'600 ')+(size*.76)+'px "Segoe UI"';
-   ctx.textAlign='center';
-   ctx.fillStyle=cue.text.includes('61DCFF')?'#ffdc61':'white';
-   const text=cue.text.replace(/\{[^}]*\}/g,'');
-   if(doc.titleStyle==='story'){ctx.lineWidth=4;ctx.strokeStyle='#08080c';ctx.strokeText(text,0,0,490)}
-   ctx.fillText(text,0,0,490);
+   const total=runs.reduce((a,r)=>a+r.width,0);
+   ctx.scale(Math.min(1,490/Math.max(1,total)),1);
+   ctx.textAlign='left';
+   let x=-total/2;
+   for(const run of runs){
+    ctx.font=run.font;
+    if(!gold||doc.titleStyle==='story'){ctx.lineWidth=4;ctx.strokeStyle='#08080c';ctx.strokeText(run.text,x,0)}
+    ctx.fillStyle=run.yellow?'#ffe918':'white';
+    ctx.fillText(run.text,x,0);x+=run.width;
+   }
    ctx.restore();continue;
   }
   ctx.font='bold '+size+'px "'+(hook?'Arial':doc.captionFont||'Arial')+'"';
@@ -797,7 +800,7 @@ function refreshBrowser(){
  const clip=currentClip();
  $('#studioPublish').hidden=!clip||!exported(clip);
  if(current&&!clip){
-  video.pause();rendered.pause();waveRequest?.controller.abort();waveRequest=null;current=null;$('#studioSettings').disabled=true;$('#studioTitle').textContent='Kies een clip om te beginnen';
+  video.pause();rendered.pause();waveRequest?.controller.abort();waveRequest=null;current=null;$('#shortFromDraft').hidden=true;$('#studioSettings').disabled=true;$('#studioTitle').textContent='Kies een clip om te beginnen';
   delete video.dataset.loadId;video.removeAttribute('src');video.load();rendered.removeAttribute('src');rendered.load();ctx.clearRect(0,0,540,960);
   for(const id of ['rulerTrack','filmTrack','segmentTrack','subtitleTrack','markerTrack'])update('#'+id,'');
   $('#sourceBounds').textContent='';$('#captionList').replaceChildren();$('#waveTrack').getContext('2d').clearRect(0,0,960,44);

@@ -7,8 +7,8 @@ test('HypeVault title holds until the last frame',()=>{
  const events=captionsFor(clip).preview;
  assert.equal(events.length,2);
  assert.ok(events.every(e=>e.from===0&&e.to===20));
- assert.match(events[1].text,/61DCFF/);
- assert.doesNotMatch(events[0].text,/61DCFF/);
+ assert.match(events[1].text,/18E9FF/);
+ assert.doesNotMatch(events[0].text,/18E9FF/);
 });
 test('existing, disabled and non-vertical exports stay opt-out',()=>{
  for(const patch of [{titleStyle:undefined},{hookEnabled:false},{outputRatio:'1:1'},{hook:''},{preset:'original'}])assert.ok(!goldTitle({...clip,...patch}));

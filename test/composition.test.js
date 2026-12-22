@@ -62,7 +62,7 @@ test('story text remains white on the picture from first to last frame',()=>{
  const clip={hook,start:0,end:19,captions:[],layout:'camera',titleStyle:'story',titlePlacement:'overlay'};
  const events=captionsFor(clip).preview;
  assert.equal(events.length,1);
- assert.ok(events[0].text.includes('540,330')&&events[0].text.includes('FFFFFF')&&!events[0].text.includes('61DCFF'));
+ assert.ok(events[0].text.includes('540,330')&&events[0].text.includes('FFFFFF')&&!events[0].text.includes('18E9FF'));
  assert.equal(events[0].to,19);
  assert.equal(titleBands(clip),false);
 });
@@ -79,7 +79,7 @@ test('HypeVault restores short highlighted groups after a repeated ASR word',()=
   const events=captionsFor({...clip,captions:[segment]}).preview;
   const title=events.filter(e=>e.style==='Headline');
   assert.equal(title.length,1);
-  assert.ok(title[0].text.includes('61DCFF')&&title[0].to===6);
+  assert.ok(title[0].text.includes('18E9FF')&&title[0].to===6);
   const words=events.filter(e=>e.style==='Caption');
   assert.equal(words.length,11);
   for(const word of words){

@@ -407,7 +407,7 @@ body .viralDetail{padding:clamp(12px,2vw,24px)}
 body [hidden]:not([hidden="until-found"]){display:none!important}
 #quickImport h1 em{display:inline}
 #quickImport h1 label{display:block;width:auto;max-width:none}
-#studioSettings:has([data-setting="titleStyle"] option[value="gold"]:checked) .classicWords{display:none}
+
 #studioSettings details{margin-block:8px}
 #studioSettings summary{cursor:pointer}
 #studioSettings label:has(>input[data-setting="hookEnabled"]){display:flex;flex-direction:row;align-items:center;gap:7px}
@@ -417,3 +417,16 @@ body [hidden]:not([hidden="until-found"]){display:none!important}
 #recentClips button.project,#recentClips button.project h3{color:#f5f4ff}
 #primaryNav #progressLink{display:inline;padding:0;border:none;background:none;box-shadow:none;color:inherit;font:inherit}
 #primaryNav #progressLink::before{display:none}
+#shortWizard{width:min(430px,94vw);padding:26px;border:1px solid #39364e;border-radius:20px;background:#14141f;color:#faf9ff;box-shadow:0 24px 96px #0009}
+#shortWizard::backdrop{background:#05050bd9}
+#shortWizard form,#shortWizard [data-auto]:not([hidden]),#shortWizard [data-custom]:not([hidden]),#shortWizard [data-short]{display:grid;gap:14px}
+#shortWizard h2,#shortWizard p,#shortWizard button{margin:0}
+#shortWizard small{color:#bfaaff;letter-spacing:1.6px;font-weight:700}
+#shortWizard p,#shortWizard label{color:#cccbda;font-size:14px;line-height:1.45}
+#shortWizard select{width:100%;margin-top:5px}
+#shortWizard [role=status]:empty{display:none}
+#shortWizard .actions{justify-content:space-between}
+#shortWizard .actions button{background:transparent;color:#cac4df;border:0}
+#shortWizard [hidden],#shortFromDraft[hidden]{display:none}
+#shortFromDraft{display:grid;gap:8px;padding-bottom:12px;border-bottom:1px solid #ffffff20}
+#shortFromDraft .primary{background:#b49aff;color:#100d1c}

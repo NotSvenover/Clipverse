@@ -52,6 +52,7 @@ faces.configure(()=>settings.cpuThreads);
 const newest=(a,b)=>String(b.created||'').localeCompare(String(a.created||'')) || String(b.id).localeCompare(String(a.id));
 const {presets,presetSettings}=require('./lib/short-presets');
 const finishing=require('./lib/finishing');
+const storyTools=require('./lib/story-tools');
 const app=express();
 let ready=true, lifecycle;
 app.use('/api',(req,res,next)=>ready?next():res.status(503).json({error:'CLIPVERSE herstelt de opgeslagen taken. Probeer het zo opnieuw.'}));
@@ -61,7 +62,7 @@ const restart=require('./lib/update-restart').restartControl(app,{
  available:()=>Boolean(lifecycle?.connected()),
  shutdown:()=>lifecycle.shutdown(),
  blockers:()=>({
-  work:controllers.size||activeAnalysis.size||queue.length||Number(busy)||proxies.size,
+  work:Number(storyTools.busy())||controllers.size||activeAnalysis.size||queue.length||Number(busy)||proxies.size,
   monitors:monitors.size,
   publishing:Number(publishing.busy()),
   due:Number(all('submission').some(job=>job.waiting&&!job.reminder&&job.at<=Date.now()+120000&&job.at>Date.now()-10000))
@@ -1076,6 +1077,7 @@ app.post('/api/clips/:id/transcribe',async(req,res)=>{
   res.json(result);
  }catch(error){if(!abort.signal.aborted)throw error;}
 });
+storyTools.register(app,get,DATA);
 function requestRender(preview){
  return (req,res)=>{
   const c=get(req.params.id,'clip');if(!c||c.trashedAt)return res.sendStatus(404);

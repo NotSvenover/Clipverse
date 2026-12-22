@@ -153,6 +153,28 @@ function studioOpen(id){
  setMode(clip.captionProfile==='dynamic'&&clip.export?.revision===clip.revision&&!current.dirty?'export':'edit',entry.doc.segments[0].start);paintEditor();refreshBrowser();location.hash='edit';
 }
 function currentClip(){return state?.clips.find(c=>c.id===current?.id);}
+$('#storyPlan').onclick=async()=>{
+ const note=$('#storyState');
+ try {
+  const {online}=await (await fetch('/api/story/planner')).json();
+  note.textContent=online?'Planner bereikbaar op http://localhost:4007. Voeg zelf je export toe.':'Open Docker Desktop en Start Postiz om de planner te starten.';
+ } catch {note.textContent='Plannercontrole mislukt.';}
+};
+$('#storyTrim').onclick=async()=>{
+ const clip=currentClip(),note=$('#storyState'),button=$('#storyTrim');
+ if(!clip||current.dirty||current.pending||current.conflict){note.textContent='Selecteer en bewaar eerst je clip.';return;}
+ button.disabled=true;
+ note.textContent='ClipsAI knipt de bron…';
+ try{
+  const r=await fetch('/api/clips/'+encodeURIComponent(clip.id)+'/story-source',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:clip.revision})});
+  if(!r.ok)throw Error(r.status===409?'Controleer de revisie en wacht tot ClipsAI vrij is.':'Knippen mislukt. Controleer de bron en ClipsAI-installatie.');
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(await r.blob());link.download='Clipverse-bron.mp4';link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+  note.textContent='Bronfragment klaar.';
+ }catch(e){note.textContent=e.message;}
+ finally{button.disabled=false;}
+};
 function srcInfo(){return source(currentClip()?.sourceId)?.media;}
 function commit(next,previous){
  if(!current)return;

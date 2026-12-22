@@ -323,6 +323,8 @@ function paintEditor(rebuildCaptions=true){
  }
  $('#camNote').textContent=doc.layout==='blur'?'Groepsbeeld zonder aparte facecam':doc.layout==='viral'&&!currentClip()?.hostCamera&&!currentClip()?.export?.camera?'Geen camera gevonden? Open Uitsnede aanpassen.':doc.gameTop?'Gameplay boven · facecam onder':'Facecam boven · gameplay onder';
  $('#hvFrame').hidden=!['camera','viral','blur'].includes(doc.layout);
+ const stageOption=inspector.querySelector('[data-setting=titlePlacement] option[value=stage]');
+ stageOption.disabled=doc.layout!=='track'||doc.titleStyle!=='vault';
  inspector.querySelector('[data-setting=titleTint]').closest('label').hidden=doc.titleStyle!=='vault';
  inspector.querySelector('[data-setting=titlePoster]').closest('label').hidden=doc.titleStyle!=='gold';
  inspector.querySelector('[data-setting=hookAccent]').closest('label').hidden=['story','card'].includes(doc.titleStyle);
@@ -339,6 +341,7 @@ for(const el of settings){
   const apply=next=>{
    if(key==='layout'&&next.layout==='headline'&&value==='fit')next.hookEnabled=false;
    next[key]=value;
+   if(next.titlePlacement==='stage'&&(next.layout!=='track'||next.titleStyle!=='vault'))next.titlePlacement='overlay';
    if(['gameFocus','gameY','gameZoom'].includes(key))next.fitInset=false;
    if(key==='titleStyle'&&['vault','card','story'].includes(value)){next.titleY=['camera','viral'].includes(next.layout)&&!next.gameTop?768:330;next.titlePlacement='overlay'}
    if(key==='layout'&&value==='headline')next.outputRatio='9:16';
@@ -548,12 +551,15 @@ function drawFrame(){
   fit(0,0,540,540);fit(0,540,540,420,video.videoWidth/2,video.videoHeight/2,video.videoWidth/2,video.videoHeight/2);
  }else if(layout==='manual')cover(0,0,540,960,doc.cropX,doc.cropY,doc.zoom);
  else if(layout==='track'){
-  const framing=useFraming&&framingAsset.framing;
+  const framing=useFraming?framingAsset.framing:clip.tracking;
   const offset=framing?.interval?elapsedAt(t,segments)/(doc.speed??1)/framing.interval:0;
   const points=framing?.points||[],i=Math.min(Math.floor(offset),points.length-1);
   const center=points[i]===undefined?.5:framing?.cuts?.includes(i+1)?points[i]:points[i]+((points[i+1]??points[i])-points[i])*(offset-Math.floor(offset));
-  const width=video.videoHeight*9/16,available=video.videoWidth-width;
-  cover(0,0,540,960,available>0?clamp((video.videoWidth*center-width/2)/available,0,1):.5);
+  const stage=clipverseCaptions.stageTitle(doc);
+  const height=stage?660:960;
+  const width=video.videoHeight*(1-(clip.trimFooter||0))*540/height,available=video.videoWidth-width;
+  if(stage&&available>0)ctx.drawImage(video,clamp(video.videoWidth*center-width/2,0,available),0,width,video.videoHeight*(1-(clip.trimFooter||0)),0,174,540,height);
+  else cover(0,0,540,960,available>0?clamp((video.videoWidth*center-width/2)/available,0,1):.5);
  }else if(layout==='crop')cover(0,0,540,960);
  else fit(0,0,540,960);
  if(gold){

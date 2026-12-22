@@ -1408,7 +1408,11 @@ app.patch('/api/clips/:id',(req,res)=>{
  const captions=req.body.captions;
  if(!Array.isArray(captions)||captions.length>500||captions.some(x=>!x||!Number.isFinite(x.start)||!Number.isFinite(x.end)||x.start<0||x.end<=x.start||x.end>s.media.duration||typeof x.text!=='string'||x.text.length>2000||(x.words!==undefined&&(!Array.isArray(x.words)||x.words.length>100||x.words.some(word=>!word||!Number.isFinite(word.start)||!Number.isFinite(word.end)||typeof word.text!=='string'||word.text.length>200)))))return res.status(400).json({error:'Ongeldige captions. Gebruik bronseconden en eind > begin.'});
  if(req.body.hook!==undefined&&(typeof req.body.hook!=='string'||req.body.hook.length>90))return res.status(400).json({error:'Openingshook maximaal 90 tekens.'});
+ const customTrack=req.body.stageTrack;
+ const track=customTrack&&require('./lib/editor').stageTrack(customTrack,durationOf({segments})/studioOptions(req.body,c).speed);
+ if(customTrack&&(!track||req.body.layout!=='track'||req.body.titlePlacement!=='stage'))return res.status(400).json({error:'Ongeldige podiumkadrering.'});
  if(start!==c.start||end!==c.end)delete c.tracking;
+ if(track)c.tracking=track;
  if(c.camera&&['cropX','cropY','zoom'].some(k=>Number.isFinite(req.body[k])&&req.body[k]!== (c[k]??(k==='zoom'?1:.5))))delete c.camera;
  Object.assign(c,{...studioOptions(req.body,c),preset:(Object.hasOwn(presets,req.body.preset)||['context','auto','gaming','talking','reaction'].includes(req.body.preset))?req.body.preset:c.preset,start,end,segments,captions,hook:req.body.hook??c.hook,safeZone:req.body.safeZone==='reels'?'reels':req.body.safeZone==='shorts'?'shorts':req.body.safeZone==='tiktok'?'tiktok':c.safeZone,emphasis:typeof req.body.emphasis==='boolean'?req.body.emphasis:c.emphasis,layout:['speaker','viral','blur','headline','auto','crop','track','split','camera','manual'].includes(req.body.layout)?req.body.layout:'fit',color:/^[A-Fa-f0-9]{6}$/.test(req.body.color)?req.body.color:'FFFFFF',review:['approved','rejected'].includes(req.body.review)?req.body.review:'pending',captionStyle:req.body.captionStyle==='minimal'?'minimal':'bold',denoise:req.body.denoise===true,revision:c.revision+1});
  const result=db.prepare("UPDATE records SET body=? WHERE kind='clip' AND id=? AND json_extract(body,'$.revision')=? AND json_extract(body,'$.trashedAt') IS NULL").run(JSON.stringify(c),c.id,c.revision-1);
@@ -1478,10 +1482,10 @@ function requestRender(preview){
     const title=situation(c.captions,source.creator,source.name);
     const hook=c.kind&&!(title?.strength>=4)?c.hook:title?.hook||c.hook;
     const hookAccent=semanticAccent(hook,source.creator,title?.hookAccent);
-    const fresh=await comedySource.compose(source,{start:c.start,end:c.end,peak:c.peak,hook,hookAccent,captions:c.captions},signal);
+    const fresh=await comedySource.compose(source,{start:c.start,end:c.end,peak:c.peak,kind:c.kind,hook,hookAccent,captions:c.captions},signal);
     const latest=get(c.id,'clip');
     if(!latest||latest.trashedAt||latest.revision!==c.revision)throw Error('Montage gewijzigd tijdens de analyse.');
-    for(const key of ['layout','tracking','camera','trimFooter','gameZoom','gameFocus','gameY','titleY','hook','hookAccent'])c[key]=fresh[key];
+    for(const key of ['layout','tracking','camera','trimFooter','gameZoom','gameFocus','gameY','titleY','titlePlacement','hook','hookAccent'])c[key]=fresh[key];
     c.title=hook;c.revision++;save('clip',c);
    }
    const committed=await exportClip(c,source,signal,preview,applyClaugh);

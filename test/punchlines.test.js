@@ -38,6 +38,20 @@ test('Suppress short camera jumps but keep scene changes and avoid white footer 
  for(let i=0;i<4;i++)frames.fill(255,((i*180+160)*320+120)*3,((i*180+160)*320+175)*3);
  const box=edgeCamera(host,frames,16/9);assert.ok(box.y+box.h<160/180);
 });
+test('Stage framing keeps the answer and first reaction, with the title above the picture',()=>{
+ const rows=['What do you call a bee?', 'A buzzer!', 'Okay,', null, 'So I got that one.', 'Now let me explain.']
+  .map((text,i)=>({start:i*2,end:i*2+.9,text,laugh:!text}));
+ const [pick]=punchlines(rows,20,'Host');
+ assert.equal(pick.captions.at(-1).text,'So I got that one.');
+ assert.ok(pick.end<=10);
+ const clip={...pick,titleStyle:'vault',titlePlacement:'stage',layout:'track',preset:'viral-streamer'};
+ const titles=captionsFor(clip).preview.filter(row=>row.style==='Headline');
+ assert.ok(titles.length&&titles.every(row=>Number(row.text.match(/540,(\d+)/)[1])<320));
+ const {stageTrack}=require('../lib/editor');
+ const valid={points:[.35,.55],interval:.2,cuts:[1]};
+ assert.deepEqual(stageTrack(valid,1),valid);
+ for(const invalid of [{points:[1.2]},{interval:0},{cuts:[3]},{points:['.4']}])assert.equal(stageTrack({...valid,...invalid},1),null);
+});
 test('Eleven editable headline colors leave speech colors alone',()=>{
  const base={start:0,end:7,hook:'Sam lost his camera',hookAccent:'Sam,camera',titleStyle:'vault',titlePlacement:'overlay',layout:'track',preset:'viral-streamer',captions:[{start:1,end:3,text:'It was here!'}]};
  const speech=ass=>ass.split('\n').filter(l=>!l.includes('Headline')).join('\n');

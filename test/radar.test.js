@@ -70,3 +70,10 @@ test('do not invent titles for unrelated speech or reuse generic viewer labels',
  assert.equal(r.headline([{start:0,end:4,text:'I need food too.'}],0,5,'LOL','Host'),'');
  assert.equal(r.headline([],0,10,'1v3','Sam'),'Sam in a 1v3');
 });
+
+test('small overlays require repeated high confidence across the stream',()=>{
+ const small=Array.from({length:20},(_,i)=>({faces:[{x:.12,y:.63,h:.075,score:.73}]}));
+ assert.equal(f.host(small,16/9),null);
+ small.forEach((s,i)=>{if(i%4===0)s.faces[0].score=.84});
+ assert.ok(f.host(small,16/9).x<.2);
+});

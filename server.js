@@ -360,7 +360,14 @@ async function analyze(job,source,options,signal){
       hasChat:sourceSignals?.hasChat,audience:sourceSignals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))});
      const ranked=options.preset==='viral-streamer'?gameplayMoments(picked,visuals,options.threshold,offset):picked;
      const anchor=options.preset==='viral-streamer'?source.radar:null;
-     const hostCamera=options.preset==='viral-streamer'?require('./public/framing').host(samples,source.media.width*(source.media.sar||1)/source.media.height,anchor?.side):null;
+     let hostCamera=options.preset==='viral-streamer'?require('./public/framing').host(samples,source.media.width*(source.media.sar||1)/source.media.height,anchor?.side):null;
+     if(anchor&&!hostCamera&&length<=125&&faces.available()){
+      try{
+       const detail=await faces.track(source.file,source.media,offset,offset+length,signal,true,1,true);
+       hostCamera=require('./public/framing').host(detail||[],source.media.width*(source.media.sar||1)/source.media.height,anchor.side);
+       if(hostCamera){hostCamera.detail=true;samples=detail}
+      }catch{signal.throwIfAborted()}
+     }
      const bias=anchor?radar.preference(all('clip')):undefined;
      const pool=radar.rank(ranked,anchor,offset,bias);
      if(options.preset==='viral-streamer'&&!pool.length){

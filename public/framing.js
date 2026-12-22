@@ -22,7 +22,7 @@
  }
  function host(samples,ratio,side='auto'){
   if(ratio<1.2||samples.length<4)return null;
-  const frames=samples.map(s=>s.faces.filter(f=>f.score>=.78&&f.h>=.045&&f.h<.46&&
+  const frames=samples.map(s=>s.faces.filter(f=>f.score>=(f.h<.11?.72:.78)&&f.h>=.045&&f.h<.46&&
    ((f.x<.32&&side!=='right')||(f.x>.68&&side!=='left'))));
   const groups=[];
   for(const frame of frames){
@@ -30,7 +30,7 @@
     if(groups.some(g=>Math.abs(g.x-f.x)<.065&&Math.abs(g.y-f.y)<.105))continue;
     const matches=frames.map(list=>list.find(t=>Math.abs(t.x-f.x)<.065&&Math.abs(t.y-f.y)<.105&&Math.abs(t.h-f.h)<.12));
     const visible=matches.filter(Boolean);
-    if(visible.length<Math.max(4,frames.length*.42))continue;
+    if(visible.length<Math.max(4,frames.length*.42)||visible.filter(t=>t.score>=.78).length<Math.ceil(.2*visible.length))continue;
     const blocks=new Set(matches.flatMap((v,i)=>v?[Math.floor(i*4/frames.length)]:[]));
     if(blocks.size<3)continue;
     const median=k=>visible.map(t=>t[k]).sort((a,b)=>a-b)[Math.floor(visible.length/2)];
@@ -42,7 +42,7 @@
   groups.sort((a,b)=>b.score-a.score);
   const g=groups[0];
   if(!g||groups.some(t=>t!==g&&Math.hypot(g.x-t.x,g.y-t.y)>.16&&g.score-t.score<.14))return null;
-  return crop(ratio,g.x,g.y+g.h*.06,clamp(g.h*2.35,.20,.55));
+  return crop(ratio,g.x,g.y+g.h*.06,clamp(g.h*1.95,.18,.46));
  }
  const api={manual,detect,host};
  if(typeof module!=='undefined')module.exports=api;

@@ -41,3 +41,38 @@
 #batch .radar{margin:0 0 16px;background:linear-gradient(115deg,#231d39,#12131e);border:1px solid #55447e}.radarTools{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.radarTools label{display:flex;align-items:center;gap:8px}.radar summary{cursor:pointer}.radar small,#radarStatus{color:#bdaaff}#batch #ytLookup input{width:min(270px,100%)}#ytLookup{margin-block:12px}#batchLive select{width:auto;padding:5px}
 #batch .radarTools input[type=checkbox],#radarReview{width:17px;height:17px;flex:none;accent-color:#a482ff}
 #radarList{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}#radarList button{font-size:12px;color:#c9c4df}#radarList b{color:#fff}#batch .heading{flex-wrap:wrap;gap:8px}
+
+/* Clip review */
+#batch .radar,#batch .panel{background:#15161e;border:1px solid #2c2d3b;border-radius:16px;box-shadow:none}
+#batch .radar{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px 24px;padding:22px}
+#batch .radar h2,#batch .radar p{margin:0}
+#batch .radar p:empty{display:none}
+#batch .radarTools{grid-column:2;grid-row:1/3}
+#batch .radar>p,#batch .radar>h2{grid-column:1}
+#batch .radar>details,#batch #radarList,#batch #radarProgress{grid-column:1/-1}
+#batch .radar>details{font-size:13px;color:#c4c1d5}
+#batch #radarList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(178px,100%),1fr));gap:10px;margin:6px 0}
+#batch #radarList button{background:#1d1e29;color:#c8c9da;border:1px solid #323441;padding:12px 14px;text-align:left;line-height:1.55;border-radius:10px}
+#batch #radarList button:hover,#batch #radarList button:focus-visible{border-color:#b097ff;background:#262436}
+#batch #radarList b{display:block;font-size:15px;margin-bottom:3px}
+#batch button.primary,#batch #batchResults button[data-edit]{background:#baa6ff;color:#151420;font-weight:650}
+#batch .sourcesPanel{padding:14px 0;margin:0 0 16px;border-bottom:1px solid #30313d}
+#batch .sourcesPanel summary{cursor:pointer;color:#d4cbff;font-weight:600}
+#batch .sourcesPanel[open] summary{margin-bottom:16px}
+#batch #batchResults{grid-template-columns:repeat(auto-fill,minmax(min(245px,100%),1fr));gap:20px;margin-top:18px}
+#batch #batchResults article{display:block;padding:9px;overflow:hidden}
+#batchResults video{display:block;width:100%;aspect-ratio:9/16;background:#080910;border-radius:10px;object-fit:contain}
+#batchResults article>div{padding:14px 6px 8px}
+#batchResults article p{margin:8px 0 14px;font-size:13px}
+#batch #batchResults button[data-rate]{background:transparent;color:#cdc6eb}
+#batchResults a{margin-inline:8px}
+@media(max-width:1250px){#batch .radar{display:flex;flex-direction:column;align-items:stretch}}
+#batch .heading label{display:flex;align-items:center;gap:8px}
+#batch .heading h2{margin:0 auto 0 0}
+#batch .radarTools{justify-content:flex-end}
+#batch .radarTools select{margin:0}
+#batch .radarTools label:last-child{font-size:13px;color:#c9c7d7}
+#batch .radarTools button{order:3}
+#batch .radarTools label:last-child{order:4}
+#batch .radarTools label:first-of-type{order:1}
+#batch .radarTools label:nth-of-type(2){order:2}

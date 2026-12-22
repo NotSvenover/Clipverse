@@ -20,6 +20,14 @@
   const height=median(group.map(f=>f.h));
   return crop(ratio,median(group.map(f=>f.x)),median(group.map(f=>f.y))+height*.06,clamp(height*1.95,.16,.46))
  }
+ function groupScene(samples){
+  if(!samples||samples.length<4)return false;
+  const shared=samples.filter(frame=>{
+   const faces=frame.faces.filter(f=>f.score>=.8&&f.h>=.09);
+   return faces.some(a=>faces.some(b=>Math.abs(a.x-b.x)>.21&&Math.abs(a.y-b.y)<.2&&Math.min(a.h,b.h)>.58*Math.max(a.h,b.h)));
+  });
+  return shared.length>=samples.length*.34;
+ }
  function host(samples,ratio,side='auto'){
   if(ratio<1.2||samples.length<4)return null;
   const frames=samples.map(s=>s.faces.filter(f=>f.score>=(f.h<.11?.72:.78)&&f.h>=.045&&f.h<.46&&
@@ -42,9 +50,14 @@
   groups.sort((a,b)=>b.score-a.score);
   const g=groups[0];
   if(!g||groups.some(t=>t!==g&&Math.hypot(g.x-t.x,g.y-t.y)>.16&&g.score-t.score<.14))return null;
-  return crop(ratio,g.x,g.y+g.h*.06,clamp(g.h*1.95,.18,.46));
+  return {...crop(ratio,g.x,g.y+g.h*.06,clamp(g.h*1.95,.18,.46)),cx:g.x,cy:g.y};
  }
- const api={manual,detect,host};
+ function fitBox(box,ratio,bands){
+  const aspect=1080/(bands?676:768)/ratio;
+  const h=Math.min(box.h,box.w/aspect),w=h*aspect;
+  return {x:box.x+(box.w-w)/2,y:clamp((box.cy??box.y+box.h/2)-h/2,box.y,box.y+box.h-h),w,h};
+ }
+ const api={manual,detect,host,fitBox,groupScene};
  if(typeof module!=='undefined')module.exports=api;
  else window.clipFraming=api;
 })();

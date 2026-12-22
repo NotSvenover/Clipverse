@@ -9,18 +9,19 @@
 <div id="restartNotice" class="panel" hidden><p id="restartStatus" role="status"></p><button id="cancelUpdateRestart" type="button" hidden>Herstart annuleren</button> <button id="checkUpdateRestart" type="button" hidden>Verbinding controleren</button></div>
 <section class="view" id="batch" hidden>
 <div class="heading"><h1>Clipselectie</h1><a href="#queue">Wachtrij →</a></div>
-<p>Kies je bronnen. Clipverse zoekt verschillende momenten en monteert ze verticaal. Jij beslist wat je exporteert.</p>
+
 <section class="panel radar">
-<div class="heading"><h2>Streamer Radar <small>2.0</small></h2><a href="#queue">Voortgang</a></div>
-<p>Kies maximaal zes favorieten hieronder. Radar zoekt per kanaal een nieuwe Twitch-uitzending, vergelijkt kijkersclips en maakt verticale montages. Je hoeft geen live-uitzending af te wachten.</p>
+<h2>Streamer Radar</h2>
+<p>Kies tot zes streamers. Radar zoekt ook als ze offline zijn.</p>
 <div class="radarTools"><button class="primary" id="radarGo">Zoek in Twitch-archief</button>
+<label>Duur<select id="radarLength"><option value="compact">Compact · flexibel</option><option value="15-30">15–30 s</option></select></label>
 <label>Per streamer <select id="radarCount"><option>1</option><option selected>2</option><option>3</option><option>5</option><option>10</option></select></label>
-<label><input id="radarAuto" type="checkbox"> Elk uur de nieuwste uitzending controleren zolang de studio open is</label></div>
-<button hidden id="radarStop">Stop ophalen</button><p id="radarProgress" role="status"></p><p id="radarStatus" role="status">HypeVault · Hoofdcamera onderin · Alleen lokale concepten</p>
+<label><input id="radarAuto" type="checkbox"> Elk uur zoeken zolang de studio open is</label></div>
+<button hidden id="radarStop">Stop ophalen</button><p id="radarProgress" role="status"></p><p id="radarStatus" role="status"></p>
 <div id="radarList"></div>
 <details><summary>YouTube-uitzendingen zoeken</summary><form id="ytLookup" class="radarTools"><input required placeholder="@kanaal" aria-label="YouTube-kanaal"><button>Zoeken</button></form><div id="ytReplays" role="status"></div></details>
 </section>
-<div class="batchGrid">
+<details class="sourcesPanel" id="batchPicker"><summary>Streamers en opnames kiezen</summary><div class="batchGrid">
 <section class="panel"><h2>Favoriete streamers</h2>
 <form id="batchAdd" class="urlRow"><input aria-label="Twitch-kanaal" placeholder="Twitch-naam of kanaallink" maxlength="160" required><button>Toevoegen</button></form>
 <div id="batchLive"></div>
@@ -33,13 +34,13 @@
 </section></div>
 <section class="panel batchControl">
 <label>Montage<select id="batchPreset"><option value="viral-streamer">HypeVault</option><option value="speaker">Spreker volgen</option><option value="auto">Automatisch</option></select></label>
-<label>Clipduur<select id="batchRange"><option>15-30</option><option>30-60</option><option>10-15</option></select></label>
+<label>Clipduur<select id="batchRange"><option value="compact">Compact · flexibel</option><option>15-30</option><option>30-60</option><option>10-15</option></select></label>
 <label>Per opname<select id="batchCount"><option value="1">Beste moment</option><option value="3" selected>Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option></select></label>
 <button class="primary" id="batchRun" disabled>Start selectie</button>
 <small>Live zoekt Clipverse per tijdvak één hoogtepunt. Bestaande clips blijven bewaard. Er wordt niets geplaatst.</small>
-<div id="batchMessage" role="status"></div></section>
+<div id="batchMessage" role="status"></div></section></details>
 <div class="heading"><h2>Beste momenten</h2><button id="radarFilter" hidden></button><label><input id="radarReview" type="checkbox"> Ook twijfelgevallen</label><select id="batchPeriod" aria-label="Periode"><option value="1">Laatste 24 uur</option><option value="7">Laatste week</option><option value="0">Alle clips</option></select></div>
-<p>Gerangschikt op de montagescore van Clipverse. Een hoge score voorspelt geen aantal views.</p>
+
 <div id="batchResults"></div><button id="moreResults" hidden>Meer clips tonen</button></section>
 <section class="view" id="queue" hidden><h1>Wachtrij</h1><p>Lokale analyses pauzeren na het huidige blok. Livemonitoring blijft doorlopen.</p><div id="allJobs"></div></section>
 <section class="view" id="templates" hidden><h1>Sjablonen</h1><p>Kies een stijl voor je volgende analyse. Eigen stijlen en referenties beheer je in de editor onder Eigen stijl en referenties.</p><div class="panel styleDemo"><div><label>Proefmontage met een opgeslagen clip<select id="sampleClip"></select></label><small>Bekijk maximaal vijf seconden van het eerste bronsegment. De stijl gebruikt de bestaande tekst. Je montage blijft bewaard.</small><p role="status" id="sampleStatus"></p></div><video controls playsinline hidden id="samplePlayer"></video></div><div id="stylesList" class="projectGrid"></div><a href="#cinematic">Cinematic Beat Edit openen</a></section>
@@ -121,13 +122,15 @@
 <button type="button" class="primary" id="hvApply">HypeVault toepassen</button>
 <small>Gameplay boven · reactie onder</small>
 <div id="hvFrame"><label class="inline"><input type="checkbox" data-setting="gameTop"> Gameplay boven</label>
-<div class="hvPositions"><button type="button" data-side="left">Cam links</button><button type="button" data-side="right">Cam rechts</button><button type="button" data-side="auto">Auto</button></div>
-<label>Zoom gameplay<input data-setting="gameZoom" type="range" min="1" max="2" step=".01"></label><label>Actie in beeld<input data-setting="gameFocus" type="range" min="0" max="1" step=".01"></label></div>
+<div class="hvPositions"><button type="button" data-side="left">Cam links</button><button type="button" data-side="right">Cam rechts</button><button type="button" data-side="auto">Auto</button><button type="button" data-side="group">Groep</button></div>
+<label>Zoom gameplay<input data-setting="gameZoom" type="range" min="1" max="2" step=".01"></label><label>Gameplay verticaal<input data-setting="gameY" type="range" min="0" max="1" step=".01"></label><label>Gameplay horizontaal<input data-setting="gameFocus" type="range" min="0" max="1" step=".01"></label></div>
 </div>
    <label>Herkadrering<select data-setting="layout"><option value="speaker">Spreker volgen</option><option value="viral">Gameplay + automatische facecam</option><option value="camera">Facecam handmatig · X, Y en zoom</option><option value="auto">Automatisch</option><option value="manual">Handmatige uitsnede</option><option value="track">Gezicht volgen</option><option value="fit">Volledig beeld</option><option value="headline">Volledig beeld + openingshook</option><option value="blur">Volledig + bewegende blur</option><option value="crop">Centrale uitsnede</option><option value="split">Split-screen</option></select></label>
-   <label>Titel<input type="text" data-setting="hook" maxlength="90" placeholder="Wat gebeurt er in deze clip?"></label><label><input type="checkbox" data-setting="hookEnabled"> Titel tonen</label><label>Titelstijl<select data-setting="titleStyle"><option value="gold">HypeVault · wit en goud · hele clip (9:16)</option><option value="classic">Klassiek · korte opening</option></select></label><label class="classicWords">Accentwoorden (klassiek)<input data-setting="hookAccent" maxlength="90"></label>
-<details><summary>Uitsnede en zoom</summary>   <div class="studioPair"><label>Horizontaal<input data-setting="cropX" type="range" min="0" max="1" step=".01"></label><label>Verticaal<input data-setting="cropY" type="range" min="0" max="1" step=".01"></label></div>
-   <div class="studioPair"><label>Zoom<input data-setting="zoom" type="range" min="1" max="2" step=".01"></label><label>Vervaging<input data-setting="blur" type="range" min="4" max="35"></label></div>
+   <label>Titel<input type="text" data-setting="hook" maxlength="90" placeholder="Wat gebeurt er in deze clip?"></label><label><input type="checkbox" data-setting="hookEnabled"> Titel tonen</label><label>Titelstijl<select data-setting="titleStyle"><option value="story">HypeVault · wit in beeld · hele clip</option><option value="gold">HypeVault · wit en goud · hele clip (9:16)</option><option value="classic">Klassiek · korte opening</option></select></label><label class="classicWords">Accentwoorden (klassiek)<input data-setting="hookAccent" maxlength="90"></label>
+<label>Titelachtergrond<select data-setting="titlePlacement"><option value="overlay">In beeld · met contour</option><option value="bands">Wazige stroken</option></select></label>
+<div class="studioPair"><label>Titelhoogte<input type="range" data-setting="titleY" min="120" max="740"></label><label>Titelgrootte<input type="range" data-setting="titleScale" min=".6" max="1" step=".01"></label></div>
+<details open><summary>Facecam en uitsnede</summary><button type="button" id="adjustCam">Gedetecteerde cam aanpassen</button>   <div class="studioPair"><label>Horizontaal<input data-setting="cropX" type="range" min="0" max="1" step=".01"></label><label>Verticaal<input data-setting="cropY" type="range" min="0" max="1" step=".01"></label></div>
+   <div class="studioPair"><label>Zoom<input data-setting="zoom" type="range" min="1" max="5" step=".01"></label><label>Vervaging<input data-setting="blur" type="range" min="4" max="35"></label></div>
 </details><details><summary>Markeringen en veilige zones</summary>   <label>Markeerkleur<input type="color" data-setting="accent"></label><label>Woorden per groep bij woordtiming<input type="number" min="1" max="8" data-setting="wordsPerGroup"></label><label>Veilige zones<select data-setting="safeZone"><option value="tiktok">TikTok</option><option value="shorts">YouTube Shorts</option><option value="reels">Instagram Reels</option></select></label>
    <label>Extra marge veilige zones<input data-setting="safeInset" type="range" min="0" max="120" step="4"></label>
    </details><details><summary>Ondertiteling</summary><div class="studioPair">
@@ -145,9 +148,6 @@
    <details class="storyCheck"><summary>Stream Story</summary>
     <p>Knip het opgeslagen tijdvak zonder effecten. Gebruik de gewone export voor je montage.</p>
     <button type="button" id="storyTrim">Bron knippen met ClipsAI</button>
-    <button type="button" id="storyPlan">Postiz controleren</button>
-    <a href="http://localhost:4007/" target="_blank" rel="noopener noreferrer">Open lokale planner ↗</a>
-    <button type="button" id="storyMedia">Export naar lokale Postiz-bibliotheek</button>
     <p id="storyState" role="status"></p>
    </details>
    <details class="storyCheck">

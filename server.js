@@ -373,6 +373,10 @@ async function analyze(job,source,options,signal){
       segments:usable,semantics,duration:length,target:options.duration,range:options.range,threshold:options.threshold,offset,
       startLimit:Math.max(startLimit,offset?margin:0),endLimit:Math.min(endLimit,offset+length<source.media.duration?length-margin:length),faces:samples,pulses,
       hasChat:sourceSignals?.hasChat,audience:sourceSignals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))});
+     const reactionsFound=require('./lib/laughter').moments(laughs,usable,length,speechSamples);
+     if(options.range==='story'&&reactionsFound.length){
+      for(let i=0;i<picked.length;i++)picked[i]=require('./lib/laughter').reward(picked[i],reactionsFound);
+     }
      const ranked=options.preset==='viral-streamer'?gameplayMoments(picked,visuals,options.threshold,offset):picked;
      const perScene=options.preset==='viral-streamer'&&!anchor&&length>60;
      let hostCamera=options.preset==='viral-streamer'&&!perScene?require('./public/framing').host(samples,source.media.width*(source.media.sar||1)/source.media.height,anchor?.side):null;
@@ -396,9 +400,9 @@ async function analyze(job,source,options,signal){
       event(job,'Reactieselectie',picked.length+' kandidaten voor controle, '+matched.length+' bruikbare reacties.');
      }
      if(laughs?.length){
-      const comedy=require('./lib/laughter').moments(laughs,usable,length,speechSamples).filter(p=>
+      const comedy=reactionsFound.filter(p=>
        p.peak>=Math.max(startLimit,offset?margin:0)&&p.peak<=Math.min(endLimit,offset+length<source.media.duration?length-margin:length)&&
-       p.score>=options.threshold&&!conflict(job,shifted(p))&&
+       (options.range!=='story'||p.end-p.start>=15)&&p.score>=options.threshold&&!conflict(job,shifted(p))&&
        !breaks.detect({segments:usable,duration:length}).some(b=>b.confirmed&&breaks.overlap(b,p))&&
        stats.slice(Math.floor(p.start),Math.ceil(p.end)).some(f=>f.clarity>=12));
       pool.push(...radar.rank(comedy,anchor,offset,bias).filter(p=>p.score>=options.threshold));
@@ -409,7 +413,7 @@ async function analyze(job,source,options,signal){
      }
      const sceneFor=candidate=>perScene?require('./public/framing').scene(samples,source.media.width*(source.media.sar||1)/source.media.height,candidate.start,candidate.end):{hostCamera,groupScene};
      const candidates=pool.map(candidate=>({...shifted(candidate),...(options.preset==='viral-streamer'?{...sceneFor(candidate),radar:!!anchor}:{}),peak:offset+candidate.peak,
-      captions:(candidate.components?.laughter?candidate.captions:segments).filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
+      captions:(candidate.laughCut?candidate.captions:segments).filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
        (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
      const chunk=segments.map(shifted).filter(segment=>segment.start>=checkpoint.transcriptEnd);
      const id=job.id+'-transcript-'+offset;

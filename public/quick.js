@@ -108,7 +108,7 @@ function offerPreview(match){
  <p data-about></p>
  <div data-auto>
  <label>Hoeveel clips?<select name="count"><option value="1">De beste clip</option><option value="3">Tot 3 clips</option><option value="5">Tot 5 clips</option></select></label>
- <label>Tempo<select name="pace"><option value="compact">Snel naar de grap</option><option value="story">Meer tijd voor het verhaal</option></select></label>
+ <label>Lengte<select name="pace"><option value="story">Automatisch per moment</option><option value="compact">Extra kort</option></select></label>
  <p>Je ziet de voortgang in Wachtrij. De clips komen in Mijn clips. Je origineel blijft bewaard.</p>
  </div>
  <label class="inline" data-whole><input name="whole" type="checkbox"> Hele video houden en zelf instellen</label>

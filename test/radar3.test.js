@@ -63,3 +63,11 @@ test('a webcam in the first half of a recording does not crop a later group shot
  assert.ok(scene(samples,16/9,0,20).hostCamera);
  assert.deepEqual(scene(samples,16/9,20,40),{groupScene:true,hostCamera:null});
 });
+test('adaptive timing keeps an active challenge through guesses and avoids padding a short exchange',()=>{
+ const cues=Array.from({length:14},(_,i)=>({start:2+i*4,end:5.9+i*4,text:i===0?'If you win you get a million dollars.':i===11?'Do you want to decide?':'Step '+i+' is done.'}));
+ const levels=Array(80).fill(.05);
+ const long=chooseBounds(52,cues,80,60,levels,levels,'story',2);
+ assert.ok(long&&long.start<=2&&long.end>=57.9&&long.end-long.start<=60);
+ const short=chooseBounds(12,cues.slice(1,6),80,60,levels,levels,'story',2);
+ assert.ok(short&&short.end-short.start>=12&&short.end-short.start<25);
+});

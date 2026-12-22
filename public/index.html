@@ -14,7 +14,7 @@
 <h2>Streamer Radar <small>3.0</small></h2>
 <p>Kies tot zes streamers. Radar zoekt ook als ze offline zijn.</p>
 <div class="radarTools"><button class="primary" id="radarGo">Zoek in Twitch-archief</button>
-<label>Duur<select id="radarLength"><option value="story">Verhaal · 8–60 s</option><option value="compact">Compact · flexibel</option><option value="15-30">15–30 s</option></select></label>
+<label>Duur<select id="radarLength"><option value="story">Automatisch per moment</option><option value="compact">Extra kort</option><option value="15-30">15–30 s</option></select></label>
 <label>Per streamer <select id="radarCount"><option>1</option><option selected>2</option><option>3</option><option>5</option><option>10</option></select></label>
 <label><input id="radarAuto" type="checkbox"> Elk uur zoeken zolang de studio open is</label></div>
 <button hidden id="radarStop">Stop ophalen</button><p id="radarProgress" role="status"></p><p id="radarStatus" role="status"></p>
@@ -49,7 +49,7 @@
 </section></div>
 <section class="panel batchControl">
 <label>Montage<select id="batchPreset"><option value="viral-streamer">HypeVault</option><option value="speaker">Spreker volgen</option><option value="auto">Automatisch</option></select></label>
-<label>Clipduur<select id="batchRange"><option value="story">Verhaal · 8–60 s</option><option value="compact">Compact · flexibel</option><option>15-30</option><option>30-60</option><option>10-15</option></select></label>
+<label>Clipduur<select id="batchRange"><option value="story">Automatisch per moment</option><option value="compact">Extra kort</option><option>15-30</option><option>30-60</option><option>10-15</option></select></label>
 <label>Per opname<select id="batchCount"><option value="1">Beste moment</option><option value="3" selected>Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option></select></label>
 <button class="primary" id="batchRun" disabled>Start selectie</button>
 <small>Live zoekt Clipverse per tijdvak één hoogtepunt. Bestaande clips blijven bewaard. Er wordt niets geplaatst.</small>
@@ -66,7 +66,7 @@
 <details><summary>Instellingen en handmatige montage</summary><button type="button" id="downloadUrl">Downloaden</button><button id="prepareLink" type="submit">Alleen importeren en zelf bewerken</button><div id="options" class="grid">
 <label>Selectie<select id="selection"><option value="auto">Automatisch</option><option value="3">Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option><option value="all">Alle boven minimumscore</option></select></label>
 <label>Minimumscore<input id="threshold" type="number" min="0" max="100" value="25"></label>
-<label>Clipduur<select id="duration"><option value="compact" selected>Snel naar de grap</option><option value="story">Verhaal · 8–60 s</option><option value="auto">Automatisch op inhoud</option><option>10-15</option><option>15-30</option><option>30-60</option><option>60-90</option><option>90-180</option><option value="custom">Eigen streefduur</option><option>30</option><option>15</option><option>45</option><option>60</option><option>90</option></select></label>
+<label>Clipduur<select id="duration"><option value="story" selected>Automatisch per moment</option><option value="compact">Extra kort</option><option value="auto">Automatisch op inhoud</option><option>10-15</option><option>15-30</option><option>30-60</option><option>60-90</option><option>90-180</option><option value="custom">Eigen streefduur</option><option>30</option><option>15</option><option>45</option><option>60</option><option>90</option></select></label>
 <label hidden id="customSeconds">Streefduur (s)<input id="customClipSeconds" type="number" value="30" min="5" max="180"></label><label>Montage<select id="preset"><option value="context">Auto Clips</option><option value="speaker">Active Speaker · spreker volgen</option><option value="viral-streamer" selected>HypeVault</option><option value="auto">Automatisch herkadreren</option><option value="gaming">Gaming</option><option value="podcast">Podcast</option><option value="talking">Talking Head</option><option value="reaction">Reaction</option><option value="funny">Funny Moments</option><option value="clean">Clean Viral</option></select></label>
 <label>Taal<select id="language"><option value="auto">Automatisch</option><option value="nl">Nederlands</option><option value="en">Engels</option></select></label>
 <label>Transcriptie<select id="asr"><option value="yes">Whisper</option><option value="no">Uit</option></select></label>

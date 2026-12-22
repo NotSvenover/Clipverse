@@ -31,3 +31,11 @@ test('emotion requires matching language and strong acoustic evidence',()=>{
  assert.equal(decorate('What just happened? 😂',c),'What just happened? 😂');
  assert.equal(decorate('Can they make top three?',c),'Can they make top three?');
 });
+test('a longer story earns credit only when it keeps both the spoken setup and the reaction',()=>{
+ const {reward}=require('../lib/laughter');
+ const pool=moments(hits,cues,18);
+ const p={start:1,end:20,peak:10,score:70,components:{},explanation:'Test'};
+ assert.ok(reward(p,pool).score>70);
+ assert.equal(reward({...p,end:12},pool).score,70);
+ assert.equal(reward({...p,start:7},pool).score,70);
+});

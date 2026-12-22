@@ -52,7 +52,7 @@ async function run(){
  }
  const draft=await api('sources/'+id+'/draft',{});
  const edit=await fetch(base+'/api/clips/'+draft.id,{method:'PATCH',headers:{'content-type':'application/json'},
-  body:JSON.stringify({revision:1,start:0.5,end:2.5,hook:'Eigen clip',hideCaptions:true,eraseSubtitles:true,eraseY:65,eraseH:10,captions:[],layout:'fit'})});
+  body:JSON.stringify({revision:1,start:0.5,end:2.5,hook:'Eigen clip',titleStyle:'vault',titleTint:'ice',titleY:1010,hookAccent:'clip',titlePlacement:'overlay',hideCaptions:true,eraseSubtitles:true,eraseY:65,eraseH:10,captions:[],layout:'fit'})});
  assert.equal(edit.status,200);
  const job=await api('clips/'+draft.id+'/export',{revision:2});
  for(let i=0;i<300;i++){
@@ -106,6 +106,35 @@ async function run(){
  form.set('reuse','yes');
  assert.deepEqual(await api('sources',form),{id});
  assert.equal((await api('state')).sources.length,1);
+ // Refresh the actual library assets without changing the saved cut or its title position.
+ const endpoint='clips/'+draft.id+'/export';
+ await assert.rejects(api(endpoint,{revision:1,applyClaugh:true}),/revisie/);
+ await assert.rejects(api(endpoint,{revision:2,applyClaugh:true,recompose:true}),/CLAUGH/);
+ const recolor=await api(endpoint,{revision:2,applyClaugh:true});
+ let current;
+ for(let i=0;i<200;i++){
+  const snapshot=await api('state');
+  current=snapshot.clips.find(c=>c.id===draft.id);
+  const task=snapshot.jobs.find(j=>j.id===recolor.id);
+  assert.equal(current.export.revision,current.revision);
+  if(task.status==='done')break;
+  assert.ok(['queued','running'].includes(task.status),task.error);
+  await pause(150);
+ }
+ assert.equal(current.revision,3);
+ assert.equal(current.titleTint,'claugh');
+ assert.equal(current.titleY,1010);
+ assert.deepEqual(current.segments,relinked.clips[0].segments);
+ assert.notEqual(current.export.thumbnail,relinked.clips[0].export.thumbnail);
+ const assets=path.join(root,'api','exports');
+ const titles=async revision=>(await fs.readFile(path.join(assets,'captions-'+draft.id+'-'+revision+'.ass'),'utf8')).split('\n').filter(l=>l.includes('Headline,,')).join('');
+ assert.match(await titles(2),/FFD963/);
+ assert.match(await titles(3),/6A7CFE/);
+ assert.doesNotMatch(await titles(3),/FFD963/);
+ for(const [asset,key] of [['thumbnail','thumbnail'],['video','file']]){
+  const response=await fetch(base+'/api/clips/'+draft.id+'/'+asset+'?v=3');
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),await fs.readFile(path.join(assets,current.export[key])));
+ }
  // Only the platform boundary is mocked. Use the actual queue, disk, FFmpeg and HTTP response.
  global.fetch=(url,...args)=>String(url).startsWith('https://vm.tiktok.com/')?Response.redirect(urls[1]):realFetch(url,...args);
  ingest.inspect=async url=>({meta:{...ingest.recognize(url),originalUrl:url,title:'../fixture:video?',liveStatus:'video'},raw:{is_ad:url.includes('adadadadad1'),formats:[{format_id:'download',url:'https://example.invalid'}]}});

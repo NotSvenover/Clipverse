@@ -732,9 +732,9 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
    job.renderEtaSeconds=Math.ceil((Date.now()-job.renderStarted)/1000/job.clipIds.length*(job.highlights-job.clipIds.length));save('job',job);
   }
 }
-function exportClip(clip,source,signal,preview=false){
+function exportClip(clip,source,signal,preview=false,applyClaugh=false){
  const sourceSegments=clip.segments??[{start:clip.start,end:clip.end}];
- return withMontage(clip,source,path.join(DATA,'tmp'),signal,(cut,input)=>encodeClip(cut,input,signal,preview,sourceSegments,null,clip.speed??1));
+ return withMontage(clip,source,path.join(DATA,'tmp'),signal,(cut,input)=>encodeClip(cut,input,signal,preview,sourceSegments,null,clip.speed??1,applyClaugh));
 }
 app.post('/api/clips/:id/style-preview',async(req,res)=>{
  const item=get(req.params.id,'clip'),id=req.body?.preset;
@@ -756,7 +756,10 @@ app.post('/api/clips/:id/style-preview',async(req,res)=>{
   }));
  });
 });
-async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,speed=1){
+async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,speed=1,applyClaugh=false){
+ // Stage a recolor without invalidating the current download or changing the edit.
+ const baseRevision=clip.revision;
+ if(applyClaugh)clip={...clip,titleTint:'claugh',revision:baseRevision+1};
  disk.check();
  const revision=clip.revision;const begun=Date.now();
  if(clip.outputRatio&&clip.outputRatio!=='9:16')clip={...clip,layout:'fit'};
@@ -797,7 +800,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
   await media.run(['-y','-i',path.join(stage,video),'-ss',String(posterTime),'-frames:v','1','-vf','scale=270:480:force_original_aspect_ratio=decrease',path.join(stage,thumbnail)],undefined,undefined,undefined,signal);
   signal?.throwIfAborted();
   const latest=get(clip.id,'clip');
-  if(latest?.trashedAt||latest?.revision!==revision)return false;
+  if(latest?.trashedAt||latest?.revision!==baseRevision)return false;
   const framing=layout==='track'&&tracking?{points:tracking.points,cuts:tracking.cuts,interval:tracking.interval}:null;
   const meta={revision,encoder:result.encoder,layout,framing,shared:adaptive?.shared,camera:adaptive?.camera??(layout==='camera'?clip.camera:undefined),inset:adaptive?.inset,sourceSegments,speed,faceCoverage:adaptive?.coverage??tracking?.coverage??null,
    sceneChanges:adaptive?.sceneChanges??null,speakerSamples:adaptive?.speakerSamples??null,warnings:qualityWarnings,needsReview:qualityWarnings.length>0,media:info,seconds:(Date.now()-begun)/1000};
@@ -811,7 +814,8 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
   }else{
    // Commit only one validated revision. Keep a previous export until the replacement is ready.
    for(const file of [captions,thumbnail,video])fs.renameSync(path.join(stage,file),path.join(dir,file));
-   latest.export={...meta,file:video,thumbnail};
+   if(applyClaugh)Object.assign(latest,{titleTint:'claugh',revision});
+   latest.export={...meta,file:video,thumbnail,titleTint:clip.titleStyle==='vault'?clip.titleTint??'claugh':undefined};
    if(latest.radar||latest.preset==='viral-streamer')latest.checkBeforeUse=latest.sensitive||!latest.hook||latest.uncertainCamera||latest.uncertainSpeech||radar.review(meta);
    save('clip',latest);
   }
@@ -1461,7 +1465,9 @@ function requestRender(preview){
   const c=get(req.params.id,'clip');if(!c||c.trashedAt)return res.sendStatus(404);
   if(req.body?.revision!==undefined&&req.body.revision!==c.revision)return res.status(409).json({error:'Laad de huidige revisie voor renderen.'});
   if(all('job').some(job=>['export','preview'].includes(job.type)&&job.clipIds.includes(c.id)&&['queued','running'].includes(job.status)))return res.status(409).json({error:'Er loopt al een render voor deze clip.'});
-  c.protected=true;save('clip',c);
+  const applyClaugh=req.body?.applyClaugh===true;
+  if(applyClaugh&&(preview||req.body.recompose||req.body.revision!==c.revision||c.titleStyle!=='vault'||c.export?.revision!==c.revision))return res.status(400).json({error:'Kies een actuele export met een bewerkbare CLAUGH-titel.'});
+  if(!applyClaugh){c.protected=true;save('clip',c);}
   const job=newJob({type:preview?'preview':'export',sourceId:c.sourceId,stage:preview?'Controlepreview':'Export',clipIds:[c.id]});
   schedule(job,async signal=>{
    job.status='running';job.started=new Date().toISOString();
@@ -1478,7 +1484,7 @@ function requestRender(preview){
     for(const key of ['layout','tracking','camera','trimFooter','gameZoom','gameFocus','gameY','titleY','hook','hookAccent'])c[key]=fresh[key];
     c.title=hook;c.revision++;save('clip',c);
    }
-   const committed=await exportClip(c,source,signal,preview);
+   const committed=await exportClip(c,source,signal,preview,applyClaugh);
    job.status=committed?'done':'cancelled';
    event(job,committed?'Gereed':'Geannuleerd',committed?'MP4 gecontroleerd.':'De clip is tijdens het renderen gewijzigd.',100);
   });

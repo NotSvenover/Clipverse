@@ -16,7 +16,7 @@ const statuses={queued:'Wachtrij',running:'Bezig',done:'Gereed',failed:'Mislukt'
 const active=value=>['queued','running','connecting','reconnecting','live','offline','paused','waiting','stopping'].includes(value);
 const source=id=>state.sources.find(item=>item.id===id);
 const durationOf=clip=>clip.segments?.reduce((sum,p)=>sum+p.end-p.start,0)??(clip.end-clip.start);
-const clipUrl=(clip,asset)=>'/api/clips/'+clip.id+'/'+asset;
+const clipUrl=(clip,asset)=>'/api/clips/'+clip.id+'/'+asset+(['thumbnail','download'].includes(asset)&&clip.export?'?v='+clip.export.revision:'');
 const exported=clip=>!!clip.export&&!clip.exportMissing&&clip.export.revision===clip.revision;
 const options=()=>({reducedMotion:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false,selection:$('#selection').value,threshold:+$('#threshold').value,range:$('#duration').value,duration:+($('#duration').value==='custom'?$('#customClipSeconds').value:$('#duration').value)||30,style:$('#styleChoice').value,preset:$('#preset').value,language:$('#language').value,asr:$('#asr').value==='yes'});
 async function api(url,options={}){

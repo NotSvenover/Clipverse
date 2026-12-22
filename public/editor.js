@@ -119,6 +119,12 @@ function queueSave(entry){
  clearTimeout(entry.timer);
  entry.timer=setTimeout(()=>void saveDraft(entry),450);
 }
+window.saveBeforeRestart=async()=>{
+ for(const draft of drafts.values()){
+  clearTimeout(draft.timer);
+  if(draft.conflict||((draft.dirty||draft.pending)&&!await saveDraft(draft)))throw Error('Herstart gestopt. Controleer het niet-opgeslagen concept in de editor.');
+ }
+};
 async function saveDraft(entry){
  clearTimeout(entry.timer);
  if(entry.pending){await entry.pending;return entry.dirty&&!entry.conflict?saveDraft(entry):!entry.conflict;}

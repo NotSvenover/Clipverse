@@ -62,11 +62,12 @@ const restart=require('./lib/update-restart').restartControl(app,{
  get managedInstance(){return lifecycle?.instance;},
  available:()=>Boolean(lifecycle?.connected()),
  shutdown:()=>lifecycle.shutdown(),
- blockers:()=>({
-  work:Number(storyTools.busy())||controllers.size||activeAnalysis.size||queue.length||Number(busy)||proxies.size,
+ interrupt:interruptForRestart,
+ blockers:(now)=>({
+  work:Number(storyTools.busy())||(now?0:controllers.size||activeAnalysis.size||queue.length)||Number(busy)||proxies.size,
   monitors:monitors.size,
   publishing:Number(publishing.busy()),
-  due:Number(all('submission').some(job=>job.waiting&&!job.reminder&&job.at<=Date.now()+120000&&job.at>Date.now()-10000))
+  due:!now&&Number(all('submission').some(job=>job.waiting&&!job.reminder&&job.at<=Date.now()+120000&&job.at>Date.now()-10000))
  })
 });
 app.use((req,res,next)=>{const origin=req.get('origin'); if(origin&&!(testRun&&/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)&&origin==='http://'+req.get('host'))&&!['http://127.0.0.1:3212','http://localhost:3212','http://127.0.0.1:3211','http://127.0.0.1:3213'].includes(origin)) return res.status(403).json({error:'Andere origin geweigerd'});res.set('X-Content-Type-Options','nosniff'); next();});
@@ -280,6 +281,7 @@ function newJob(fields){
  save('job',job);return job;
 }
 function finishError(job,error,signal){
+ if(signal?.reason===restartReason){job.status='queued';delete job.error;event(job,'Wachtrij','Hervatten na herstart.');return;}
  job.status=signal?.aborted?'cancelled':'failed';job.error=signal?.aborted?undefined:error.message;job.errorCode=error.code;
  event(job,signal?.aborted?'Geannuleerd':'Fout',job.error||'Taak gestopt.');
 }
@@ -869,7 +871,7 @@ async function processLiveJob(job,source,signal){
  }
 }
 async function monitorStream(monitor,signal){
- const clock=resources.monitoringClock(monitor.minutes??null);
+ const clock=resources.monitoringClock(monitor.resumeUntil?(monitor.resumeUntil-Date.now())/60000:monitor.minutes??null);
  const active=AbortSignal.any([signal,clock.signal]);
  const status=(value,detail)=>monitorStatus(monitor,value,detail);
  let retry=2000;
@@ -966,6 +968,17 @@ async function monitorStream(monitor,signal){
  monitor.enabled=false;
  status(signal.aborted?'stopped':'done',signal.aborted?'Monitoring gestopt.':'Monitoringduur verstreken.');
 }
+function interruptForRestart(){
+ // Hold new monitors until restart. Keep the original deadline of finite sessions.
+ for(const [id,controller] of monitors){
+  if(controller.signal.aborted)continue;
+  const m=get(id,'monitor');
+  if(m)save('restart-monitor',{id:'resume-'+id,monitorId:id,until:m.resumeUntil??(m.minutes==null?null:m.startedAt+m.minutes*60000)});
+  controller.abort(restartReason);
+ }
+ for(const controller of controllers.values())controller.abort(restartReason);
+}
+const restartReason=new Error('Herstart aangevraagd');
 function launchMonitor(monitor){
  const controller=new AbortController();
  monitors.set(monitor.id,controller);
@@ -974,13 +987,15 @@ function launchMonitor(monitor){
  void monitorStream(monitor,controller.signal).catch(error=>{
   monitor.enabled=false;monitorStatus(monitor,'failed',error.message);
  }).finally(()=>{
-  monitor.finishedAt=Date.now();save('monitor',monitor);monitors.delete(monitor.id);liveAudience.delete(monitor.id);
+  delete monitor.resumeUntil;monitor.finishedAt=Date.now();save('monitor',monitor);monitors.delete(monitor.id);liveAudience.delete(monitor.id);
   restoreWatchlist();
  });
 }
 function restoreWatchlist(){
- if(!ingest.hasTool())return;
- for(const monitor of all('monitor').filter(item=>item.watchlist&&item.enabled)){
+ if(restart.stopping()||!ingest.hasTool())return;
+ for(const monitor of all('monitor').filter(item=>item.watchlist&&item.enabled||item.resumeUntil)){
+  if(monitors.has(monitor.id))continue;
+  if(monitor.resumeUntil&&monitor.resumeUntil<=Date.now()){delete monitor.resumeUntil;monitorStatus(monitor,'done','Monitoringduur verstreken.');continue;}
   if(monitors.size>=settings.channels)break;
   if(!monitors.has(monitor.id))launchMonitor(monitor);
  }
@@ -1034,8 +1049,8 @@ app.post('/api/monitors/:id/chat',(req,res)=>{
 });
 app.post('/api/monitors/:id/stop',(req,res)=>{
  const monitor=get(req.params.id,'monitor'),controller=monitors.get(req.params.id);
- if(!monitor||(!controller&&!monitor.enabled))return res.sendStatus(404);
- monitor.enabled=false;
+ if(!monitor||(!controller&&!monitor.enabled&&!monitor.resumeUntil))return res.sendStatus(404);
+ monitor.enabled=false;delete monitor.resumeUntil;
  monitorStatus(monitor,controller?'stopping':'stopped','Monitoring gestopt.');
  controller?.abort();res.json(monitor);
 });
@@ -1531,7 +1546,13 @@ async function recoverState(updating){
   }
  }
  for(const monitor of all('monitor')){
-  if(monitor.enabled&&monitor.watchlist)monitorStatus(monitor,'waiting','Wacht op een vrij monitoringslot.');
+  const pending=get('resume-'+monitor.id,'restart-monitor');
+  if(pending){
+   if(pending.until===null)monitor.enabled=monitor.watchlist=true;
+   else monitor.resumeUntil=pending.until;
+   monitorStatus(monitor,'waiting','Opnieuw verbinden na herstart.');
+   db.prepare("DELETE FROM records WHERE kind='restart-monitor' AND id=?").run(pending.id);
+  }else if(monitor.enabled&&monitor.watchlist)monitorStatus(monitor,'waiting','Wacht op een vrij monitoringslot.');
   else if(['connecting','live','offline','reconnecting','stopping','paused'].includes(monitor.status)){
    monitor.enabled=false;
    monitor.finishedAt=Date.parse(monitor.updated)||Date.now();

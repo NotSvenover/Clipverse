@@ -1,5 +1,6 @@
 ﻿(() => {
  const button = document.querySelector('#updateRestart');
+ const now = document.querySelector('#restartNow');
  const notice = document.querySelector('#restartNotice');
  const status = document.querySelector('#restartStatus');
  const cancel = document.querySelector('#cancelUpdateRestart');
@@ -25,7 +26,7 @@
  function finish(text) {
   clearTimeout(timer);
   watching = false;
-  button.disabled = false;
+  button.disabled = false; now.disabled = false;
   cancel.hidden = true;
   message(text);
  }
@@ -45,7 +46,8 @@
    }
    if (state.instance === previous.instance && state.phase === 'waiting') {
     deadline = undefined;
-    cancel.hidden = false;
+    cancel.hidden = !!state.immediate;
+    now.disabled = !!state.immediate;
     const {work, monitors, publishing, due} = state.blockers;
     const reasons = [
      work && 'verwerking of een gepauzeerde taak in de wachtrij',
@@ -53,7 +55,7 @@
      publishing && 'een account- of publicatietaak',
      due && 'een geplande inboxlevering'
     ].filter(Boolean);
-    message(reasons.length ? 'Herstart wacht op ' + reasons.join(', ') +
+    message(state.immediate ? (publishing ? 'Accounttaak veilig afronden…' : 'Taken bewaren en Clipverse opnieuw starten…') : reasons.length ? 'Herstart wacht op ' + reasons.join(', ') +
      '. Gebruik de Wachtrij of Live volgen als je daar een taak wilt hervatten of stoppen.' :
      'Herstart aangevraagd. CLIPVERSE wacht tot de lopende verzoeken klaar zijn.');
    } else reconnect();
@@ -73,9 +75,13 @@
   cancel.hidden = true;
   message('CLIPVERSE wordt opnieuw verbonden. Deze pagina ververst zodra de nieuwe server klaar is.');
  }
- button.onclick = async () => {
-  if (!confirm('CLIPVERSE herstarten voor updates? Sla eerst wijzigingen op in alle open tabbladen. Actieve taken mogen aflopen. Dit tabblad ververst na de herstart.')) return;
-  clearTimeout(timer);
+ button.onclick = () => start(false);
+ now.onclick = () => start(true);
+ async function start(immediate) {
+  if (!confirm(immediate ? 'Clipverse nu herstarten? Bewaar werk in andere vensters. Livebeelden tijdens de onderbreking en niet-verwerkte bufferbeelden kunnen ontbreken. Lopende analyses hervatten vanaf het laatste opslagpunt.' : 'CLIPVERSE herstarten voor updates? Sla eerst wijzigingen op in alle open tabbladen. Actieve taken mogen aflopen. Dit tabblad ververst na de herstart.')) return;
+  try { await globalThis.saveBeforeRestart?.(); } catch(error) { message(error.message);return; }
+  watching=false;clearTimeout(timer);
+  now.disabled=true;
   deadline = undefined;
   retry.hidden = true;
   button.disabled = true;
@@ -88,7 +94,7 @@
    return;
   }
   try {
-   await request({confirm: true});
+   await request({confirm: true, now: immediate});
   } catch {
    // A lost response can mean the server is already changing. Check health before sending again.
    reconnect();

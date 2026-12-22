@@ -60,8 +60,9 @@ async function checkStudio(){
   const notice=$('#versionNotice');
   if(outdated){
    const link=document.createElement('a');
-   link.href='#settings';link.textContent='Herstarten voor updates';
-   notice.replaceChildren('Er staat een update klaar. Ga naar Instellingen en kies ',link,'.');
+   link.href='#settings';link.textContent='Nu herstarten';
+   link.onclick=e=>{const b=$('#restartNow');if(b){e.preventDefault();b.click();}};
+   notice.replaceChildren('Er staat een update klaar. ',link,'.');
   }
   else if(!notice.hidden){notice.textContent='Update actief. Ververs deze pagina zodra je wijzigingen zijn opgeslagen.';return}
   notice.hidden=!outdated;

@@ -1,0 +1,20 @@
+.batchGrid,#batchResults{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:16px}
+#batch .panel{min-width:0;margin:0;padding:18px}
+#batch h2{margin:0 0 12px}
+#batch input:not([type=checkbox]){min-width:0;width:100%}
+#batchLive,#batchSources{height:170px;overflow:auto;margin:10px 0}
+.batchItem,.batchItem label,.batchControl,#batchResults article,#batchAdd{display:flex;align-items:center;gap:12px}
+.batchItem{min-height:40px;border-bottom:1px solid #ffffff15;justify-content:space-between}
+.batchItem label{min-width:0;cursor:pointer;flex:1}
+.batchItem input{width:17px;height:17px;flex:none;accent-color:#a482ff}
+.batchItem span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.batchControl{flex-wrap:wrap;align-items:end;margin:16px 0 28px!important}
+.batchControl label{flex:1;min-width:125px}
+#batch select{display:block;width:auto;max-width:100%;margin-top:5px}
+.batchControl small,#batchMessage{width:100%}
+#batchMessage:empty{display:none}
+#batchResults img{width:95px;border-radius:10px}
+#batchResults div{overflow-wrap:anywhere;min-width:0}
+#batchResults h3{margin:6px 0}
+#batch small,#batch p{color:#bbb8cc}
+#batch a{color:#bfa5ff}

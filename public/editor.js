@@ -27,7 +27,7 @@ $('#hvApply').onclick=()=>editDoc(doc=>{
  const preset=studioPresets['viral-streamer'];
  if(!preset)return;
  const manual=doc.layout==='camera';
- Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:true,titleStyle:'story',titlePlacement:'overlay',titleY:330});
+ Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:true,titleStyle:'gold',titlePlacement:'overlay',titleY:330});
  if(manual)doc.layout='camera';
  if(!doc.hook?.trim())doc.hook=(doc.title||currentClip()?.title||'').trim().slice(0,90);
 });

@@ -25,7 +25,13 @@ test('Alle zeven stijlen leveren verschillende renderinstellingen en bewaren de 
   }else{
    assert.deepEqual(dimensions(clip,source),[1080,1920]);
    assert.match(ass,/HALLO!/);
-   assert.ok(preview.some(e=>e.style==='Hook'));
+   if(id==='viral-streamer'){
+    const saved=require('../lib/editor').studioOptions(clip,{});
+    assert.equal(saved.titleStyle,'gold');
+    assert.equal(saved.titlePlacement,'overlay');
+    assert.ok(preview.some(e=>e.style==='Headline'&&e.from===0&&e.to===draft.end&&e.text.includes('61DCFF')));
+    assert.ok(!preview.some(e=>e.style==='Hook'));
+   }else assert.ok(preview.some(e=>e.style==='Hook'));
   }
   output.add([clip.layout,clip.denoise,ass].join('|'));
  }

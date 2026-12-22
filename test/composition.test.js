@@ -66,3 +66,39 @@ test('story text remains white on the picture from first to last frame',()=>{
  assert.equal(events[0].to,19);
  assert.equal(titleBands(clip),false);
 });
+
+test('HypeVault restores short highlighted groups after a repeated ASR word',()=>{
+ const {presetSettings}=require('../lib/short-presets');
+ const {timedWords}=require('../lib/short-captions');
+ const cue={text:'I think think think think think think finally do a move and then I hang something.',start:0,end:6,timing:'estimated'};
+ const [fixed]=cleanCues([cue],new Float32Array(96000).fill(.04));
+ assert.equal(timedWords(fixed).length,11);
+ assert.equal(cleanCues([fixed])[0],fixed);
+ const clip={...presetSettings('viral-streamer'),layout:'camera',preset:'viral-streamer',start:0,end:6,hook:'Just let him play chess…'};
+ for(const segment of [fixed,{...fixed,words:undefined}]){
+  const events=captionsFor({...clip,captions:[segment]}).preview;
+  const title=events.filter(e=>e.style==='Headline');
+  assert.equal(title.length,1);
+  assert.ok(title[0].text.includes('61DCFF')&&title[0].to===6);
+  const words=events.filter(e=>e.style==='Caption');
+  assert.equal(words.length,11);
+  for(const word of words){
+   assert.ok(word.text.includes('38DEFF'));
+   assert.ok(word.text.replace(/\{[^}]*\}/g,'').replace(/\\N/g,' ').split(' ').length<=3);
+  }
+ }
+ const clean={text:'Oh, yeah, they pulled out.',start:1,end:3,timing:'estimated'};
+ assert.equal(cleanCues([clean])[0],clean);
+});
+test('retain audible repetitions and correct only the known streamer name in direct address',()=>{
+ const {repairRepetition}=require('../lib/stream-review');
+ const samples=new Float32Array(32000);
+ for(let i=0;i<10;i++)samples.fill(.2,i*3200,i*3200+1600);
+ const cue={text:'I think think think think think think think I can do this.',start:0,end:2,timing:'estimated'};
+ const fixed=repairRepetition(cue,samples);
+ assert.ok(fixed.repetitionDetected);
+ assert.equal(cleanCues([fixed])[0].text,cue.text);
+ const name={text:'Jinxie, why?',words:[{text:'Jinxie,'},{text:'why?'}]};
+ assert.equal(repairRepetition(name,samples,'Jynxzi').words[0].text,'Jynxzi,');
+ assert.equal(repairRepetition(name,samples,'CaseOh'),name);
+});

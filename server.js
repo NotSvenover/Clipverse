@@ -18,7 +18,7 @@ const ingest=require('./lib/ingest');
 const faces=require('./lib/faces');
 const {framingFor,checkRender}=require('./lib/short-video');
 const {durationOf,segmentsFor,studioOptions,withMontage}=require('./lib/editor');
-const {cleanCues,streamerTitle,gameplayMoments,reactions}=require('./lib/stream-review');
+const {repairRepetition,cleanCues,streamerTitle,gameplayMoments,reactions}=require('./lib/stream-review');
 const {openingQuestion,sparseSegment}=require('./lib/short-captions');
 const {setTimeout:delay}=require('node:timers/promises');
 const {analyzeSpeech}=require('./lib/semantic');
@@ -319,6 +319,7 @@ async function analyze(job,source,options,signal){
       const audio=await media.run([...input,'-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
       const features=media.audioFeatures(audio.data);levels=features.levels;pulses=intelligence.bursts(features.samples);
       if(options.asr&&levels.some(level=>level>.001))segments=await transcribe(features.samples,job,options.language,warnings);
+      if(options.preset==='viral-streamer')segments=segments.map(cue=>repairRepetition(cue,features.samples,source.creator));
      }
      signal?.throwIfAborted();
      const counts=new Map();
@@ -481,7 +482,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
      if(levels.some(level=>level>.001)){
       const retry=await transcribe(samples,job,options.language,clipWarnings);
       const shift=cue=>({...cue,start:cue.start+candidate.start,end:cue.end+candidate.start});
-      const revised=cleanCues(retry).filter(cue=>!sparseSegment(cue)).map(cue=>({...shift(cue),words:cue.words?.map(shift)}));
+      const revised=cleanCues(retry,samples,source.creator).filter(cue=>!sparseSegment(cue)).map(cue=>({...shift(cue),words:cue.words?.map(shift)}));
       if(revised.length)captions=revised;
      }
     }catch(error){
@@ -502,9 +503,12 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
    if(options.preset==='viral-streamer'){
     clip.hook=radar.headline(captions,clip.start,clip.end,source.radar?.title,source.creator||'');
     clip.gameTop=true;
+    const repeated=captions.some(c=>c.repetitionDetected);
+    if(repeated)clip.warnings.push('Herhaling in de audio gevonden. Controleer het aantal woorden.');
     clip.uncertainSpeech=captions.some(c=>c.loopAdjusted);
     if(clip.uncertainSpeech)clip.warnings.push('Herhaling in transcript ingekort. Controleer de spraak.');
-    clip.titleStyle='story';
+    clip.uncertainSpeech||=repeated;
+    clip.titleStyle='gold';
     clip.titleY=330;
     clip.titlePlacement='overlay';
     if(clip.hostCamera){

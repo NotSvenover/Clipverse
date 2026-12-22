@@ -411,6 +411,22 @@ function editCue(event){
 }
 $('#captionList').addEventListener('change',editCue);
 $('#captionList').addEventListener('input',event=>{event.target.setCustomValidity('');if(event.target.dataset.field==='text')editCue(event);});
+$('#syncWords').onclick=async event=>{
+ const button=event.currentTarget,entry=current,status=$('#captionRetryStatus');
+ if(!entry)return;
+ button.disabled=true;
+ status.textContent='Woorden vergelijken met de opname…';
+ try{
+  if(!await saveDraft(entry))throw Error('Sla de huidige montage eerst op.');
+  const revision=entry.revision;
+  const result=await post('/api/clips/'+entry.id+'/sync-words',{revision});
+  if(entry!==current)return;
+  if(entry.dirty||entry.pending||entry.revision!==revision)throw Error('De montage is gewijzigd. Probeer opnieuw.');
+  if(result.count)editDoc(doc=>{doc.captions=result.captions});
+  status.textContent=[result.count?result.count+' Engelse tekstregels opnieuw getimed.':'Geen geschatte Engelse woordtijden aangepast.',...result.warnings].join(' ');
+ }catch(e){if(entry===current)status.textContent=e.message}
+ finally{button.disabled=false}
+};
 $('#retryCaptions')?.addEventListener('click',async event=>{
  const button=event.currentTarget,entry=current;
  if(!entry)return;

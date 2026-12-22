@@ -22,8 +22,18 @@ for(const [preset,count,accent] of [
   if(!count)return assert.equal(preview.length,0);
   for(const cue of preview)assert.ok(ass.includes(cue.text));
   const plain=cue=>cue.text.replace(/\{[^}]*\}/g,'').replace(/\\N/g,' ');
-  assert.equal(plain(preview[0]),words.slice(0,count).map(w=>w.text).join(' ').toUpperCase());
-  assert.equal([...new Set(preview.map(plain))].join(' '),text.toUpperCase());
+  if(preset==='viral-streamer'){
+   // Reveal only spoken words while keeping the three-word groups.
+   assert.equal(preview.length,words.length);
+   for(const [i,cue] of preview.entries()){
+    assert.equal(cue.from,words[i].start);
+    assert.equal(cue.to,words[i].end);
+    assert.equal(plain(cue),words.slice(i-i%count,i+1).map(w=>w.text).join(' ').toUpperCase());
+   }
+  }else{
+   assert.equal(plain(preview[0]),words.slice(0,count).map(w=>w.text).join(' ').toUpperCase());
+   assert.equal([...new Set(preview.map(plain))].join(' '),text.toUpperCase());
+  }
   if(accent)assert.ok(preview.every(cue=>cue.text.includes('\\1c&H'+accent+'&')));
   else assert.doesNotMatch(ass,/\\1c&H/);
  });

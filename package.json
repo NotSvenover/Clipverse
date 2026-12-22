@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test --test-isolation=none test/*.test.js",
-    "setup": "node scripts/setup.js && node scripts/setup-ingest.js && node scripts/setup-faces.js"
+    "setup": "node scripts/setup.js && node scripts/setup-ingest.js && node scripts/setup-faces.js && node scripts/setup-alignment.js"
   },
   "keywords": [],
   "author": "",

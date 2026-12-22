@@ -108,6 +108,7 @@ function offerPreview(match){
  <p data-about></p>
  <div data-auto>
  <label>Hoeveel clips?<select name="count"><option value="auto" selected>Automatisch</option><option value="1">De beste clip</option><option value="3">Tot 3 clips</option><option value="5">Tot 5 clips</option></select></label>
+ <label class="inline"><input name="humorOnly" type="checkbox" checked> Alleen humor · sla gewone gesprekken over</label>
  <label>Lengte<select name="pace"><option value="story">Automatisch per moment</option><option value="compact">Extra kort</option></select></label>
  <p>Je ziet de voortgang in Wachtrij. De clips komen in Mijn clips. Je origineel blijft bewaard.</p>
  </div>
@@ -167,7 +168,7 @@ function offerPreview(match){
   try{
    note.textContent='Montage voorbereiden…';
    if(!fields.whole.checked){
-    await post('/api/sources/'+id+'/analyze',{...options(),preset:'viral-streamer',selection:fields.count.value,asr:true,range:fields.pace.value,style:'bold',language:'auto',threshold:25});
+    await post('/api/sources/'+id+'/analyze',{...options(),preset:'viral-streamer',humorOnly:fields.humorOnly.checked,selection:fields.count.value,asr:true,range:fields.pace.value,style:'bold',language:'auto',threshold:25});
     box.close();location.hash='queue';return;
    }
    const draft=await post('/api/sources/'+id+'/draft',{newVersion:true});

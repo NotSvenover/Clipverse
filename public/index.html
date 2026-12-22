@@ -14,10 +14,11 @@
 <h2>Streamer Radar <small>3.0</small></h2>
 <p>Kies tot zes streamers. Radar zoekt ook als ze offline zijn.</p>
 <div class="radarTools"><button class="primary" id="radarGo">Zoek in Twitch-archief</button>
+<label><input id="humorOnly" type="checkbox" checked> Alleen humor</label>
 <label>Duur<select id="radarLength"><option value="story">Automatisch per moment</option><option value="compact">Extra kort</option><option value="15-30">15–30 s</option></select></label>
 <label>Per streamer <select id="radarCount"><option value="auto" selected>Automatisch</option><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></label>
 <label><input id="radarAuto" type="checkbox"> Elk uur zoeken zolang de studio open is</label></div>
-<small id="durationGuide">Automatisch · maximaal 10 verschillende momenten per bron. De lengte volgt de scène en 102 TikToks en Shorts dienen als referentie.</small><button hidden id="radarStop">Stop ophalen</button><p id="radarProgress" role="status"></p><p id="radarStatus" role="status"></p>
+<small>Alleen humor geldt ook voor YouTube en HypeVault-opnames. Zonder duidelijke reactie kan de selectie leeg blijven.</small><small id="durationGuide">Automatisch · maximaal 10 verschillende momenten per bron. De lengte volgt de scène en 102 TikToks en Shorts dienen als referentie.</small><button hidden id="radarStop">Stop ophalen</button><p id="radarProgress" role="status"></p><p id="radarStatus" role="status"></p>
 <div id="radarList"></div>
 <details id="ytRadar"><summary>YouTube Radar · video’s, eerdere streams en live</summary>
 <form id="ytLookup">
@@ -173,7 +174,7 @@
    <label><input type="checkbox" data-setting="hideCaptions"> Ondertitelspoor uit</label><details><summary>Ingebrande tekst wegwerken</summary><p>Bij export reconstrueren we een strook uit de pixels erboven en eronder. Dit kan vervaging geven. Het origineel blijft intact.</p><label><input type="checkbox" data-setting="eraseSubtitles"> Tekststrook herstellen</label><label>Vanaf boven (%)<input type="number" min="1" max="96" data-setting="eraseY"></label><label>Hoogte (%)<input type="number" min="2" max="30" data-setting="eraseH"></label></details>
    <label>Spraaktaal<select id="captionLanguage"><option value="auto">Automatisch</option><option value="nl">Nederlands</option><option value="en">Engels</option></select></label>
    <label><input id="captionTranslate" type="checkbox"> Vertaal naar Engels</label>
-   <button id="retryCaptions">Automatische ondertitels vernieuwen</button><p id="captionRetryStatus" role="status"></p>
+   <button id="syncWords">Woorden gelijkzetten met audio</button><button id="retryCaptions">Automatische ondertitels vernieuwen</button><p id="captionRetryStatus" role="status"></p>
    <button id="addCaption">Zin toevoegen</button><div id="captionList"></div></details>
    <details><summary>Audio en review</summary><label class="inline"><input data-setting="normalizeAudio" type="checkbox"> Audio normaliseren</label><label class="inline"><input data-setting="denoise" type="checkbox"> Ruisreductie</label><label>Review<select data-setting="review"><option value="pending">Nog beoordelen</option><option value="approved">Goedgekeurd</option><option value="rejected">Afgewezen</option></select></label></details>
    </fieldset>

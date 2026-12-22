@@ -16,7 +16,7 @@
   if(!names.length||names.length>6){$('#batchPicker').open=true;return status('Vink 1 tot 6 favorieten aan.')}
   scanning=true;$('#radarGo').disabled=true;status('Archieven doorzoeken en momenten vergelijken…');
   try{
-   await post('/api/radar',{names,latestOnly,range:$('#radarLength').value,count:$('#radarCount').value==='auto'?'auto':Number($('#radarCount').value),sides:Object.fromEntries(names.map(n=>[n,side(n)]))});
+   await post('/api/radar',{names,latestOnly,humorOnly:$('#humorOnly').checked,range:$('#radarLength').value,count:$('#radarCount').value==='auto'?'auto':Number($('#radarCount').value),sides:Object.fromEntries(names.map(n=>[n,side(n)]))});
    status('De analyse en montage gebeuren lokaal.');
   }catch(e){status(e.message)}
   finally{scanning=false;$('#radarGo').disabled=false}
@@ -71,7 +71,7 @@
    if(item.vod!==s.radar.vod)continue;
    item.found++;
    if(jobs.has(s.id))item.waiting++;
-   else if(!counts.has(s.id)&&audits.get(s.id)?.matched===0)item.rejected++;
+   else if(!counts.has(s.id)&&(audits.get(s.id)?.afterHumor??audits.get(s.id)?.matched)===0)item.rejected++;
   }
   for(const c of state.clips){
    const s=ids.get(c.sourceId),row=recent.get(s?.creator);
@@ -88,7 +88,7 @@
    shown.push(c);if(shown.length>maxResults)break;
   }
   $('#moreResults').hidden=shown.length<=maxResults;
-  update('#batchResults',shown.slice(0,maxResults).map(c=>`<article class="panel"><video controls playsinline preload="none" poster="${clipUrl(c,'thumbnail')}" src="${clipUrl(c,'video')}?v=${c.revision}"></video><div><small>${esc(source(c.sourceId)?.creator||source(c.sourceId)?.name||'Clip')} · ${Math.round(c.export?.media?.duration??durationOf(c))} s</small><h3>${esc(c.hook||c.title)}</h3><p>${c.checkBeforeUse?'Twijfelgeval · ':''}Score ${Math.round(c.score||0)} · ${(c.export?.warnings?.length||c.warnings?.length)?'Controleer montage':'Klaar voor review'}</p>${c.learningAdjustment?'<small>Eigen kijkcijfers · '+(c.learningAdjustment>0?'+':'')+c.learningAdjustment+' punten</small>':''}${c.checkBeforeUse?'<small>'+esc(c.export?.warnings?.find(w=>/privégegevens|duidelijke titel|zwart vlak|platformtekst|dubbele tekst|camera|clipgrens|afloop/i.test(w))||'Controleer beeld en spraak.')+'</small>':''}<button data-edit="${esc(c.id)}">Bewerken</button> <a href="${clipUrl(c,'download')}">MP4</a><button data-rate="${esc(c.id)}">Cijfers</button></div></article>`).join('')||'<p>Geen selecties in deze periode. Vink ook twijfelgevallen aan om alle concepten te zien.</p>');
+  update('#batchResults',shown.slice(0,maxResults).map(c=>`<article class="panel"><video controls playsinline preload="none" poster="${clipUrl(c,'thumbnail')}" src="${clipUrl(c,'video')}?v=${c.revision}"></video><div><small>${esc(source(c.sourceId)?.creator||source(c.sourceId)?.name||'Clip')} · ${Math.round(c.export?.media?.duration??durationOf(c))} s</small><h3>${esc(c.hook||c.title)}</h3>${c.comedyReason?'<small>'+esc(c.comedyReason)+'</small>':''}<p>${c.checkBeforeUse?'Twijfelgeval · ':''}Score ${Math.round(c.score||0)} · ${(c.export?.warnings?.length||c.warnings?.length)?'Controleer montage':'Klaar voor review'}</p>${c.learningAdjustment?'<small>Eigen kijkcijfers · '+(c.learningAdjustment>0?'+':'')+c.learningAdjustment+' punten</small>':''}${c.checkBeforeUse?'<small>'+esc(c.export?.warnings?.find(w=>/privégegevens|duidelijke titel|zwart vlak|platformtekst|dubbele tekst|camera|clipgrens|afloop/i.test(w))||'Controleer beeld en spraak.')+'</small>':''}<button data-edit="${esc(c.id)}">Bewerken</button> <a href="${clipUrl(c,'download')}">MP4</a><button data-rate="${esc(c.id)}">Cijfers</button></div></article>`).join('')||'<p>Geen selecties in deze periode. Vink ook twijfelgevallen aan om alle concepten te zien.</p>');
  }
  $('#batchAdd').onsubmit=e=>{
   e.preventDefault();const input=e.target.querySelector('input'),name=channel(input.value);
@@ -105,7 +105,7 @@
  $('#batchLive').onclick=e=>{const name=e.target.dataset.forget;if(name){favorites.delete(name);picked.delete(name);persist();draw()}};
  $('#batchRun').onclick=async()=>{
   if(busy)return;
-  const opts={preset:$('#batchPreset').value,range:$('#batchRange').value,language:'auto',asr:true,style:'bold'};
+  const opts={humorOnly:$('#humorOnly').checked,preset:$('#batchPreset').value,range:$('#batchRange').value,language:'auto',asr:true,style:'bold'};
   const minutes=Number($('#batchMinutes').value),selection=$('#batchCount').value;
   busy=true;draw();note('Bronnen toevoegen…');
   const errors=[];let ok=0;

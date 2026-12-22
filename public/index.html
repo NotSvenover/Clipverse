@@ -10,6 +10,16 @@
 <section class="view" id="batch" hidden>
 <div class="heading"><h1>Clipselectie</h1><a href="#queue">Wachtrij →</a></div>
 <p>Kies je bronnen. Clipverse zoekt verschillende momenten en monteert ze verticaal. Jij beslist wat je exporteert.</p>
+<section class="panel radar">
+<div class="heading"><h2>Streamer Radar <small>2.0</small></h2><a href="#queue">Voortgang</a></div>
+<p>Kies maximaal zes favorieten hieronder. Radar zoekt per kanaal een nieuwe Twitch-uitzending, vergelijkt kijkersclips en maakt verticale montages. Je hoeft geen live-uitzending af te wachten.</p>
+<div class="radarTools"><button class="primary" id="radarGo">Zoek in Twitch-archief</button>
+<label>Per streamer <select id="radarCount"><option>1</option><option selected>2</option><option>3</option><option>5</option><option>10</option></select></label>
+<label><input id="radarAuto" type="checkbox"> Elk uur de nieuwste uitzending controleren zolang de studio open is</label></div>
+<button hidden id="radarStop">Stop ophalen</button><p id="radarProgress" role="status"></p><p id="radarStatus" role="status">HypeVault · Hoofdcamera onderin · Alleen lokale concepten</p>
+<div id="radarList"></div>
+<details><summary>YouTube-uitzendingen zoeken</summary><form id="ytLookup" class="radarTools"><input required placeholder="@kanaal" aria-label="YouTube-kanaal"><button>Zoeken</button></form><div id="ytReplays" role="status"></div></details>
+</section>
 <div class="batchGrid">
 <section class="panel"><h2>Favoriete streamers</h2>
 <form id="batchAdd" class="urlRow"><input aria-label="Twitch-kanaal" placeholder="Twitch-naam of kanaallink" maxlength="160" required><button>Toevoegen</button></form>
@@ -28,9 +38,9 @@
 <button class="primary" id="batchRun" disabled>Start selectie</button>
 <small>Live zoekt Clipverse per tijdvak één hoogtepunt. Bestaande clips blijven bewaard. Er wordt niets geplaatst.</small>
 <div id="batchMessage" role="status"></div></section>
-<div class="heading"><h2>Beste momenten</h2><select id="batchPeriod" aria-label="Periode"><option value="1">Laatste 24 uur</option><option value="7">Laatste week</option><option value="0">Alle clips</option></select></div>
+<div class="heading"><h2>Beste momenten</h2><button id="radarFilter" hidden></button><label><input id="radarReview" type="checkbox"> Ook twijfelgevallen</label><select id="batchPeriod" aria-label="Periode"><option value="1">Laatste 24 uur</option><option value="7">Laatste week</option><option value="0">Alle clips</option></select></div>
 <p>Gerangschikt op de montagescore van Clipverse. Een hoge score voorspelt geen aantal views.</p>
-<div id="batchResults"></div></section>
+<div id="batchResults"></div><button id="moreResults" hidden>Meer clips tonen</button></section>
 <section class="view" id="queue" hidden><h1>Wachtrij</h1><p>Lokale analyses pauzeren na het huidige blok. Livemonitoring blijft doorlopen.</p><div id="allJobs"></div></section>
 <section class="view" id="templates" hidden><h1>Sjablonen</h1><p>Kies een stijl voor je volgende analyse. Eigen stijlen en referenties beheer je in de editor onder Eigen stijl en referenties.</p><div class="panel styleDemo"><div><label>Proefmontage met een opgeslagen clip<select id="sampleClip"></select></label><small>Bekijk maximaal vijf seconden van het eerste bronsegment. De stijl gebruikt de bestaande tekst. Je montage blijft bewaard.</small><p role="status" id="sampleStatus"></p></div><video controls playsinline hidden id="samplePlayer"></video></div><div id="stylesList" class="projectGrid"></div><a href="#cinematic">Cinematic Beat Edit openen</a></section>
 <section id="create" class="view" hidden>

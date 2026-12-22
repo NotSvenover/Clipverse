@@ -505,6 +505,20 @@ function drawFrame(){
   if(dynamic){const scale=.98+.02*growth;ctx.scale(scale,scale);}
   else if(!hook)ctx.scale(.83+.04*growth,.96+.04*growth);
   if(headline&&doc.titleStyle==='gold'){
+   const parts=cue.text.split('{\\b700\\1c&H61DCFF&}');
+   if(parts.length===2){
+    const white=parts[0].replace(/\{[^}]*\}/g,'');
+    ctx.font='600 '+(size*.76)+'px "Segoe UI"';
+    ctx.textAlign='left';
+    const a=ctx.measureText(white).width;
+    ctx.font='700 '+(size*.76)+'px "Segoe UI"';
+    const total=a+ctx.measureText(parts[1]).width;
+    ctx.scale(Math.min(1,490/total),1);
+    ctx.fillStyle='#ffdc61';ctx.fillText(parts[1],a-total/2,0);
+    ctx.font='600 '+(size*.76)+'px "Segoe UI"';
+    ctx.fillStyle='white';ctx.fillText(white,-total/2,0);
+    ctx.restore();continue;
+   }
    ctx.font=(cue.text.includes('61DCFF')?'700 ':'600 ')+(size*.76)+'px "Segoe UI"';
    ctx.textAlign='center';
    ctx.fillStyle=cue.text.includes('61DCFF')?'#ffdc61':'white';

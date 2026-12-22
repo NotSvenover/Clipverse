@@ -1,6 +1,6 @@
 {
   "name": "clipverse-local",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Lokale videoanalyse en verticale clipstudio",
   "main": "index.js",
   "scripts": {

@@ -18,7 +18,7 @@ const ingest=require('./lib/ingest');
 const faces=require('./lib/faces');
 const {framingFor,checkRender}=require('./lib/short-video');
 const {durationOf,segmentsFor,studioOptions,withMontage}=require('./lib/editor');
-const {cleanCues,streamerTitle,gameplayMoments}=require('./lib/stream-review');
+const {cleanCues,streamerTitle,gameplayMoments,reactions}=require('./lib/stream-review');
 const {openingQuestion,sparseSegment}=require('./lib/short-captions');
 const {setTimeout:delay}=require('node:timers/promises');
 const {analyzeSpeech}=require('./lib/semantic');
@@ -64,7 +64,7 @@ const restart=require('./lib/update-restart').restartControl(app,{
  shutdown:()=>lifecycle.shutdown(),
  interrupt:interruptForRestart,
  blockers:(now)=>({
-  work:Number(storyTools.busy())||(now?0:controllers.size||activeAnalysis.size||queue.length)||Number(busy)||proxies.size,
+  work:Number(scanning)||Number(storyTools.busy())||(now?0:controllers.size||activeAnalysis.size||queue.length)||Number(busy)||proxies.size,
   monitors:monitors.size,
   publishing:Number(publishing.busy()),
   due:!now&&Number(all('submission').some(job=>job.waiting&&!job.reminder&&job.at<=Date.now()+120000&&job.at>Date.now()-10000))
@@ -359,7 +359,15 @@ async function analyze(job,source,options,signal){
       startLimit:Math.max(startLimit,offset?margin:0),endLimit:Math.min(endLimit,offset+length<source.media.duration?length-margin:length),faces:samples,pulses,
       hasChat:sourceSignals?.hasChat,audience:sourceSignals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))});
      const ranked=options.preset==='viral-streamer'?gameplayMoments(picked,visuals,options.threshold,offset):picked;
-     const candidates=ranked.map(candidate=>({...shifted(candidate),peak:offset+candidate.peak,
+     const anchor=options.preset==='viral-streamer'?source.radar:null;
+     const hostCamera=options.preset==='viral-streamer'?require('./public/framing').host(samples,source.media.width*(source.media.sar||1)/source.media.height,anchor?.side):null;
+     const bias=anchor?radar.preference(all('clip')):undefined;
+     const pool=radar.rank(ranked,anchor,offset,bias);
+     if(options.preset==='viral-streamer'&&!pool.length){
+      pool.push(...radar.rank(reactions(picked,samples,visuals,options.threshold),anchor,offset,bias));
+      event(job,'Reactieselectie',picked.length+' kandidaten voor controle, '+pool.length+' bruikbare reacties.');
+     }
+     const candidates=pool.map(candidate=>({...shifted(candidate),...(options.preset==='viral-streamer'?{hostCamera,radar:!!anchor}:{}),peak:offset+candidate.peak,
       captions:segments.filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
        (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
      const chunk=segments.map(shifted).filter(segment=>segment.start>=checkpoint.transcriptEnd);
@@ -474,6 +482,15 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     ...(live?{monitorId:live.monitorId,captureId:live.captureId,liveStart:live.start+candidate.start,liveEnd:live.start+candidate.end}: {})};
    Object.assign(clip,presetSettings(options.preset,options.style));
    if(layout==='viral'&&!clip.hook)clip.hook=streamerTitle(captions,clip.start,clip.end);
+   if(clip.hostCamera)clip.gameFocus=radar.focus(clip.hostCamera,source.media.width*(source.media.sar||1)/source.media.height,clip.gameZoom||1);
+   if(options.preset==='viral-streamer'){
+    clip.hook=radar.headline(captions,clip.start,clip.end,source.radar?.title,source.creator||'');
+    clip.gameTop=true;
+    if(clip.hostCamera&&clip.hook){
+     const cam=clip.hostCamera,w=Math.min(1,cam.w*768/676);
+     clip.hostCamera={...cam,w,x:Math.max(0,Math.min(1-w,cam.x+(cam.w-w)/2))};
+    }
+   }
    if(guided&&nativePortrait)clip.layout='fit';
    if(['auto','context','speaker'].includes(options.preset))Object.assign(clip,{captionProfile:'dynamic',captionOutline:0,
     color:'FFFFFF',accent:'FFDE38',emphasis:true,wordsPerGroup:5,captionSize:options.style==='minimal'?50:62,
@@ -577,6 +594,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
    // Commit only one validated revision. Keep a previous export until the replacement is ready.
    for(const file of [captions,thumbnail,video])fs.renameSync(path.join(stage,file),path.join(dir,file));
    latest.export={...meta,file:video,thumbnail};
+   if(latest.radar)latest.checkBeforeUse=!latest.hook||radar.review(meta);
    save('clip',latest);
   }
   return true;
@@ -622,7 +640,7 @@ app.get('/api/state',(req,res)=>{
    clips:monitorClips.get(monitor.id)?.length||0};
  });
  const removed=new Set(all('mine-visibility').filter(row=>row.hidden).map(row=>row.id.slice(5)));
- res.json({savedLinks:all('discovery-link').sort((a,b)=>b.updated.localeCompare(a.updated)).map(r=>({...r.item,mineId:r.id,mineHidden:removed.has(r.id),savedAt:r.updated})),sources:all('source').filter(source=>!source.temporary).sort(newest).map(({file,transcript,signals,...s})=>({...s,mineHidden:removed.has(s.id),missing:!file||!fs.existsSync(file)})),jobs,clips:clips.filter(c=>!c.trashedAt),trash:clips.filter(c=>c.trashedAt),
+ res.json({radar:radarState,savedLinks:all('discovery-link').sort((a,b)=>b.updated.localeCompare(a.updated)).map(r=>({...r.item,mineId:r.id,mineHidden:removed.has(r.id),savedAt:r.updated})),sources:all('source').filter(source=>!source.temporary).sort(newest).map(({file,transcript,signals,...s})=>({...s,mineHidden:removed.has(s.id),missing:!file||!fs.existsSync(file)})),jobs,clips:clips.filter(c=>!c.trashedAt),trash:clips.filter(c=>c.trashedAt),
   monitors:monitorState,downloads:all('download').sort(newest).slice(0,50),hardware:{cpu:os.cpus()[0].model,threads:os.availableParallelism(),ramGB:os.totalmem()/2**30,freeGB:os.freemem()/2**30},
   storage,settings,storageBytes:storage.usedBytes,capabilities:{live:ingest.hasTool(),urls:ingest.hasTool(),asr:true,faces:faces.available()}});
 });
@@ -638,6 +656,59 @@ app.post('/api/reference',upload.single('video'),async(req,res)=>{
  try{
   res.json(await enqueue(()=>require('./lib/reference').measure(req.file.path,controller.signal)));
  }finally{await fsp.rm(req.file.path,{force:true});}
+});
+const radar=require('./lib/radar');
+let scanning=false,scanController;
+const radarState={results:[],active:false};
+app.post('/api/radar/stop',(req,res)=>{if(!req.is('application/json'))return res.sendStatus(400);scanController?.abort();res.json({ok:true})});
+app.post('/api/radar/youtube',async(req,res)=>{
+ try{
+  const seen=new Set(all('job').filter(j=>!['failed','cancelled'].includes(j.status)).map(j=>j.url));
+  const entries=await ingest.archive(req.body?.handle,AbortSignal.timeout(30000));
+  res.json(entries.filter(e=>!seen.has(e.url)));
+ }catch{res.status(400).json({error:'Geen YouTube-archief gevonden. Controleer de kanaalnaam.'})}
+});
+app.post('/api/radar/feedback',(req,res)=>{
+ const c=get(req.body?.id,'clip');
+ const {views,completion,comments}=req.body||{};
+ if(!c?.radar||![views,comments].every(v=>Number.isSafeInteger(v)&&v>=0&&v<1e10)||!Number.isFinite(completion)||completion<0||completion>100)
+  return res.status(400).json({error:'Controleer de cijfers.'});
+ c.results={views,completion,comments};
+ save('clip',c);
+ res.json({ok:true});
+});
+app.post('/api/radar',async(req,res)=>{
+ if(!req.is('application/json')||!Array.isArray(req.body?.names)||!req.body.names.length||req.body.names.length>6||
+  !req.body.names.every(n=>typeof n==='string'&&/^[a-z0-9_]{2,25}$/i.test(n)))return res.status(400).json({error:'Kies 1 tot 6 Twitch-kanalen.'});
+ if(scanning)return res.status(409).json({error:'Radar is nog bezig.'});
+ scanning=true;
+ scanController=new AbortController();
+ const results=[],signal=AbortSignal.any([scanController.signal,AbortSignal.timeout(1200000)]);
+ Object.assign(radarState,{results,active:true,stopped:false});
+ res.status(202).json({started:true});
+ try{
+  const used=new Set(all('source').map(s=>s.radar?.vod||/-(\d{8,})-\d+\.mp4$/.exec(s.name)?.[1]||/videos\/(\d+)/.exec(s.attributionUrl)?.[1]));
+  for(const name of new Set(req.body.names.map(n=>n.toLowerCase()))){
+   if(signal.aborted)break;
+   const row={name,jobs:[]};results.push(row);
+   try{
+    disk.check();
+    const vod=await radar.scan(name,used,[1,2,3,5,10].includes(req.body.count)?req.body.count:2,signal,req.body.latestOnly===true);
+    row.vod=vod.id;row.date=vod.date;row.total=vod.picks.length;
+    await radar.collect(vod,DATA,signal,async source=>{
+     disk.check();
+     signal.throwIfAborted();
+     await sourceThumbnail(source);
+     source.radar.side=['left','right'].includes(req.body.sides?.[name])?req.body.sides[name]:'auto';
+     save('source',source);Object.defineProperty(source,'committed',{value:true});
+     const job=newJob({sourceId:source.id,type:'analyze',options:optionsFor({preset:'viral-streamer',range:'15-30',language:req.body.language,asr:true,selection:'1',style:'bold'})});
+     schedule(job,s=>analyze(job,source,optionsFor(job.options),s),false);
+     row.jobs.push(job.id);
+    });
+    if(!row.jobs.length)row.error='Geen bruikbare videovensters.';
+   }catch(e){row.error=/^(Twitch \d+|Geen nieuwe opname met kijkersclips|Onbekend kanaal)$/.test(e.message)?e.message:'Archief tijdelijk niet beschikbaar.'}
+  }
+ }finally{scanning=false;radarState.active=false;radarState.stopped=signal.aborted;scanController=null}
 });
 app.post('/api/sources',upload.single('video'),async(req,res,next)=>{
  try{
@@ -969,6 +1040,7 @@ async function monitorStream(monitor,signal){
  status(signal.aborted?'stopped':'done',signal.aborted?'Monitoring gestopt.':'Monitoringduur verstreken.');
 }
 function interruptForRestart(){
+ scanController?.abort();
  // Hold new monitors until restart. Keep the original deadline of finite sessions.
  for(const [id,controller] of monitors){
   if(controller.signal.aborted)continue;

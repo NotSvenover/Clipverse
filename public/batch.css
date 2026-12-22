@@ -37,3 +37,7 @@
 #studioSettings [hidden],#previewModes button:disabled{display:none!important}
 #studioSettings summary{cursor:pointer}
 #studioSettings label small{font-weight:400}
+
+#batch .radar{margin:0 0 16px;background:linear-gradient(115deg,#231d39,#12131e);border:1px solid #55447e}.radarTools{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.radarTools label{display:flex;align-items:center;gap:8px}.radar summary{cursor:pointer}.radar small,#radarStatus{color:#bdaaff}#batch #ytLookup input{width:min(270px,100%)}#ytLookup{margin-block:12px}#batchLive select{width:auto;padding:5px}
+#batch .radarTools input[type=checkbox],#radarReview{width:17px;height:17px;flex:none;accent-color:#a482ff}
+#radarList{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}#radarList button{font-size:12px;color:#c9c4df}#radarList b{color:#fff}#batch .heading{flex-wrap:wrap;gap:8px}

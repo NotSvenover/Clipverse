@@ -354,12 +354,13 @@ async function analyze(job,source,options,signal){
       try{samples=await faces.track(source.file,source.media,offset,offset+length,signal,true,1)||[];}
       catch{signal?.throwIfAborted();warnings.push('Gezichtsanalyse niet beschikbaar bij selectie.');}
      }
-     const picked=intelligence.inspect({excluded:job.breaks?.filter(x=>x.confirmed),levels,visuals,frames:intelligence.frameStats(frames.data),
+     const anchor=options.preset==='viral-streamer'?source.radar:null;
+     const audit=anchor?{seconds:0,signals:0,cuts:0,clear:0,stories:0}:null;
+     const picked=intelligence.inspect({audit,margin:anchor?2:0,excluded:job.breaks?.filter(x=>x.confirmed),levels,visuals,frames:intelligence.frameStats(frames.data),
       segments:usable,semantics,duration:length,target:options.duration,range:options.range,threshold:options.threshold,offset,
       startLimit:Math.max(startLimit,offset?margin:0),endLimit:Math.min(endLimit,offset+length<source.media.duration?length-margin:length),faces:samples,pulses,
       hasChat:sourceSignals?.hasChat,audience:sourceSignals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))});
      const ranked=options.preset==='viral-streamer'?gameplayMoments(picked,visuals,options.threshold,offset):picked;
-     const anchor=options.preset==='viral-streamer'?source.radar:null;
      let hostCamera=options.preset==='viral-streamer'?require('./public/framing').host(samples,source.media.width*(source.media.sar||1)/source.media.height,anchor?.side):null;
      if(anchor&&!hostCamera&&length<=125&&faces.available()){
       try{
@@ -370,9 +371,15 @@ async function analyze(job,source,options,signal){
      }
      const bias=anchor?radar.preference(all('clip')):undefined;
      const pool=radar.rank(ranked,anchor,offset,bias);
+     let dialogue=[];
      if(options.preset==='viral-streamer'&&!pool.length){
-      pool.push(...radar.rank(reactions(picked,samples,visuals,options.threshold),anchor,offset,bias));
+      dialogue=reactions(picked,samples,visuals,options.threshold);
+      pool.push(...radar.rank(dialogue,anchor,offset,bias));
       event(job,'Reactieselectie',picked.length+' kandidaten voor controle, '+pool.length+' bruikbare reacties.');
+     }
+     if(audit){
+      job.radarAudit={...audit,proposals:picked.length,gameplay:ranked.length,reactions:dialogue.length,matched:pool.length};
+      event(job,'Radarselectie',radar.summary(job.radarAudit));
      }
      const candidates=pool.map(candidate=>({...shifted(candidate),...(options.preset==='viral-streamer'?{hostCamera,radar:!!anchor}:{}),peak:offset+candidate.peak,
       captions:segments.filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&

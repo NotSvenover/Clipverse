@@ -1,5 +1,23 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const r=require('../lib/radar'),f=require('../public/framing');
+const {chooseBounds,inspect}=require('../lib/highlights');
+test('Radar considers another complete cut when the preferred cut loses the reaction',()=>{
+ const levels=Array(60).fill(.05),times=[0,5,6,10,19,23,24];
+ const speech=times.slice(1).map((end,i)=>({start:times[i],end:end-.2,text:'Test.'}));
+ const args=[23,speech,60,22,levels,levels,'15-30'];
+ const original=chooseBounds(...args),next=chooseBounds(...args,2);
+ assert.ok(original.end<25);
+ assert.ok(next.start<=21&&next.end>=25&&next.end-next.start>=15&&next.end-next.start<=30);
+ assert.equal(chooseBounds(1,speech,60,22,levels,levels,'15-30',2),null);
+});
+test('Radar reports the first empty stage without accepting silent windows',()=>{
+ const audit={seconds:0,signals:0,cuts:0,clear:0,stories:0};
+ const levels=Array(30).fill(0);
+ assert.deepEqual(inspect({audit,levels,visuals:levels,frames:[],segments:[],semantics:[],duration:30,target:22,threshold:0,offset:0,startLimit:0,endLimit:30}),[]);
+ assert.equal(audit.seconds,28);
+ assert.match(r.summary({...audit,proposals:0,gameplay:0,reactions:0,matched:0}),/geen duidelijke piek/);
+ assert.match(r.summary({seconds:20,signals:9,cuts:7,clear:6,stories:5,proposals:4,gameplay:2,reactions:0,matched:0}),/buiten kijkersclip/);
+});
 const face=x=>({x,y:.7,h:.19,score:.98});
 const frames=Array.from({length:20},(_,i)=>({faces:[face(.12),...(i<12?[face(.88)]:[])]}));
 test('stable host beats temporary guest and ambiguous overlays stay uncropped',()=>{

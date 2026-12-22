@@ -81,20 +81,23 @@
   $('#radarGo').disabled=!!radar?.active||scanning;
   if(radar?.results?.length)$('#radarProgress').textContent=(radar.stopped?'Gestopt · ':radar.active?'Bezig · ':'Opgehaald · ')+radar.results.map(r=>r.name+' '+(r.error||(r.total?r.jobs.length+'/'+r.total:'zoeken…'))).join('  /  ');
   const ids=new Map(recordings.filter(s=>s.radar).map(s=>[s.id,s]));
+  const audits=new Map();
+  for(const job of state.jobs)if(job.radarAudit&&!audits.has(job.sourceId))audits.set(job.sourceId,job.radarAudit);
   const recent=new Map();
   for(const s of ids.values()){
-   if(!recent.has(s.creator))recent.set(s.creator,{vod:s.radar.vod,found:0,waiting:0,good:0,review:0});
+   if(!recent.has(s.creator))recent.set(s.creator,{vod:s.radar.vod,found:0,rejected:0,waiting:0,good:0,review:0});
    const item=recent.get(s.creator);
    if(item.vod!==s.radar.vod)continue;
    item.found++;
    if(jobs.has(s.id))item.waiting++;
+   else if(!counts.has(s.id)&&audits.get(s.id)?.matched===0)item.rejected++;
   }
   for(const c of state.clips){
    const s=ids.get(c.sourceId),row=recent.get(s?.creator);
    if(!s||!row||row.vod!==s.radar.vod||!exported(c)||c.trashedAt)continue;
    if(c.checkBeforeUse)row.review++;else row.good++;
   }
-  update('#radarList',[...recent].slice(0,12).map(([name,item])=>`<button data-channel="${esc(name)}"><b>${esc(name)}</b> ${item.good} geselecteerd · ${item.review} controleren${item.waiting?' · '+item.waiting+' in analyse':''}</button>`).join(''));
+  update('#radarList',[...recent].slice(0,12).map(([name,item])=>`<button data-channel="${esc(name)}"><b>${esc(name)}</b> ${item.good} geselecteerd · ${item.review} controleren${item.rejected?' · '+item.rejected+' zonder passend moment':''}${item.waiting?' · '+item.waiting+' in analyse':''}</button>`).join(''));
   const selected=$('#radarFilter').dataset.name;
   $('#radarFilter').hidden=!selected;
   $('#radarFilter').textContent=selected+' ×';

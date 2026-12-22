@@ -22,7 +22,7 @@ const {suspectOutro,repairRepetition,cleanCues,streamerTitle,gameplayMoments,rea
 const {openingQuestion,sparseSegment}=require('./lib/short-captions');
 const {setTimeout:delay}=require('node:timers/promises');
 const {analyzeSpeech}=require('./lib/semantic');
-const {detectLanguage,estimateWords,assessTranscript,decodeSpeech}=require('./lib/speech');
+const {speechPass,detectLanguage,estimateWords,assessTranscript,decodeSpeech}=require('./lib/speech');
 const cinematic=require('./lib/cinematic');
 const watermark=require('./lib/watermark');
 const ROOT=__dirname;
@@ -167,19 +167,19 @@ async function transcribe(samples,job,language,warnings,translate=false,signal){
    decode:async(audio,detected,retry)=>{
     await loadTranscriber(job);
     signal?.throwIfAborted();
-    return decodeWindow(audio,detected,retry,job,warnings,translate);
+    return decodeWindow(audio,detected,retry,job,warnings,translate,signal);
    }
   });
 }
-async function decodeWindow(samples,detected,retry,job,warnings,translate){
+async function decodeWindow(samples,detected,retry,job,warnings,translate,signal){
   const config={language:detected,task:translate?'translate':'transcribe',num_beams:retry?3:1,no_repeat_ngram_size:retry?3:0};
   let result;
-  try{result=await transcriber(samples,{...config,return_timestamps:wordTimestamps?'word':true});}
+  try{result=await speechPass(transcriber,samples,{...config,return_timestamps:wordTimestamps?'word':true},signal);}
   catch(error){
    if(!wordTimestamps||!/cross attentions|no `alignment_heads`/.test(error.message))throw error;
    wordTimestamps=false;
    if(job)event(job,'Transcriptie','Het lokale Whisper-model geeft tijdcodes per segment.');
-   result=await transcriber(samples,{...config,return_timestamps:true});
+   result=await speechPass(transcriber,samples,{...config,return_timestamps:true},signal);
   }
   const {segments:timed,confidence}=assessTranscript(result.chunks||[],samples,wordTimestamps);
   if(!wordTimestamps){

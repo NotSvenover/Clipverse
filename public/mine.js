@@ -49,7 +49,7 @@
     if(id)urls.add(id);
    }
    const thumb=s.localThumbnail?'/api/sources/'+s.id+'/thumbnail':thumbnail(s);
-   card(s,'<article class="panel">'+(thumb?'<img loading="lazy" alt="" src="'+esc(thumb)+'">':!s.missing?'<video muted preload="metadata" playsinline src="'+video(s.id)+'#t=0.1"></video>':'')+'<small>'+when(s.created)+' - '+info(s)+'</small><h3>'+name(s)+'</h3>'+original(s)+
+   card(s,'<article class="panel">'+(thumb?'<img loading="lazy" alt="" src="'+esc(thumb)+'">':'')+'<small>'+when(s.created)+' - '+info(s)+'</small><h3>'+name(s)+'</h3>'+original(s)+
     '<p>Toestemming: '+(s.authorization==='user-confirmed'||s.authorized===true?'Bevestigd door gebruiker':'Niet vastgelegd')+'</p>'+
     (s.missing?'<p>Lokaal bestand ontbreekt. Opgeslagen montages blijven behouden.</p><button data-replace="'+s.id+'">Bestand opnieuw koppelen</button>':
     '<p>'+(s.watermarkParent?'Watermerkkopie':'Lokaal beschikbaar')+'</p><button data-watchsource="'+s.id+'">Voorbeeld</button>'+actions(s,mine))+'</article>');

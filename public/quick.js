@@ -103,7 +103,7 @@ function offerPreview(match){
  const box=document.createElement('dialog');
  box.style.cssText='max-width:min(460px,94vw);padding:24px';
  box.innerHTML=`<form class="grid" style="grid-template-columns:1fr">
- <h2>Automontage · TikTok &amp; Shorts</h2>
+ <h2>Maak een verticale clip</h2>
  <p data-about></p>
  <label>Beeld<select name="style"><option value="auto">Automatisch</option><option value="viral">Gameplay en facecam</option><option value="speaker">Spreker volgen</option><option value="blur">Volledig beeld met blur</option></select></label>
  <div data-short>
@@ -111,12 +111,16 @@ function offerPreview(match){
  <label>Ondertiteling<select name="speech"><option value="auto">Taal herkennen</option><option value="nl">Nederlands</option><option value="en">Engels</option><option value="off">Geen nieuwe ondertitels</option></select></label>
  <label><input type="checkbox" name="trim"> Lange spreekpauzes inkorten</label>
  </div>
- <p role="status"></p><div class="actions"><button type="button">Sluiten</button><button class="primary" type="submit">Montage maken</button></div>
+ <p role="status"></p><div class="actions"><button type="button">Sluiten</button><button type="button" data-manual>Zelf bewerken</button><button class="primary" type="submit">Montage maken</button></div>
  </form>`;
  document.body.append(box);
  const form=box.querySelector('form'),fields=form.elements,note=box.querySelector('[role=status]');
  let item,working=false;
  box.querySelector('[type=button]').onclick=()=>box.close();
+ box.querySelector('[data-manual]').onclick=async()=>{
+  if(working)return;
+  try{await quickOpen(item.id);box.close()}catch(err){note.textContent=err.message}
+ };
  box.oncancel=e=>{if(working)e.preventDefault()};
  window.autoShort=id=>{
   if(working)return;
@@ -125,7 +129,9 @@ function offerPreview(match){
   form.reset();note.textContent='';
   const long=item.media.duration>180;
   box.querySelector('[data-short]').hidden=long;
-  box.querySelector('[data-about]').textContent=long?'Lange video · Clipverse zoekt hoogtepunten en maakt verticale clips in de wachtrij.':'Nieuwe verticale versie met aangepast geluid en woordaccenten. Controleer de tekst vóór export.';
+  box.querySelector('[type=submit]').textContent=long?'Zoek hoogtepunten':'Maak montage';
+  fields.style.value=item.platform==='Twitch'?'viral':'auto';
+  box.querySelector('[data-about]').textContent=long?'Lange video · Clipverse zoekt hoogtepunten en maakt verticale clips in de wachtrij.':'Kies de uitsnede en vul een korte titel in. Je kunt alles nog aanpassen in de editor.';
   box.showModal();
  };
  function cut(cues,duration){

@@ -38,13 +38,14 @@ function go(){
  const views=[...document.querySelectorAll('.view')];
  const target=views.find(v=>v.id===location.hash.slice(1))||$('#home');
  if(location.hash&&target.id!==location.hash.slice(1))window.history.replaceState(null,'','#home');
- const groups=[{library:'Clips',projects:'Projecten'},{edit:'Montage',watermark:'Watermerk',cinematic:'Cinematic',templates:'Sjablonen'}];
+ const groups=[{library:'Montages',mine:'Alle bestanden',projects:'Projecten'}];
  const group=groups.find(g=>Object.hasOwn(g,target.id));
  $('#sectionTabs').innerHTML=group?Object.entries(group).filter(([id])=>target.id!=='edit'||id!=='watermark').map(([id,name])=>'<a href="#'+id+'" '+(target.id===id?'aria-current="page"':'')+'>'+name+'</a>').join(''):'';
  const host=target.id==='home'?$('#homeInput'):$('#create');
  if($('#quickImport').parentElement!==host)host.prepend($('#quickImport'),$('#importProgress'));
  for(const section of views)section.hidden=section!==target;
- for(const a of document.querySelectorAll('nav a'))a.toggleAttribute('aria-current',a.hash==='#'+(group?Object.keys(group)[0]:target.id));
+ for(const a of document.querySelectorAll('nav a'))a.toggleAttribute('aria-current',a.hash==='#'+(group?Object.keys(group)[0]:target.id==='create'?'home':target.id));
+ if($('#moreTools a[aria-current]'))$('#moreTools').open=true;
  if(!['home','create'].includes(target.id))$('#platformPreview').replaceChildren();
  if(target.id!=='mine')for(const v of document.querySelectorAll('#mine video'))v.pause();
  if(target.id!=='create')$('#originVideo')?.pause();
@@ -150,19 +151,6 @@ function renderCollections(){
  const clips=filtered(state.clips,'#clipFilters',true);
  renderGrid($('#clips'),clips);
  window.clipLibrary?.counts(clips);
- const groups=Map.groupBy(state.clips.filter(c=>c.export),c=>c.analysisJobId);
- const jobs=state.jobs.filter(j=>groups.has(j.id));
- const sets=$('#sets');
- for(const child of [...sets.children])if(!jobs.some(j=>j.id===child.dataset.job))child.remove();
- for(const [index,job] of jobs.entries()){
-  let section=sets.querySelector('[data-job="'+job.id+'"]');
-  if(!section){
-   section=document.createElement('section');section.dataset.job=job.id;
-   section.innerHTML='<h3>'+esc(source(job.sourceId)?.name)+' · '+when(job.created)+'</h3><div class="clips"></div>';
-  }
-  if(sets.children[index]!==section)sets.insertBefore(section,sets.children[index]||null);
-  renderGrid(section.querySelector('.clips'),groups.get(job.id).sort((a,b)=>b.score-a.score));
- }
  if(!window.clipLibrary)$('#downloadAll').textContent=selected.size?'Download selectie ('+selected.size+')':'Download alles';
 }
 function renderGrid(library,clips){
@@ -192,7 +180,8 @@ async function refresh(){
  refreshing=(async()=>{
   state=await api('/api/state');
   window.dispatchEvent(new Event('cv-state'));
-  $('#progressLink').textContent='Wachtrij · '+state.jobs.filter(j=>active(j.status)).length;
+  const queueCount=state.jobs.filter(j=>active(j.status)).length;
+  $('#progressLink').textContent=queueCount?'Wachtrij · '+queueCount:'Wachtrij';
   const pending=state.jobs?.find(j=>j.id===pendingImport);
   if(pending?.status==='done'){pendingImport=null;
    $('#recognized').textContent=pending.prepareOnly?'Lokale video gereed.':pending.clipIds.length?pending.clipIds.length+' clips gerenderd.':'Geen geschikt hoogtepunt gevonden. Je kunt de bron zelf bewerken.';
@@ -208,13 +197,13 @@ async function refresh(){
   for(const key of ['monitors','downloads','jobs','sources','clips'])if(!Array.isArray(state[key]))state[key]=[];
   if(!compatible&&location.port==='3210'){location.replace('http://127.0.0.1:3212/'+location.hash);return;}
   const current=state.monitors.filter(item=>item.active??active(item.status));
-  update('#stats',[['Projecten',state.sources.length],['Live',current.filter(item=>item.status==='live').length],['In verwerking',state.jobs.filter(item=>active(item.status)).length],['Clips',state.clips.filter(exported).length]].map(([label,count])=>`<div class="stat"><strong>${count}</strong><span>${label}</span></div>`).join(''));
   update('#recentProjects',state.sources.slice(0,3).map(item=>projectCard(item,true)).join('')||'<p>Je recente projecten verschijnen hier.</p>');
-  update('#recentClips',state.clips.filter(exported).slice(0,3).map(clip=>`<a class="project" href="#library">${image(clipUrl(clip,'thumbnail'))}<div><small>${clip.score==null?"Eigen montage":clip.score+"/100"} · ${when(clip.created)}</small><h3>${esc(clip.title)}</h3></div></a>`).join('')||'<p>Hier verschijnen je eerste clips.</p>');
-  update('#activeStreams',current.map(monitorCard).join('')||'<p>Er lopen geen monitors.</p>');
+  update('#recentClips',state.clips.filter(exported).slice(0,3).map(clip=>`<button class="project" data-edit="${esc(clip.id)}">${image(clipUrl(clip,'thumbnail'))}<div><small>${clip.score==null?"Eigen montage":clip.score+"/100"} · ${when(clip.created)}</small><h3>${esc(clip.hook||clip.title)}</h3></div></button>`).join('')||'<p>Hier verschijnen je eerste clips.</p>');
   update('#monitors',state.monitors.filter(item=>!item.watchlist).map(monitorCard).join('')||'<p>Start monitoring met een stream- of kanaallink.</p>');
   update('#allJobs',state.jobs.map(jobCard).join('')||'<p>Er staat niets in de wachtrij.</p>');
-  update('#jobs',state.jobs.slice(0,6).map(jobCard).join('')||'<p>Er staat niets in de wachtrij.</p>');
+  const running=state.jobs.filter(j=>active(j.status)&&j.id!==pendingImport);
+  $('#currentWork').hidden=!running.length;
+  update('#jobs',running.slice(0,3).map(jobCard).join(''));
   update('#downloads',state.downloads.map(download=>'<p>'+when(download.created)+' · '+download.ids.length+' clip(s)</p>').join('')||'<p>Er zijn nog geen downloads.</p>');
   update('#history',state.jobs.slice(0,50).map(jobCard).join('')||'<p>Er zijn nog geen taken.</p>');
   const storage=state.storage;
@@ -360,7 +349,7 @@ $('#import').onsubmit=event=>submit(event,async()=>{
   const result=await api('/api/sources',{method:'POST',body:new FormData(event.target)});
   $('#recovery').hidden=true;
   $('#recognized').textContent='';
-  await freshState();await quickOpen(result.id);$('#uploadStatus').textContent='Bron geladen.';
+  await freshState();window.autoShort(result.id);$('#uploadStatus').textContent='Bron geladen.';
  }catch(problem){$('#uploadStatus').textContent='';throw problem;}
  finally{event.target.reset();}
 });

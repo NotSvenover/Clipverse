@@ -375,3 +375,45 @@ body .viralDetail{padding:clamp(12px,2vw,24px)}
 .storyCheck ol {padding-left: 18px}
 .storyCheck li {margin-bottom: 6px}
 .storyCheck small {color: #c6bfd7}
+
+/* Clip workspace */
+#planAlert[hidden],#import button[hidden],#home [hidden],#quickImport [hidden],#sectionTabs:empty,#progressLink[hidden]{display:none!important}
+#primaryNav #moreTools{border-top:1px solid #ffffff15;margin-top:12px;padding-top:10px}
+#moreTools summary{cursor:pointer;padding:12px 15px;color:#c7c5d5;font-weight:600}
+#moreTools a{font-size:13px;padding-block:9px}
+#moreTools a:not(:has(svg)){padding-left:42px}
+#quickImport{padding:clamp(20px,3vw,42px);min-height:0}
+#quickImport h1{max-width:none;font-size:clamp(32px,3.8vw,52px);margin:14px 0 8px;line-height:1.13}
+#quickImport .how{font-size:15px;line-height:1.5;color:#dad6ee;margin:0 0 23px;max-width:560px}
+#quickImport .ribbon{opacity:.55}
+#quickImport .urlRow input::placeholder{color:#aaa7bb}
+#quickImport .urlRow:has(input:placeholder-shown) #clearUrl{display:none}
+#quickImport #import{margin:18px 0 10px;display:block}
+#quickImport .uploadLabel{cursor:pointer;position:relative;width:100%;display:flex;align-items:center;justify-content:center;flex-direction:row;gap:7px;flex-wrap:wrap;background:#100d204d;color:#bbb6d2;padding:19px;border:1px dashed #9683d0;border-radius:14px}
+#quickImport .uploadLabel:hover,#quickImport .uploadLabel:focus-within{background:#ffffff0b;border-color:#d6c6ff}
+#quickImport .fileTitle{color:#e0d7ff;font-weight:700}
+#quickImport input[type=file]{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+#quickImport details{margin:10px 0 0}
+#quickImport details summary{color:#ded9f7;cursor:pointer}
+#quickImport details button{margin:12px 6px 6px 0}
+#quickImport #downloadStatus:empty,#quickImport #recognized:empty,#quickImport #platformPreview:empty{display:none}
+#recentClips button.project{height:auto;min-width:0;width:100%;text-align:left;white-space:normal;overflow:hidden;cursor:pointer}
+#recentClips .project div{min-width:0}
+#recentClips h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#recentClips button:hover{border-color:#b29bff}
+#recentClips button:focus-visible,#quickImport :focus-visible{outline:2px solid #b5ffe4;outline-offset:3px}
+@media(max-width:700px){#quickImport .how{font-size:14px}#quickImport .ribbon{display:none}#quickImport .uploadLabel{flex-direction:column}#quickImport .urlRow{display:flex;flex-wrap:wrap}#quickImport .urlRow input{flex:1 0 100%;min-width:0}#quickImport .urlRow button{flex:1}}
+
+body [hidden]:not([hidden="until-found"]){display:none!important}
+#quickImport h1 em{display:inline}
+#quickImport h1 label{display:block;width:auto;max-width:none}
+#studioSettings:has([data-setting="titleStyle"] option[value="gold"]:checked) .classicWords{display:none}
+#studioSettings details{margin-block:8px}
+#studioSettings summary{cursor:pointer}
+#studioSettings label:has(>input[data-setting="hookEnabled"]){display:flex;flex-direction:row;align-items:center;gap:7px}
+#studioSettings input[data-setting="hookEnabled"]{width:auto}
+#home .projectGrid .project img{object-fit:cover}
+
+#recentClips button.project,#recentClips button.project h3{color:#f5f4ff}
+#primaryNav #progressLink{display:inline;padding:0;border:none;background:none;box-shadow:none;color:inherit;font:inherit}
+#primaryNav #progressLink::before{display:none}

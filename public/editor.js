@@ -568,7 +568,20 @@ function paintTimeline(){
  const stamp=Array.from({length:6},(_,i)=>windowStart+span*i/5);
  update('#rulerTrack',stamp.map(t=>'<span>'+t.toFixed(1)+'s</span>').join(''));
  const base='/api/sources/'+clip.sourceId;
- update('#filmTrack',Array.from({length:8},(_,i)=>'<img draggable="false" alt="" src="'+base+'/frame?at='+(windowStart+span*(i+.22)/8).toFixed(4)+'">').join(''));
+ // Leave browser connections free for playback and seeking during timeline refreshes.
+ const strip=$('#filmTrack');
+ const markup=Array.from({length:8},(_,i)=>'<img draggable="false" alt="" decoding="async" fetchpriority="low" data-frame="'+base+'/frame?at='+(windowStart+span*(i+.22)/8).toFixed(4)+'">').join('');
+ if(strip.rendered!==markup){
+  update('#filmTrack',markup);
+  const frames=[...strip.children];
+  const next=()=>{
+   const img=frames.shift();
+   if(!img?.isConnected)return;
+   img.onload=img.onerror=()=>{img.onload=img.onerror=null;next()};
+   img.src=img.dataset.frame;
+  };
+  setTimeout(()=>{next();next()},250);
+ }
  const bar=(start,end)=>'left:'+pct(Math.max(start,windowStart))+'%;width:'+(pct(Math.min(end,windowEnd))-pct(Math.max(start,windowStart)))+'%';
  update('#segmentTrack',doc.segments.map((p,i)=>p.end<=windowStart||p.start>=windowEnd?'':'<div class="segment '+(i===selectedPart?'chosen':'')+'" style="'+bar(p.start,p.end)+'"><button class="segmentName" data-part="'+i+'">Segment '+(i+1)+'</button>'+(p.start>=windowStart?'<button class="trim left" aria-label="Versleep begin" data-edge="start" data-part="'+i+'"></button>':'')+(p.end<=windowEnd?'<button class="trim right" aria-label="Versleep einde" data-edge="end" data-part="'+i+'"></button>':'')+'</div>').join(''));
  update('#subtitleTrack',doc.captions.map((c,i)=>c.end<=windowStart||c.start>=windowEnd?'':'<button style="'+bar(c.start,c.end)+'" title="'+esc(c.text)+'" data-seek="'+c.start+'">'+esc(c.text||'Zin '+(i+1))+'</button>').join(''));

@@ -11,15 +11,30 @@
 <div class="heading"><h1>Clipselectie</h1><a href="#queue">Wachtrij →</a></div>
 
 <section class="panel radar">
-<h2>Streamer Radar</h2>
+<h2>Streamer Radar <small>3.0</small></h2>
 <p>Kies tot zes streamers. Radar zoekt ook als ze offline zijn.</p>
 <div class="radarTools"><button class="primary" id="radarGo">Zoek in Twitch-archief</button>
-<label>Duur<select id="radarLength"><option value="compact">Compact · flexibel</option><option value="15-30">15–30 s</option></select></label>
+<label>Duur<select id="radarLength"><option value="story">Verhaal · 8–60 s</option><option value="compact">Compact · flexibel</option><option value="15-30">15–30 s</option></select></label>
 <label>Per streamer <select id="radarCount"><option>1</option><option selected>2</option><option>3</option><option>5</option><option>10</option></select></label>
 <label><input id="radarAuto" type="checkbox"> Elk uur zoeken zolang de studio open is</label></div>
 <button hidden id="radarStop">Stop ophalen</button><p id="radarProgress" role="status"></p><p id="radarStatus" role="status"></p>
 <div id="radarList"></div>
-<details><summary>YouTube-uitzendingen zoeken</summary><form id="ytLookup" class="radarTools"><input required placeholder="@kanaal" aria-label="YouTube-kanaal"><button>Zoeken</button></form><div id="ytReplays" role="status"></div></details>
+<details id="ytRadar"><summary>YouTube Radar · video’s, eerdere streams en live</summary>
+<form id="ytLookup">
+<label>Kanaal of videolink<input id="ytInput" required placeholder="@kanaal of YouTube-link" maxlength="400"></label>
+<label>Bron<select id="ytKind"><option value="videos">Video’s</option><option value="streams">Eerdere streams</option><option value="live">Live volgen</option></select></label>
+<label id="ytDepth">Doorzoek<select id="ytLimit"><option>10</option><option>25</option><option>50</option></select></label>
+<label id="ytSeenLabel"><input id="ytSeen" type="checkbox"> Ook verwerkt</label>
+<label id="ytMinutesLabel" hidden>Live volgen<select id="ytMinutes"><option value="30">30 min</option><option value="60">1 uur</option><option value="">Tot ik stop</option></select></label>
+<button type="submit" class="primary">Zoeken</button>
+<button type="button" id="ytSave">Kanaal bewaren</button>
+</form>
+<div id="ytFavorites"></div><button hidden id="ytAll" type="button">Doorzoek bewaarde kanalen</button>
+<div class="ytActions"><label>Per bron<select id="ytCount"><option value="1">Beste moment</option><option selected value="3">Top 3</option><option value="5">Top 5</option></select></label>
+<label id="ytOrderLabel">Sorteer<select id="ytOrder"><option value="recent">Nieuwste</option><option value="popular">Meeste views</option><option value="short">Kortste</option></select></label>
+<button id="ytRun" class="primary" disabled>Analyseer selectie</button></div>
+<p id="ytMessage" role="status">Gebruik de duurkeuze hierboven. Alleen lokale concepten.</p>
+<div id="ytReplays"></div></details>
 </section>
 <details class="sourcesPanel" id="batchPicker"><summary>Streamers en opnames kiezen</summary><div class="batchGrid">
 <section class="panel"><h2>Favoriete streamers</h2>
@@ -34,7 +49,7 @@
 </section></div>
 <section class="panel batchControl">
 <label>Montage<select id="batchPreset"><option value="viral-streamer">HypeVault</option><option value="speaker">Spreker volgen</option><option value="auto">Automatisch</option></select></label>
-<label>Clipduur<select id="batchRange"><option value="compact">Compact · flexibel</option><option>15-30</option><option>30-60</option><option>10-15</option></select></label>
+<label>Clipduur<select id="batchRange"><option value="story">Verhaal · 8–60 s</option><option value="compact">Compact · flexibel</option><option>15-30</option><option>30-60</option><option>10-15</option></select></label>
 <label>Per opname<select id="batchCount"><option value="1">Beste moment</option><option value="3" selected>Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option></select></label>
 <button class="primary" id="batchRun" disabled>Start selectie</button>
 <small>Live zoekt Clipverse per tijdvak één hoogtepunt. Bestaande clips blijven bewaard. Er wordt niets geplaatst.</small>
@@ -51,7 +66,7 @@
 <details><summary>Instellingen en handmatige montage</summary><button type="button" id="downloadUrl">Downloaden</button><button id="prepareLink" type="submit">Alleen importeren en zelf bewerken</button><div id="options" class="grid">
 <label>Selectie<select id="selection"><option value="auto">Automatisch</option><option value="3">Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option><option value="all">Alle boven minimumscore</option></select></label>
 <label>Minimumscore<input id="threshold" type="number" min="0" max="100" value="25"></label>
-<label>Clipduur<select id="duration"><option value="auto" selected>Automatisch op inhoud</option><option>10-15</option><option>15-30</option><option>30-60</option><option>60-90</option><option>90-180</option><option value="custom">Eigen streefduur</option><option>30</option><option>15</option><option>45</option><option>60</option><option>90</option></select></label>
+<label>Clipduur<select id="duration"><option value="story">Verhaal · 8–60 s</option><option value="auto" selected>Automatisch op inhoud</option><option>10-15</option><option>15-30</option><option>30-60</option><option>60-90</option><option>90-180</option><option value="custom">Eigen streefduur</option><option>30</option><option>15</option><option>45</option><option>60</option><option>90</option></select></label>
 <label hidden id="customSeconds">Streefduur (s)<input id="customClipSeconds" type="number" value="30" min="5" max="180"></label><label>Montage<select id="preset"><option value="context">Auto Clips</option><option value="speaker">Active Speaker · spreker volgen</option><option value="viral-streamer">Gameplay + facecam</option><option value="auto" selected>Automatisch herkadreren</option><option value="gaming">Gaming</option><option value="podcast">Podcast</option><option value="talking">Talking Head</option><option value="reaction">Reaction</option><option value="funny">Funny Moments</option><option value="clean">Clean Viral</option></select></label>
 <label>Taal<select id="language"><option value="auto">Automatisch</option><option value="nl">Nederlands</option><option value="en">Engels</option></select></label>
 <label>Transcriptie<select id="asr"><option value="yes">Whisper</option><option value="no">Uit</option></select></label>
@@ -347,6 +362,6 @@
 <form id="checkClip"><label>Plak een YouTube- of TikTok-link<input required id="clipLink"></label>
 <div class="actions"><button type="button" id="clipPaste">Plakken</button><button>Voorbeeld bekijken</button></div></form>
 <label id="clipDrop">Kies een video of sleep deze hierheen<input id="clipFile" type="file" accept="video/*"></label>
-<div id="clipSample"></div><p role="status" id="clipNote"></p><div class="actions" id="clipChoices"></div></dialog><script src="/app.js"></script><script src="/studio-captions.js"></script><script src="/framing.js"></script><script src="/quick.js"></script><script src="/batch.js"></script><script src="/editor.js"></script><script defer src="/finish.js"></script><script src="/library.js"></script><script src="/cinematic.js"></script><script src="/discovery.js"></script><script src="/mine.js"></script><script src="/obs.js"></script><script src="/marks.js"></script><script src="/prepare.js"></script><script src="/watermark.js"></script><dialog id="publishDialog" aria-label="Publiceren"></dialog><script src="/plan-time.js"></script><script src="/publish.js"></script><script src="/planner.js"></script><script src="/update-restart.js"></script></body></html>
+<div id="clipSample"></div><p role="status" id="clipNote"></p><div class="actions" id="clipChoices"></div></dialog><script src="/app.js"></script><script src="/studio-captions.js"></script><script src="/framing.js"></script><script src="/quick.js"></script><script src="/batch.js"></script><script src="/youtube-radar.js"></script><script src="/editor.js"></script><script defer src="/finish.js"></script><script src="/library.js"></script><script src="/cinematic.js"></script><script src="/discovery.js"></script><script src="/mine.js"></script><script src="/obs.js"></script><script src="/marks.js"></script><script src="/prepare.js"></script><script src="/watermark.js"></script><dialog id="publishDialog" aria-label="Publiceren"></dialog><script src="/plan-time.js"></script><script src="/publish.js"></script><script src="/planner.js"></script><script src="/update-restart.js"></script></body></html>
 
 

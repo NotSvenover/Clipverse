@@ -57,7 +57,12 @@
   const h=Math.min(box.h,box.w/aspect),w=h*aspect;
   return {x:box.x+(box.w-w)/2,y:clamp((box.cy??box.y+box.h/2)-h/2,box.y,box.y+box.h-h),w,h};
  }
- const api={manual,detect,host,fitBox,groupScene};
+ function scene(samples,ratio,start,end){
+  const frames=samples.slice(Math.ceil(start),Math.ceil(end));
+  const group=groupScene(frames);
+  return {groupScene:group,hostCamera:group?null:host(frames,ratio)};
+ }
+ const api={manual,detect,host,fitBox,groupScene,scene};
  if(typeof module!=='undefined')module.exports=api;
  else window.clipFraming=api;
 })();

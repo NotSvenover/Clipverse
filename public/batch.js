@@ -30,19 +30,6 @@
   timer=setInterval(()=>{if(picked.size&&!state.jobs.some(j=>active(j.status)))scan([...picked],true)},3600000);
   status('Uurcontrole actief voor aangevinkte favorieten. Sluit de studio om te stoppen.');
  };
- $('#ytLookup').onsubmit=async e=>{
-  e.preventDefault();const out=$('#ytReplays');out.textContent='Opnames ophalen…';
-  try{
-   const rows=await post('/api/radar/youtube',{handle:e.target.querySelector('input').value.trim()});
-   out.innerHTML=rows.map(r=>'<div class="batchItem"><span>'+esc(r.title)+' · '+Math.ceil(r.duration/60)+' min</span><button data-replay="'+esc(r.url)+'">Analyseer opname</button></div>').join('')||'Geen nieuwe opnames.';
-  }catch(err){out.textContent=err.message}
- };
- $('#ytReplays').onclick=async e=>{
-  const b=e.target;if(!b.dataset.replay)return;
-  b.disabled=true;
-  try{await post('/api/urls/generate',{url:b.dataset.replay,preset:'viral-streamer',range:'15-30',selection:'3',asr:true});b.textContent='In wachtrij'}
-  catch(err){status(err.message);b.disabled=false}
- };
  $('#batchResults').addEventListener('click',async e=>{
   const b=e.target;if(!b.dataset.rate)return;
   const labels=['Weergaven','Volledig bekeken (%)','Reacties'];

@@ -76,3 +76,17 @@
 #batch .radarTools label:last-child{order:4}
 #batch .radarTools label:first-of-type{order:1}
 #batch .radarTools label:nth-of-type(2){order:2}
+#ytRadar{border-top:1px solid #363644;padding-top:14px}
+#ytRadar summary{font-weight:600;color:#ddd5ff;font-size:15px}
+#ytLookup,#ytFavorites,.ytActions{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+#ytLookup label:first-child{flex:1;min-width:min(100%,240px)}
+#batch #ytLookup #ytInput{width:100%;margin-top:5px}
+#ytRadar [hidden]{display:none!important}
+#ytFavorites span{display:inline-flex;gap:1px}
+#ytRadar button:not(.primary){background:#292939;color:#d9d4f0;border:1px solid #44435b}
+#ytReplays{max-height:300px;overflow:auto}
+#ytRadar .ytRow{display:grid;grid-template-columns:20px 1fr auto;align-items:center;gap:10px;padding:12px 4px;cursor:pointer;border-bottom:1px solid #333340;color:#eceaf4}
+#ytRadar .ytRow:hover{background:#242335}
+#ytRadar input[type=checkbox]{width:17px;accent-color:#baa6ff}
+#ytRadar .ytActions{margin:12px 0}
+#ytRadar #ytMessage{margin:10px 0}

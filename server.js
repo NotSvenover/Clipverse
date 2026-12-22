@@ -18,7 +18,7 @@ const ingest=require('./lib/ingest');
 const faces=require('./lib/faces');
 const {framingFor,checkRender}=require('./lib/short-video');
 const {durationOf,segmentsFor,studioOptions,withMontage}=require('./lib/editor');
-const {repairRepetition,cleanCues,streamerTitle,gameplayMoments,reactions}=require('./lib/stream-review');
+const {suspectOutro,repairRepetition,cleanCues,streamerTitle,gameplayMoments,reactions}=require('./lib/stream-review');
 const {openingQuestion,sparseSegment}=require('./lib/short-captions');
 const {setTimeout:delay}=require('node:timers/promises');
 const {analyzeSpeech}=require('./lib/semantic');
@@ -199,8 +199,8 @@ async function decodeWindow(samples,detected,retry,job,warnings,translate){
 }
 function optionsFor(body={}){
  const limits={...Object.fromEntries(Array.from({length:30},(_,i)=>[i+1,i+1])),all:Infinity,auto:5};
- const range=['compact','auto','10-15','15-30','30-60','60-90','90-180'].includes(body.range)?body.range:'';
- const duration=range==='compact'?45:range==='auto'?60:range?Number(range.split('-')[1]):Math.min(180,Math.max(5,Number(body.duration)||30));
+ const range=['story','compact','auto','10-15','15-30','30-60','60-90','90-180'].includes(body.range)?body.range:'';
+ const duration=range==='story'?60:range==='compact'?45:range==='auto'?60:range?Number(range.split('-')[1]):Math.min(180,Math.max(5,Number(body.duration)||30));
  return {asr:body.asr!==false,reducedMotion:body.reducedMotion===true,language:['nl','en'].includes(body.language)?body.language:'auto',
    duration,range,threshold:Math.min(100,Math.max(0,Number(body.threshold)||0)),
    selection:Object.hasOwn(limits,body.selection)?body.selection:'auto',style:body.style==='minimal'?'minimal':'bold',preset:['context','speaker','auto','gaming','podcast','talking','reaction','funny','clean','original','high-energy','viral-streamer'].includes(body.preset)?body.preset:'auto', limits};
@@ -313,7 +313,12 @@ async function analyze(job,source,options,signal){
      const input=['-ss',String(offset),'-i',source.file,'-t',String(length)];
      event(job,'Beeld en audio','Bron analyseren vanaf '+Math.round(offset)+'s.');
      job.totalAnalysisSeconds=source.media.duration;
-     const frames=await media.run([...input,'-vf','fps=1,scale=64:36','-pix_fmt','gray','-f','rawvideo','-an','pipe:1'],undefined,undefined,undefined,signal);
+     let prepared;
+     if(faces.available()&&length>=30){
+      try{prepared=await faces.analysisFrames(source.file,source.media,offset,length,signal)}
+      catch(error){signal.throwIfAborted();if(error.code==='CLIPVERSE_STORAGE')throw error}
+     }
+     const frames=prepared?{data:prepared.frames}:await media.run([...input,'-vf','fps=1,scale=64:36','-pix_fmt','gray','-f','rawvideo','-an','pipe:1'],undefined,undefined,undefined,signal);
      const visuals=media.visualFeatures(frames.data);let levels=[],segments=[],pulses=[];
      if(source.media.audio){
       const audio=await media.run([...input,'-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
@@ -352,9 +357,10 @@ async function analyze(job,source,options,signal){
      const endLimit=source.liveWindow && !source.liveWindow.final ? length-options.duration*.65-2 : length;
      let samples=[];
      if(faces.available()){
-      try{samples=await faces.track(source.file,source.media,offset,offset+length,signal,true,1)||[];}
+      try{samples=await faces.track(source.file,source.media,offset,offset+length,signal,true,1,false,prepared)||[];}
       catch{signal?.throwIfAborted();warnings.push('Gezichtsanalyse niet beschikbaar bij selectie.');}
      }
+     prepared=null;
      const anchor=options.preset==='viral-streamer'?source.radar:null;
      const audit=anchor?{seconds:0,signals:0,cuts:0,clear:0,stories:0}:null;
      const picked=intelligence.inspect({audit,margin:anchor?2:0,excluded:job.breaks?.filter(x=>x.confirmed),levels,visuals,frames:intelligence.frameStats(frames.data),
@@ -362,7 +368,8 @@ async function analyze(job,source,options,signal){
       startLimit:Math.max(startLimit,offset?margin:0),endLimit:Math.min(endLimit,offset+length<source.media.duration?length-margin:length),faces:samples,pulses,
       hasChat:sourceSignals?.hasChat,audience:sourceSignals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))});
      const ranked=options.preset==='viral-streamer'?gameplayMoments(picked,visuals,options.threshold,offset):picked;
-     let hostCamera=options.preset==='viral-streamer'?require('./public/framing').host(samples,source.media.width*(source.media.sar||1)/source.media.height,anchor?.side):null;
+     const perScene=options.preset==='viral-streamer'&&!anchor&&length>60;
+     let hostCamera=options.preset==='viral-streamer'&&!perScene?require('./public/framing').host(samples,source.media.width*(source.media.sar||1)/source.media.height,anchor?.side):null;
      if(anchor&&!hostCamera&&length<=125&&faces.available()){
       try{
        const detail=await faces.track(source.file,source.media,offset,offset+length,signal,true,1,true);
@@ -370,21 +377,24 @@ async function analyze(job,source,options,signal){
        if(hostCamera){hostCamera.detail=true;samples=detail}
       }catch{signal.throwIfAborted()}
      }
-     const groupScene=options.preset==='viral-streamer'&&(!anchor?.side||anchor.side==='auto')&&require('./public/framing').groupScene(samples);
+     const groupScene=options.preset==='viral-streamer'&&!perScene&&(!anchor?.side||anchor.side==='auto')&&require('./public/framing').groupScene(samples);
      if(groupScene)hostCamera=null;
      const bias=anchor?radar.preference(all('clip')):undefined;
      const pool=radar.rank(ranked,anchor,offset,bias);
      let dialogue=[];
-     if(options.preset==='viral-streamer'&&!pool.length){
+     if(options.preset==='viral-streamer'&&(!pool.length||perScene)){
       dialogue=reactions(picked,samples,visuals,options.threshold);
-      pool.push(...radar.rank(dialogue,anchor,offset,bias));
-      event(job,'Reactieselectie',picked.length+' kandidaten voor controle, '+pool.length+' bruikbare reacties.');
+      const matched=radar.rank(dialogue,anchor,offset,bias);
+      const peaks=new Set(pool.map(p=>p.peak));
+      pool.push(...matched.filter(p=>!peaks.has(p.peak)));
+      event(job,'Reactieselectie',picked.length+' kandidaten voor controle, '+matched.length+' bruikbare reacties.');
      }
      if(audit){
       job.radarAudit={...audit,proposals:picked.length,gameplay:ranked.length,reactions:dialogue.length,matched:pool.length};
       event(job,'Radarselectie',radar.summary(job.radarAudit));
      }
-     const candidates=pool.map(candidate=>({...shifted(candidate),...(options.preset==='viral-streamer'?{hostCamera,groupScene,radar:!!anchor}:{}),peak:offset+candidate.peak,
+     const sceneFor=candidate=>perScene?require('./public/framing').scene(samples,source.media.width*(source.media.sar||1)/source.media.height,candidate.start,candidate.end):{hostCamera,groupScene};
+     const candidates=pool.map(candidate=>({...shifted(candidate),...(options.preset==='viral-streamer'?{...sceneFor(candidate),radar:!!anchor}:{}),peak:offset+candidate.peak,
       captions:segments.filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
        (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
      const chunk=segments.map(shifted).filter(segment=>segment.start>=checkpoint.transcriptEnd);
@@ -490,6 +500,10 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
      if(error.code==='CLIPVERSE_STORAGE')throw error;
      clipWarnings.push('Transcriptie van dit fragment kon niet worden herhaald.');
     }
+   }
+   if(options.preset==='viral-streamer'&&suspectOutro(captions,candidate.end-candidate.start)){
+    event(job,'Transcriptcontrole','Alleen een onzekere standaardafsluiting herkend. Volgende kandidaat controleren.');
+    continue;
    }
    const guided=['context','speaker'].includes(options.preset);
    const nativePortrait=Math.abs(source.media.width*(source.media.sar||1)/source.media.height-9/16)<.001;
@@ -629,7 +643,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
    // Commit only one validated revision. Keep a previous export until the replacement is ready.
    for(const file of [captions,thumbnail,video])fs.renameSync(path.join(stage,file),path.join(dir,file));
    latest.export={...meta,file:video,thumbnail};
-   if(latest.radar)latest.checkBeforeUse=!latest.hook||latest.uncertainCamera||latest.uncertainSpeech||radar.review(meta);
+   if(latest.radar||latest.preset==='viral-streamer')latest.checkBeforeUse=!latest.hook||latest.uncertainCamera||latest.uncertainSpeech||radar.review(meta);
    save('clip',latest);
   }
   return true;
@@ -699,8 +713,9 @@ app.post('/api/radar/stop',(req,res)=>{if(!req.is('application/json'))return res
 app.post('/api/radar/youtube',async(req,res)=>{
  try{
   const seen=new Set(all('job').filter(j=>!['failed','cancelled'].includes(j.status)).map(j=>j.url));
-  const entries=await ingest.archive(req.body?.handle,AbortSignal.timeout(30000));
-  res.json(entries.filter(e=>!seen.has(e.url)));
+  for(const s of all('source'))if(s.platform==='YouTube'&&s.originalUrl&&!s.trashedAt&&s.file&&fs.existsSync(s.file))seen.add(s.originalUrl);
+  const {handle,kind,limit,includeSeen}=req.body;
+  res.json(await ingest.archive(handle,AbortSignal.timeout(30000),{kind,limit,seen:includeSeen===true?undefined:seen}));
  }catch{res.status(400).json({error:'Geen YouTube-archief gevonden. Controleer de kanaalnaam.'})}
 });
 app.post('/api/radar/feedback',(req,res)=>{
@@ -736,7 +751,7 @@ app.post('/api/radar',async(req,res)=>{
      await sourceThumbnail(source);
      source.radar.side=['left','right'].includes(req.body.sides?.[name])?req.body.sides[name]:'auto';
      save('source',source);Object.defineProperty(source,'committed',{value:true});
-     const job=newJob({sourceId:source.id,type:'analyze',options:optionsFor({preset:'viral-streamer',range:req.body.range==='15-30'?'15-30':'compact',language:req.body.language,asr:true,selection:'1',style:'bold'})});
+     const job=newJob({sourceId:source.id,type:'analyze',options:optionsFor({preset:'viral-streamer',range:['15-30','story'].includes(req.body.range)?req.body.range:'compact',language:req.body.language,asr:true,selection:'1',style:'bold'})});
      schedule(job,s=>analyze(job,source,optionsFor(job.options),s),false);
      row.jobs.push(job.id);
     });

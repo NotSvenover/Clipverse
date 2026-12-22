@@ -597,10 +597,10 @@ function drawFrame(){
  const elapsed=elapsedAt(t,segments)/(doc.speed??1);
  const relevant=segments.some(p=>t>=p.start&&t<p.end);
  if(!relevant)return;
- const key=JSON.stringify([layout,doc.titlePlacement,doc.titleScale,doc.titleY,doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
+ const key=JSON.stringify([layout,video.videoWidth,video.videoHeight,useFraming&&framingAsset.shared,doc.titlePlacement,doc.titleScale,doc.titleY,doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
  if(key!==captionPreview.key){
   const first=segments[0],last=segments.at(-1),cut=segments.some((p,i)=>i&&p.start>segments[i-1].end);
-  const clip={...doc,layout,start:first.start,end:last.end};
+  const clip={...doc,layout,start:first.start,end:last.end,inputMedia:{width:video.videoWidth,height:video.videoHeight},shared:useFraming?framingAsset.shared:null};
   if(cut||(doc.speed??1)!==1){
    const speed=doc.speed??1;
    clip.start=0;clip.end=durationOf(doc)/speed;

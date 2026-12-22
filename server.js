@@ -587,7 +587,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     if(clip.uncertainSpeech)clip.warnings.push('Herhaling in transcript ingekort. Controleer de spraak.');
     clip.uncertainSpeech||=repeated;
     clip.titlePoster=true;
-    clip.titleStyle='story';
+    clip.titleStyle='vault';
     clip.titlePlacement='overlay';
     if(clip.hostCamera){
      try{

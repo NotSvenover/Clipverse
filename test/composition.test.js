@@ -104,7 +104,7 @@ test('retain audible repetitions and correct only the known streamer name in dir
 });
 test('HypeVault keeps two outlined white lines around the camera seam for the entire clip',()=>{
  const settings=require('../lib/short-presets').presetSettings('viral-streamer');
- const {preview}=captionsFor({...settings,preset:'viral-streamer',layout:'camera',hook:'He gave up a piece to make the game look real',start:0,end:61,captions:[]});
+ const {preview}=captionsFor({...settings,titleStyle:'story',preset:'viral-streamer',layout:'camera',hook:'He gave up a piece to make the game look real',start:0,end:61,captions:[]});
  assert.equal(preview.length,2);
  for(const [i,cue] of preview.entries()){
   assert.equal(cue.style,'Headline');

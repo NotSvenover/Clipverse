@@ -27,7 +27,7 @@ test('Alle zeven stijlen leveren verschillende renderinstellingen en bewaren de 
    assert.match(ass,/HALLO!/);
    if(id==='viral-streamer'){
     const saved=require('../lib/editor').studioOptions(clip,{});
-    assert.equal(saved.titleStyle,'story');
+    assert.equal(saved.titleStyle,'vault');
     assert.equal(saved.titlePlacement,'overlay');
     assert.ok(preview.some(e=>e.style==='Headline'&&e.from===0&&e.to===draft.end&&!e.text.includes('18E9FF')));
     assert.ok(!preview.some(e=>e.style==='Hook'));

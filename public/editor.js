@@ -1,5 +1,8 @@
 
 const video=$('#sourceVideo'), rendered=$('#renderVideo'), canvas=$('#liveCanvas');
+const vaultFont=new FontFace('VaultTitle','url(/fonts/TikTokSans-Black.ttf)');
+document.fonts.add(vaultFont);
+vaultFont.load().then(()=>{if(activeDraft())drawFrame()}).catch(()=>console.warn('Titellettertype niet geladen'));
 const ctx=canvas.getContext('2d'), stage=$('#previewStage'), tracks=$('#timelineTracks');
 const settings=[...document.querySelectorAll('[data-setting]')];
 const presetLabel=document.createElement('label'),studioPreset=document.createElement('select'),presetHint=document.createElement('small');
@@ -20,9 +23,9 @@ const titleChips=document.createElement('div');
 titleChips.id='titleChips';
 suggestTitle.after(titleChips);
 function drawTitleChips(doc){
- titleChips.hidden=doc.titleStyle!=='gold'||doc.hookEnabled===false||!doc.hook;
+ titleChips.hidden=!['gold','vault'].includes(doc.titleStyle)||doc.hookEnabled===false||!doc.hook;
  if(titleChips.hidden)return;
- const marked=clipverseCaptions.titleWords(doc.hook,doc.hookAccent);
+ const marked=clipverseCaptions.titleWords(doc.hook,doc.hookAccent,doc.titleStyle);
  const key=w=>w.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
  titleChips.replaceChildren();
  const label=document.createElement('small');
@@ -73,16 +76,16 @@ $('#hvApply').onclick=()=>editDoc(doc=>{
  const preset=studioPresets['viral-streamer'];
  if(!preset)return;
  const manual=doc.layout==='camera';
- Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:false,titlePoster:true,titleStyle:'story',titlePlacement:'overlay',titleY:768});
+ Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:false,titlePoster:true,titleStyle:'vault',titlePlacement:'overlay',titleY:768});
  if(manual)doc.layout='camera';
  if(doc.hook===source(currentClip()?.sourceId)?.name)doc.hook='';
 });
 for(const button of inspector.querySelectorAll('[data-cam-order]'))button.onclick=()=>editDoc(doc=>{
  const below=button.dataset.camOrder==='bottom';
- if(doc.gameTop===below&&doc.layout!=='blur'&&(below||!['story','card','gold'].includes(doc.titleStyle)||doc.titleY===768))return;
+ if(doc.gameTop===below&&doc.layout!=='blur'&&(below||!['vault','story','card','gold'].includes(doc.titleStyle)||doc.titleY===768))return;
  if(doc.layout==='blur')doc.layout='viral';
  doc.gameTop=below;
- if(['story','card','gold'].includes(doc.titleStyle)){
+ if(['vault','story','card','gold'].includes(doc.titleStyle)){
   if(!below){doc.titlePlacement='overlay';doc.titleY=768}
   else if(doc.titleY===768)doc.titleY=330;
  }
@@ -334,7 +337,7 @@ for(const el of settings){
    if(key==='layout'&&next.layout==='headline'&&value==='fit')next.hookEnabled=false;
    next[key]=value;
    if(['gameFocus','gameY','gameZoom'].includes(key))next.fitInset=false;
-   if(key==='titleStyle'&&['card','story'].includes(value)){next.titleY=['camera','viral'].includes(next.layout)&&!next.gameTop?768:330;next.titlePlacement='overlay'}
+   if(key==='titleStyle'&&['vault','card','story'].includes(value)){next.titleY=['camera','viral'].includes(next.layout)&&!next.gameTop?768:330;next.titlePlacement='overlay'}
    if(key==='layout'&&value==='headline')next.outputRatio='9:16';
    if(key==='outputRatio'&&value!=='9:16'&&next.layout==='headline'){
     next.layout='fit';next.hookEnabled=false;
@@ -594,6 +597,21 @@ function drawFrame(){
   const dynamic=!hook&&doc.captionProfile==='dynamic';
   if(dynamic){const scale=.98+.02*growth;ctx.scale(scale,scale);}
   else if(!hook)ctx.scale(.83+.04*growth,.96+.04*growth);
+  if(headline&&doc.titleStyle==='vault'){
+   ctx.font=(size/1.3)+'px VaultTitle, Arial';
+   ctx.transform(.89,0,-.14,1,0,0);
+   ctx.textBaseline='middle';ctx.textAlign='left';ctx.lineJoin='round';
+   ctx.lineWidth=4;ctx.strokeStyle='#08080c';
+   const runs=cue.text.split(/(\{[^}]*\})/);
+   let left=-ctx.measureText(runs.filter(s=>!s.startsWith('{')).join('')).width/2;
+   let yellow=false;
+   for(const s of runs){
+    if(s.startsWith('{')){yellow=s.includes('18E9FF');continue}
+    ctx.fillStyle=yellow?'#ffe918':'white';
+    ctx.strokeText(s,left,0);ctx.fillText(s,left,0);left+=ctx.measureText(s).width;
+   }
+   ctx.restore();continue;
+  }
   if(headline&&['story','gold'].includes(doc.titleStyle)){
    if(!gold){ctx.shadowColor='#080812';ctx.shadowBlur=5;ctx.shadowOffsetY=1}
    const pieces=cue.text.split(/(\{\\b700\\1c&H18E9FF&\}|\{\\b0\\1c&HFFFFFF&\})/);

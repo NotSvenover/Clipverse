@@ -102,3 +102,13 @@ test('retain audible repetitions and correct only the known streamer name in dir
  assert.equal(repairRepetition(name,samples,'Jynxzi').words[0].text,'Jynxzi,');
  assert.equal(repairRepetition(name,samples,'CaseOh'),name);
 });
+test('HypeVault facecam on top keeps the title on the seam and the captions over gameplay',()=>{
+ const settings=require('../lib/short-presets').presetSettings('viral-streamer');
+ const clip={...settings,preset:'viral-streamer',layout:'camera',hook:'Let me lock in…',start:0,end:17.9,captions:[{start:1,end:3,text:'Wait here.'}]};
+ const events=captionsFor(clip).preview;
+ assert.equal(studioOptions(clip,{}).titleY,768);
+ assert.ok(events.some(e=>e.style==='Headline'&&e.to===17.9&&e.text.includes('540,768')));
+ assert.ok(events.some(e=>e.style==='Caption'&&e.text.includes('540,1350')&&e.text.includes('Wait here.')));
+ assert.ok(captionsFor({...clip,layout:'track'}).preview.some(e=>e.style==='Headline'&&e.text.includes('540,330')));
+ assert.ok(captionsFor({...clip,titleY:632}).preview.some(e=>e.text.includes('540,632')));
+});

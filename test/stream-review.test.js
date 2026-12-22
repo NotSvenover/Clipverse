@@ -42,10 +42,11 @@ test('Gameplay requires sustained action and tail, rewards a timed response',()=
  assert.equal(ranked.length,2);
  assert.ok(ranked[0].score>ranked[1].score);
 });
-test('HypeVault defaults to game first and keeps legacy framing opt-in',()=>{
+test('HypeVault puts the facecam above the game and preserves explicit legacy order',()=>{
  const {studioOptions}=require('../lib/editor');
  const hv=require('../lib/short-presets').presetSettings('viral-streamer');
- assert.equal(studioOptions(hv,{}).gameTop,true);
+ assert.equal(studioOptions(hv,{}).gameTop,false);
+ assert.equal(studioOptions({...hv,gameTop:true},{}).gameTop,true);
  assert.equal(studioOptions({},{}).gameTop,false);
  assert.equal(studioOptions({gameZoom:3,gameFocus:-1},{}).gameZoom,2);
 });

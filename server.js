@@ -535,14 +535,12 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
    if(options.preset==='viral-streamer'){
     clip.hook=radar.headline(captions,clip.start,clip.end,source.radar?.title,source.creator||'');
     clip.hook=require('./lib/laughter').decorate(clip.hook,clip);
-    clip.gameTop=true;
     const repeated=captions.some(c=>c.repetitionDetected);
     if(repeated)clip.warnings.push('Herhaling in de audio gevonden. Controleer het aantal woorden.');
     clip.uncertainSpeech=captions.some(c=>c.loopAdjusted);
     if(clip.uncertainSpeech)clip.warnings.push('Herhaling in transcript ingekort. Controleer de spraak.');
     clip.uncertainSpeech||=repeated;
     clip.titleStyle='gold';
-    clip.titleY=330;
     clip.titlePlacement='overlay';
     if(clip.hostCamera){
      try{
@@ -552,8 +550,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
       const ratio=source.media.width*(source.media.sar||1)/source.media.height;
       const composition=require('./lib/composition').analyse(data,clip.hostCamera,ratio,clip.gameFocus,clip.gameZoom,clip.hook);
       clip.hostCamera=composition.camera;
-      clip.titleY=composition.titleY??330;
-      if(composition.busy)clip.titlePlacement='bands';
+      // The title sits on the seam, outside the gameplay area analysed for clutter.
       clip.uncertainCamera=!!composition.uncertain;
       if(clip.uncertainCamera)clip.warnings.push('Controleer de cameraranden.');
      }catch{signal?.throwIfAborted();clip.uncertainCamera=true}

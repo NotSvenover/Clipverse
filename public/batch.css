@@ -27,6 +27,13 @@
  .studio.focusCut .timeline{grid-column:1/-1!important}
 }
 #hvQuick{background:linear-gradient(130deg,#28213d,#191824);padding:12px;border:1px solid #49405c;border-radius:14px;display:grid;gap:8px}
+#camOrder{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#camOrder small{grid-column:1/-1}
+#camOrder button{padding:9px 3px;border:1px solid #625878;background:#171523;color:#ebe8ff}
+#camOrder button[aria-pressed=true]{background:#bca9ff;color:#160f29;border-color:#bca9ff;font-weight:700}
+.cameraFine summary{color:#f3eeff;cursor:pointer;font-size:13px;text-align:center;padding:6px}
+.cameraFine small{display:block;margin:6px 0}
+#camNote{display:block;margin:7px 0}
 #hvQuick small{text-align:center;color:#d0c8e7}
 #hvQuick button{width:100%;margin:0}
 #hvFrame label{margin:8px 0 0}
@@ -90,3 +97,13 @@
 #ytRadar input[type=checkbox]{width:17px;accent-color:#baa6ff}
 #ytRadar .ytActions{margin:12px 0}
 #ytRadar #ytMessage{margin:10px 0}
+#library .sourceShelf,#library .libraryPanel{margin:12px 0;padding:12px 16px;border:1px solid #343346;border-radius:12px;background:#171720}
+#library .sourceShelf summary,#library .libraryPanel>summary{cursor:pointer;font-size:14px;color:#ded9fa}
+#library details[open]>summary{margin-bottom:10px}
+#library .libraryPanel:not([open]){display:block}
+#library .clipBody{display:flex;flex-direction:column;gap:6px}
+#library .clipBody>h3,#library .clipBody>p,#library .clipBody>.heading{margin:0}
+#library .clipBody>.actions{order:-1;gap:8px;align-items:center;flex-wrap:wrap}
+#library .clipBody>.actions>*{margin:0;font-size:13px}
+#library .clipBody>.actions button{padding:9px}
+#library .clipBody>.actions a{color:#d0bfff}

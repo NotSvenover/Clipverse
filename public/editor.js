@@ -27,9 +27,19 @@ $('#hvApply').onclick=()=>editDoc(doc=>{
  const preset=studioPresets['viral-streamer'];
  if(!preset)return;
  const manual=doc.layout==='camera';
- Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:true,titleStyle:'gold',titlePlacement:'overlay',titleY:330});
+ Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:false,titleStyle:'gold',titlePlacement:'overlay',titleY:768});
  if(manual)doc.layout='camera';
  if(doc.hook===source(currentClip()?.sourceId)?.name)doc.hook='';
+});
+for(const button of inspector.querySelectorAll('[data-cam-order]'))button.onclick=()=>editDoc(doc=>{
+ const below=button.dataset.camOrder==='bottom';
+ if(doc.gameTop===below&&doc.layout!=='blur'&&(below||doc.titleStyle!=='gold'||doc.titleY===768))return;
+ if(doc.layout==='blur')doc.layout='viral';
+ doc.gameTop=below;
+ if(doc.titleStyle==='gold'){
+  if(!below){doc.titlePlacement='overlay';doc.titleY=768}
+  else if(doc.titleY===768)doc.titleY=330;
+ }
 });
 for(const button of inspector.querySelectorAll('[data-side]'))button.onclick=()=>editDoc(doc=>{
  const side=button.dataset.side;
@@ -102,7 +112,7 @@ function loadLocalDraft(id){
 }
 function snapshot(item){
  return {...Object.fromEntries(settings.map(el=>[el.dataset.setting,item[el.dataset.setting]??defaults[el.dataset.setting]])),captionStyle:item.captionStyle,captionProfile:item.captionProfile,
-  layout:item.layout??'fit',preset:item.preset,outputRatio:item.outputRatio??'9:16',
+  gameTop:item.gameTop===true,layout:item.layout??'fit',preset:item.preset,outputRatio:item.outputRatio??'9:16',
   speed:item.speed??1,outputSize:item.outputSize,outputFps:item.outputFps,bitrate:item.bitrate,
   contrast:item.contrast,saturation:item.saturation,brightness:item.brightness,
   segments:structuredClone(item.segments??[{start:item.start,end:item.end}]),captions:structuredClone(item.captions||[])};
@@ -256,6 +266,10 @@ function paintEditor(rebuildCaptions=true){
  updateTitleCount();
  $('#adjustCam').hidden=!(currentClip()?.export?.camera||currentClip()?.hostCamera);
  inspector.querySelector('[data-setting=titleY]').disabled=doc.titlePlacement!=='overlay';
+ for(const button of inspector.querySelectorAll('[data-cam-order]')){
+  button.setAttribute('aria-pressed',String(doc.layout!=='blur'&&(button.dataset.camOrder==='bottom')===!!doc.gameTop));
+ }
+ $('#camNote').textContent=doc.layout==='blur'?'Groepsbeeld zonder aparte facecam':doc.layout==='viral'&&!currentClip()?.hostCamera&&!currentClip()?.export?.camera?'Geen camera gevonden? Open Uitsnede aanpassen.':doc.gameTop?'Gameplay boven · facecam onder':'Facecam boven · gameplay onder';
  $('#hvFrame').hidden=!['camera','viral','blur'].includes(doc.layout);
  inspector.querySelector('[data-setting=hookAccent]').closest('label').hidden=doc.titleStyle==='story';
  if(srcInfo())paintTimeline();
@@ -435,7 +449,7 @@ function drawFrame(){
  const clip=currentClip();
  const framingAsset=[clip.preview,clip.export].find(asset=>asset?.revision===current.revision);
  const useFraming=Boolean(framingAsset)&&!current.dirty&&!current.pending&&clip.layout===doc.layout;
- const autoBox=doc.layout==='viral'&&clip.hostCamera&&!clip.groupScene&&(!framingAsset||framingAsset.layout==='camera');
+ const autoBox=doc.layout==='viral'&&!clip.groupScene&&(!framingAsset||framingAsset.layout==='camera')&&(clip.export?.camera||clip.hostCamera);
  const layout=useFraming?framingAsset.layout:autoBox?'camera':doc.layout;
  const safe=Object.fromEntries(Object.entries(clipverseCaptions.safeZone(doc)).map(([key,value])=>[key,value/2]));
  Object.assign($('#safeGuide').style,{left:safe.left/5.4+'%',right:safe.right/5.4+'%',top:safe.top/9.6+'%',bottom:safe.bottom/9.6+'%'});
@@ -530,7 +544,7 @@ function drawFrame(){
    ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect(safe.left+5-x,safe.top-y,540-safe.left-safe.right-10,h,12);ctx.fill();
   }
   lines.forEach((line,i)=>{
-   const lineY=(hook||(!doc.captionBottom&&layout==='camera'&&doc.gameTop))?(i-(lines.length-1)/2)*(headline?size:33):-(lines.length-i-.5)*size;
+   const lineY=(hook||(!doc.captionBottom&&layout==='camera'&&(doc.gameTop||clipverseCaptions.goldTitle(doc)||doc.preset==='viral-streamer')))?(i-(lines.length-1)/2)*(headline?size:33):-(lines.length-i-.5)*size;
    const text=line.replace(/\{[^}]*\}/g,'');
    const left=-ctx.measureText(text).width/2;
    if(!hook&&doc.captionOutline!==0){

@@ -143,7 +143,7 @@ function offerPreview(match){
    box.querySelector('[data-auto]').hidden=whole;
    box.querySelector('[data-custom]').hidden=!whole;
    box.querySelector('[type=submit]').textContent=whole?'Open in de editor':fields.count.value==='1'?'Maak mijn Short':'Maak mijn Shorts';
-   box.querySelector('[data-about]').textContent=whole?'Je houdt alle '+Math.ceil(item.media.duration)+' seconden. Je kiest zelf de titel en het beeld.':'Clipverse zoekt het moment, knipt de video en kiest het beeld, de titel en de ondertitels.';
+   box.querySelector('[data-about]').textContent=whole?'Je houdt alle '+Math.ceil(item.media.duration)+' seconden. Je kiest zelf de titel en het beeld.':'Clipverse kiest het moment, de titel en de ondertitels. Een herkende facecam komt boven de gameplay.';
   };
   fields.whole.onchange();
   box.showModal();
@@ -188,7 +188,7 @@ function offerPreview(match){
     revision:1,start:0,end:media.duration,segments,captions,layout,preset,hook,titleStyle:"gold",hookEnabled:!!hook,titlePlacement:"overlay",titleY:330,
     outputRatio:'9:16',safeZone:'tiktok',safeInset:24,captionSize:64,captionOutline:2,captionStyle:'bold',
     emphasis:true,wordsPerGroup:4,accent:'FFDE38',color:'FFFFFF',normalizeAudio:true,blur:24,
-    ...(layout==='viral'?{gameTop:true,gameZoom:1.32,captionSize:76,captionOutline:7,wordsPerGroup:3}:{}),
+    ...(layout==='viral'?{gameTop:false,titleY:768,gameZoom:1.32,captionSize:76,captionOutline:7,wordsPerGroup:3}:{}),
     reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches
    })});
    await freshState();box.close();studioOpen(draft.id);

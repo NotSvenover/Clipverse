@@ -22,7 +22,7 @@
 <a href="#home">Nieuwe video toevoegen →</a>
 </section></div>
 <section class="panel batchControl">
-<label>Montage<select id="batchPreset"><option value="viral-streamer">Gameplay + facecam</option><option value="speaker">Spreker volgen</option><option value="auto">Automatisch</option></select></label>
+<label>Montage<select id="batchPreset"><option value="viral-streamer">HypeVault</option><option value="speaker">Spreker volgen</option><option value="auto">Automatisch</option></select></label>
 <label>Clipduur<select id="batchRange"><option>15-30</option><option>30-60</option><option>10-15</option></select></label>
 <label>Per opname<select id="batchCount"><option value="1">Beste moment</option><option value="3" selected>Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option></select></label>
 <button class="primary" id="batchRun" disabled>Start selectie</button>
@@ -97,7 +97,7 @@
 <label id="labelOperation">Actie<select id="labelMode"><option value="add">Toevoegen</option><option value="remove">Verwijderen uit selectie</option></select></label>
 <div class="actions"><button>Opslaan</button><button id="cancelLabels" type="button">Annuleren</button></div></form></dialog><div id="clips" class="clips"></div><details class="panel"><summary>Recente downloads</summary><div id="downloads"></div></details><details class="panel" id="recycle"><summary>Prullenbak</summary><div id="trashList"></div></details></section>
 <section id="edit" class="view" hidden>
- <div class="studioHeader"><div><h1>Editor</h1><p id="studioTitle">Kies een clip om te beginnen</p></div><div class="actions"><span id="saveState" role="status"></span><button id="recoverDraft" hidden>Mijn versie toepassen</button><button id="reloadDraft" hidden>Serverversie laden</button><button id="studioWatermark" type="button">Watermerk</button><button id="studioProof" disabled>Rendercontrole</button><button id="studioPublish" hidden>Publiceren</button><button id="studioExport" class="primary" disabled>Exporteer MP4</button></div></div>
+ <div class="studioHeader"><div><h1>Editor</h1><p id="studioTitle">Kies een clip om te beginnen</p></div><div class="actions"><span id="saveState" role="status"></span><button id="recoverDraft" hidden>Mijn versie toepassen</button><button id="reloadDraft" hidden>Serverversie laden</button><button id="toggleClips" aria-expanded="true">Clips verbergen</button><button id="studioWatermark" type="button">Watermerk</button><button id="studioProof" disabled>Rendercontrole</button><button id="studioPublish" hidden>Publiceren</button><button id="studioExport" class="primary" disabled>Exporteer MP4</button></div></div>
  <div class="studio">
   <aside class="studioPane browser"><h2>Clips</h2><input id="studioSearch" type="search" aria-label="Zoek clips" placeholder="Zoek op titel of maker"><label>Filter<select id="studioFilter"><option value="">Alle clips</option><option value="favorite">Favorieten</option><option value="rendered">Geëxporteerd</option></select></label><label>Platform<select id="studioPlatform"><option value="">Alle platforms</option><option>Lokaal</option><option>YouTube</option><option>TikTok</option><option>Twitch</option><option>Kick</option></select></label><div id="studioList"></div></aside>
   <div class="studioPane monitor">
@@ -107,14 +107,20 @@
    <p id="previewStatus" class="muted" role="status"></p>
   </div>
   <aside class="studioPane inspector"><h2>Montage</h2>
-   <fieldset id="studioSettings" disabled>
+   <fieldset id="studioSettings" disabled><div id="hvQuick">
+<button type="button" class="primary" id="hvApply">HypeVault toepassen</button>
+<small>Gameplay boven · reactie onder</small>
+<div id="hvFrame"><label class="inline"><input type="checkbox" data-setting="gameTop"> Gameplay boven</label>
+<div class="hvPositions"><button type="button" data-side="left">Cam links</button><button type="button" data-side="right">Cam rechts</button><button type="button" data-side="auto">Auto</button></div>
+<label>Zoom gameplay<input data-setting="gameZoom" type="range" min="1" max="2" step=".01"></label><label>Actie in beeld<input data-setting="gameFocus" type="range" min="0" max="1" step=".01"></label></div>
+</div>
    <label>Herkadrering<select data-setting="layout"><option value="speaker">Spreker volgen</option><option value="viral">Gameplay + automatische facecam</option><option value="camera">Facecam handmatig · X, Y en zoom</option><option value="auto">Automatisch</option><option value="manual">Handmatige uitsnede</option><option value="track">Gezicht volgen</option><option value="fit">Volledig beeld</option><option value="headline">Volledig beeld + openingshook</option><option value="blur">Volledig + bewegende blur</option><option value="crop">Centrale uitsnede</option><option value="split">Split-screen</option></select></label>
    <label>Titel<input type="text" data-setting="hook" maxlength="90" placeholder="Wat gebeurt er in deze clip?"></label><label><input type="checkbox" data-setting="hookEnabled"> Titel tonen</label><label>Titelstijl<select data-setting="titleStyle"><option value="gold">HypeVault · wit en goud · hele clip (9:16)</option><option value="classic">Klassiek · korte opening</option></select></label><label class="classicWords">Accentwoorden (klassiek)<input data-setting="hookAccent" maxlength="90"></label>
 <details><summary>Uitsnede en zoom</summary>   <div class="studioPair"><label>Horizontaal<input data-setting="cropX" type="range" min="0" max="1" step=".01"></label><label>Verticaal<input data-setting="cropY" type="range" min="0" max="1" step=".01"></label></div>
    <div class="studioPair"><label>Zoom<input data-setting="zoom" type="range" min="1" max="2" step=".01"></label><label>Vervaging<input data-setting="blur" type="range" min="4" max="35"></label></div>
 </details><details><summary>Markeringen en veilige zones</summary>   <label>Markeerkleur<input type="color" data-setting="accent"></label><label>Woorden per groep bij woordtiming<input type="number" min="1" max="8" data-setting="wordsPerGroup"></label><label>Veilige zones<select data-setting="safeZone"><option value="tiktok">TikTok</option><option value="shorts">YouTube Shorts</option><option value="reels">Instagram Reels</option></select></label>
    <label>Extra marge veilige zones<input data-setting="safeInset" type="range" min="0" max="120" step="4"></label>
-   </details><details open><summary>Ondertiteling</summary><div class="studioPair">
+   </details><details><summary>Ondertiteling</summary><div class="studioPair">
    <label>Stijl<select data-setting="captionStyle"><option value="bold">Krachtig</option><option value="minimal">Compact</option></select></label><label>Lettertype<select data-setting="captionFont"><option>Arial</option><option>Arial Narrow</option><option>Verdana</option><option>Georgia</option></select></label><label>Kleur<input data-setting="color" type="color"></label>
    <label>Grootte<input data-setting="captionSize" type="number" min="38" max="100"></label><label>Omlijning<input data-setting="captionOutline" type="number" min="0" max="12"></label>
    </div><label class="inline"><input data-setting="reducedMotion" type="checkbox"> Minder beweging in ondertitels</label><label>Afstand vanaf onderkant<input data-setting="captionBottom" type="range" min="0" max="780"></label>

@@ -18,7 +18,7 @@ const ingest=require('./lib/ingest');
 const faces=require('./lib/faces');
 const {framingFor,checkRender}=require('./lib/short-video');
 const {durationOf,segmentsFor,studioOptions,withMontage}=require('./lib/editor');
-const {cleanCues,streamerTitle}=require('./lib/stream-review');
+const {cleanCues,streamerTitle,gameplayMoments}=require('./lib/stream-review');
 const {openingQuestion,sparseSegment}=require('./lib/short-captions');
 const {setTimeout:delay}=require('node:timers/promises');
 const {analyzeSpeech}=require('./lib/semantic');
@@ -356,7 +356,8 @@ async function analyze(job,source,options,signal){
       segments:usable,semantics,duration:length,target:options.duration,range:options.range,threshold:options.threshold,offset,
       startLimit:Math.max(startLimit,offset?margin:0),endLimit:Math.min(endLimit,offset+length<source.media.duration?length-margin:length),faces:samples,pulses,
       hasChat:sourceSignals?.hasChat,audience:sourceSignals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))});
-     const candidates=picked.map(candidate=>({...shifted(candidate),peak:offset+candidate.peak,
+     const ranked=options.preset==='viral-streamer'?gameplayMoments(picked,visuals,options.threshold,offset):picked;
+     const candidates=ranked.map(candidate=>({...shifted(candidate),peak:offset+candidate.peak,
       captions:segments.filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
        (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
      const chunk=segments.map(shifted).filter(segment=>segment.start>=checkpoint.transcriptEnd);

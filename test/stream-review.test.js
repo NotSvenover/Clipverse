@@ -30,3 +30,22 @@ test('Timer drains completed segments while manual stop still cancels',async t=>
  await run(new AbortController().signal);
  assert.deepEqual(windows,[[0,1,true]]);
 });
+test('Gameplay requires sustained action and tail, rewards a timed response',()=>{
+ const {gameplayMoments}=require('../lib/stream-review');
+ const pick={start:0,end:15,peak:8,score:85};
+ const still=Array(15).fill(.006);
+ still[8]=.4;
+ assert.deepEqual(gameplayMoments([pick],still),[]);
+ const action=Array(15).fill(.06);
+ assert.deepEqual(gameplayMoments([{...pick,end:9}],action),[]);
+ const ranked=gameplayMoments([pick,{...pick,evidence:[{role:'Vervolg',time:309}]}],action,0,300);
+ assert.equal(ranked.length,2);
+ assert.ok(ranked[0].score>ranked[1].score);
+});
+test('HypeVault defaults to game first and keeps legacy framing opt-in',()=>{
+ const {studioOptions}=require('../lib/editor');
+ const hv=require('../lib/short-presets').presetSettings('viral-streamer');
+ assert.equal(studioOptions(hv,{}).gameTop,true);
+ assert.equal(studioOptions({},{}).gameTop,false);
+ assert.equal(studioOptions({gameZoom:3,gameFocus:-1},{}).gameZoom,2);
+});

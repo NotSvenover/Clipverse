@@ -18,3 +18,22 @@
 #batchResults h3{margin:6px 0}
 #batch small,#batch p{color:#bbb8cc}
 #batch a{color:#bfa5ff}
+
+.studio.focusCut .studioPane.browser{display:none!important}
+@media(min-width:950px){
+ .studio.focusCut{grid-template-columns:minmax(0,1fr) minmax(280px,32%)!important}
+ .studio.focusCut .monitor{grid-column:1!important}
+ .studio.focusCut .inspector{grid-column:2!important}
+ .studio.focusCut .timeline{grid-column:1/-1!important}
+}
+#hvQuick{background:linear-gradient(130deg,#28213d,#191824);padding:12px;border:1px solid #49405c;border-radius:14px;display:grid;gap:8px}
+#hvQuick small{text-align:center;color:#d0c8e7}
+#hvQuick button{width:100%;margin:0}
+#hvFrame label{margin:8px 0 0}
+#hvFrame input[type=range]{width:100%;accent-color:#b097ff}
+.hvPositions{display:flex;gap:5px;margin-top:8px}
+.hvPositions button{padding:7px 3px!important;font-size:12px!important}
+#studioSettings details{margin:5px 0;padding:8px 0;border-top:1px solid #ffffff12}
+#studioSettings [hidden],#previewModes button:disabled{display:none!important}
+#studioSettings summary{cursor:pointer}
+#studioSettings label small{font-weight:400}

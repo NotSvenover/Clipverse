@@ -7,10 +7,48 @@ studioPreset.id='studioPreset';
 presetHint.className='muted';
 presetLabel.append('Montagestijl',studioPreset,presetHint);
 $('#studioSettings').prepend(presetLabel);
+const inspector=$('#studioSettings');
+const hookField=inspector.querySelector('[data-setting="hook"]');
+const titleCount=document.createElement('small');
+hookField.after(titleCount);
+function updateTitleCount(){
+ const length=hookField.value.trim().length;
+ titleCount.textContent=length>48?'Lange titel · probeer minder dan 49 tekens':length+' / 90 tekens';
+ titleCount.style.color=length>48?'#ffd17f':'#a7a5bc';
+}
+hookField.addEventListener('input',updateTitleCount);
+const extra=document.createElement('details');
+extra.innerHTML='<summary>Meer instellingen</summary>';
+inspector.append(extra);
+extra.append(presetLabel);
+for(const key of ['layout','titleStyle','hookAccent'])extra.append(inspector.querySelector('[data-setting="'+key+'"]').closest('label'));
+extra.append($('#studioWatermark'));
+$('#hvApply').onclick=()=>editDoc(doc=>{
+ const preset=studioPresets['viral-streamer'];
+ if(!preset)return;
+ const manual=doc.layout==='camera';
+ Object.assign(doc,preset.settings,{preset:'viral-streamer',hookEnabled:true,hideCaptions:false,gameTop:true,titleStyle:'gold'});
+ if(manual)doc.layout='camera';
+ if(!doc.hook?.trim())doc.hook=(doc.title||currentClip()?.title||'').trim().slice(0,90);
+});
+for(const button of inspector.querySelectorAll('[data-side]'))button.onclick=()=>editDoc(doc=>{
+ const side=button.dataset.side;
+ if(side==='auto')doc.layout='viral';
+ else Object.assign(doc,{layout:'camera',cropX:side==='left'?.22:.78,cropY:.81,zoom:1.04,gameFocus:side==='left'?.76:.24,gameZoom:1.32});
+});
+$('#hvApply').disabled=true;
+const toggleClips=$('#toggleClips');
+toggleClips.onclick=()=>{
+ const hidden=$('.studio').classList.toggle('focusCut');
+ toggleClips.textContent=hidden?'Clips tonen':'Clips verbergen';
+ toggleClips.setAttribute('aria-expanded',String(!hidden));
+ window.dispatchEvent(new Event('resize'));
+};
+
 studioPreset.add(new Option('Stijlen laden…',''));
 let studioPresets={};
 api('/api/short-presets').then(data=>{
- studioPresets=data;
+ studioPresets=data;$('#hvApply').disabled=!data['viral-streamer'];
  studioPreset.replaceChildren(new Option('Bestaande instellingen',''));
  studioPreset.options[0].disabled=true;
  for(const [id,preset] of Object.entries(data))studioPreset.add(new Option(preset.label,id));
@@ -32,7 +70,7 @@ studioPreset.onchange=()=>{
  const preset=studioPresets[studioPreset.value];
  if(activeDraft()&&preset)editDoc(doc=>Object.assign(doc,preset.settings,{preset:studioPreset.value}));
 };
-const defaults={titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
+const defaults={gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
 const drafts=new Map(), browserSelection=new Set(), projectSelection=new Set(), trashSelection=new Set();
 let current=null, mode='edit', selectedPart=0, windowStart=0, windowEnd=0, drag=null, waveRequest=null, projectScope='';
 const tabId=(()=> {
@@ -219,6 +257,9 @@ function paintEditor(rebuildCaptions=true){
   if(el.type==='checkbox')el.checked=value;
   else el.value=el.type==='color'?'#'+value:value;
  }
+ updateTitleCount();
+ $('#hvFrame').hidden=!['camera','viral'].includes(doc.layout);
+ inspector.querySelector('[data-setting=hookAccent]').closest('label').hidden=doc.titleStyle==='gold';
  if(srcInfo())paintTimeline();
  if(rebuildCaptions)paintCaptions();
  status();drawFrame();
@@ -403,9 +444,9 @@ function drawFrame(){
  if(layout==='camera'){
   const w=video.videoWidth,h=video.videoHeight;
   const box=useFraming&&framingAsset.camera||clipFraming.manual(doc,w/h);
-  ctx.drawImage(video,w*box.x,h*box.y,w*box.w,h*box.h,0,gold?99:0,540,gold?338:384);
-  if(gold)cover(0,437,540,424);
-  else cover(0,384,540,576);
+  const top=gold?99:0,gameHeight=gold?424:576,camHeight=gold?338:384;
+  ctx.drawImage(video,w*box.x,h*box.y,w*box.w,h*box.h,0,top+(doc.gameTop?gameHeight:0),540,camHeight);
+  cover(0,top+(doc.gameTop?0:camHeight),540,gameHeight,doc.gameFocus??.5,.5,doc.gameZoom??1);
  }else if(layout==='blur'||layout==='headline'||layout==='viral'||layout==='speaker'){
   ctx.filter='blur('+(doc.blur??22)+'px) brightness(.77)';cover(-24,-24,588,1008);ctx.filter='none';
   if(layout==='headline')fit(0,240,540,480);
@@ -433,7 +474,7 @@ function drawFrame(){
  const elapsed=elapsedAt(t,segments)/(doc.speed??1);
  const relevant=segments.some(p=>t>=p.start&&t<p.end);
  if(!relevant)return;
- const key=JSON.stringify([layout,doc.titleStyle,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
+ const key=JSON.stringify([layout,doc.gameTop,doc.titleStyle,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
  if(key!==captionPreview.key){
   const first=segments[0],last=segments.at(-1),cut=segments.some((p,i)=>i&&p.start>segments[i-1].end);
   const clip={...doc,layout,start:first.start,end:last.end};
@@ -471,7 +512,7 @@ function drawFrame(){
    ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect(safe.left+5-x,safe.top-y,540-safe.left-safe.right-10,h,12);ctx.fill();
   }
   lines.forEach((line,i)=>{
-   const lineY=hook?(i-(lines.length-1)/2)*(headline?size:33):-(lines.length-i-.5)*size;
+   const lineY=(hook||(!doc.captionBottom&&layout==='camera'&&doc.gameTop))?(i-(lines.length-1)/2)*(headline?size:33):-(lines.length-i-.5)*size;
    const text=line.replace(/\{[^}]*\}/g,'');
    const left=-ctx.measureText(text).width/2;
    if(!hook&&doc.captionOutline!==0){

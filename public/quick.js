@@ -105,7 +105,7 @@ function offerPreview(match){
  box.innerHTML=`<form class="grid" style="grid-template-columns:1fr">
  <h2>Maak een verticale clip</h2>
  <p data-about></p>
- <label>Beeld<select name="style"><option value="auto">Automatisch</option><option value="viral">Gameplay en facecam</option><option value="speaker">Spreker volgen</option><option value="blur">Volledig beeld met blur</option></select></label>
+ <label>Beeld<select name="style"><option value="auto">Automatisch</option><option value="viral">HypeVault · gameplay en facecam</option><option value="speaker">Spreker volgen</option><option value="blur">Volledig beeld met blur</option></select></label>
  <div data-short>
  <label>Jouw titel · wit en goud, hele clip<input name="intro" maxlength="90" placeholder="Wat valt jou op aan dit moment?"></label>
  <label>Ondertiteling<select name="speech"><option value="auto">Taal herkennen</option><option value="nl">Nederlands</option><option value="en">Engels</option><option value="off">Geen nieuwe ondertitels</option></select></label>
@@ -174,6 +174,7 @@ function offerPreview(match){
     revision:1,start:0,end:media.duration,segments,captions,layout,preset,hook,titleStyle:"gold",hookEnabled:!!hook,
     outputRatio:'9:16',safeZone:'tiktok',safeInset:24,captionSize:64,captionOutline:2,captionStyle:'bold',
     emphasis:true,wordsPerGroup:4,accent:'FFDE38',color:'FFFFFF',normalizeAudio:true,blur:24,
+    ...(layout==='viral'?{gameTop:true,gameZoom:1.32,captionSize:76,captionOutline:7,wordsPerGroup:3}:{}),
     reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches
    })});
    await freshState();box.close();studioOpen(draft.id);

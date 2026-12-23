@@ -20,7 +20,7 @@
 <h2>Twitch-archief</h2>
 <p>Kies tot zes streamers. Radar zoekt ook als ze offline zijn.</p>
 <div class="radarTools"><button class="primary" id="radarGo">Zoek in Twitch-archief</button>
-<label>Selectie<select id="humorOnly"><option value="mixed">Humor en spanning</option><option value="funny">Alleen humor</option><option value="any">Alle momenten</option></select></label>
+<label>Selectie<select id="humorOnly"><option value="mixed">Meespelen, spanning en humor</option><option value="funny">Alleen humor</option><option value="any">Alle momenten</option></select></label>
 <label>Duur<select id="radarLength"><option value="story">Automatisch per moment</option><option value="compact">Extra kort</option><option value="15-30">15–30 s</option></select></label>
 <label>Per streamer <select id="radarCount"><option value="auto" selected>Automatisch</option><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></label>
 <label><input id="radarAuto" type="checkbox"> Elk uur zoeken zolang de studio open is</label></div>
@@ -120,7 +120,7 @@
 <a href="#live" id="liveShortcut"><strong>Live volgen</strong><span id="liveHomeCount">Kanalen bekijken</span><span class="arrow52">↗</span></a>
 <a href="#batch"><strong>Opnames doorzoeken</strong><span>Twitch en YouTube</span><span class="arrow52">↗</span></a>
 <a href="#library"><strong>Mijn clips</strong><span>Bekijk, bewerk en exporteer</span><span class="arrow52">↗</span></a>
-</div><section id="humor52" class="panel"><div class="heading"><div><h2>Grappige momenten</h2><small>Laat Clipverse tot 15 concepten maken uit je Engelse YouTube-opnames.</small></div><button id="comedyGo">Zoek grappige momenten</button></div><button id="latestRound" hidden>Bekijk laatste ronde</button><div id="comedyStatus" role="status"></div></section>
+</div><section id="humor52" class="panel"><div class="heading"><div><h2>Momenten die blijven boeien</h2><small>Laat Clipverse tot 15 concepten maken uit je Engelse YouTube-opnames.</small></div><button id="comedyGo">Zoek sterke momenten</button></div><button id="latestRound" hidden>Bekijk laatste ronde</button><div id="comedyStatus" role="status"></div></section>
 <section id="currentWork" class="panel" hidden><h2>Nu bezig</h2><div id="jobs" aria-live="polite"></div></section>
 
 <section class="panel"><div class="heading"><h2>Verder bewerken</h2><a href="#library">Alle clips →</a></div><div id="recentClips" class="projectGrid"></div></section>
@@ -146,7 +146,7 @@
 <section class="view" id="mine" hidden><div class="heading"><h1>Alle bestanden</h1><button id="mineBin">Prullenbak</button><button data-addclip class="primary">Video toevoegen</button></div>
 <div class="actions"><label>Zoeken<input type="search" id="mineSearch" placeholder="Titel, maker of platform"></label><label>Sorteren<select id="mineSort"><option value="new">Nieuwste eerst</option><option value="old">Oudste eerst</option><option value="rank">Relevantie</option></select></label></div><div id="mineList" class="projectGrid mineGrid"></div></section>
 <section id="library" class="view" hidden><div class="heading"><h1>Mijn clips</h1><button class="primary" data-addclip><svg aria-hidden="true" class="cvIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg>Zelf clip toevoegen</button><button id="downloadAll">Download alles</button></div>
-<div class="actions"><label>Humorselectie<select id="roundFilter"><option value="">Alle clips</option></select></label><strong id="roundCount" role="status"></strong><button id="reviewRound" hidden>Planning bekijken</button></div>
+<div class="actions"><label>Momentselectie<select id="roundFilter"><option value="">Alle clips</option></select></label><strong id="roundCount" role="status"></strong><button id="reviewRound" hidden>Planning bekijken</button></div>
 <div class="actions"><label>Zoek een clip<input id="clipSearch" type="search"></label><button id="resetSearch">Zoekopdracht wissen</button></div><details class="sourceShelf"><summary>Bronvideo’s · opnieuw knippen</summary><label>Beschikbaarheid<select id="mineAvailability"><option value="">Alle bronnen</option><option value="link">Alleen link</option><option value="local">Lokaal beschikbaar</option><option value="missing">Lokaal bestand ontbreekt</option></select></label><div id="librarySources" class="projectGrid mineGrid"><p>Clips laden...</p></div></details><details class="panel libraryPanel"><summary>Filters en selectie</summary>
 <div class="filterRow" id="organizeFilters">
 

@@ -312,15 +312,19 @@ function localLines(source){
  const id=rows.at(-1)?.jobId;
  return rows.filter(t=>t.jobId===id).flatMap(t=>t.segments).sort((a,b)=>a.start-b.start);
 }
-function comedyPicks(source,events,hits,existing,batch=false,ranking){
+function comedyPicks(source,events,hits,existing,batch=false,ranking,mixed=false){
  const learning=require('./lib/learning');
  const model=learning.build(existing,learning.reports(DATA,existing,all('metric')),require('./lib/social-results').snapshot(DATA,all('growth')));
+ const rows=batch||mixed?events.length?comedySource.turns(events):localLines(source):[];
+ const extra=batch||mixed?require('./lib/interest').indexed(rows,source,existing,model):[];
  if(batch){
-  const pool=require('./lib/comedy-four').select(source,events.length?comedySource.turns(events):localLines(source),hits,existing,model);
+  const pool=require('./lib/comedy-four').select(source,rows,hits,existing,model);
+  pool.push(...extra);
   const {topics,learn}=ranking||five.context();
   return require('./lib/selection-five').rank(pool,source,topics,learn);
  }
- return require('./lib/comedy-picks').comedyPicks(source,events,hits,existing,events.length?[]:localLines(source),model);
+ const picks=require('./lib/comedy-picks').comedyPicks(source,events,hits,existing,events.length?[]:localLines(source),model);
+ return extra.length?[...picks,...extra].sort((a,b)=>b.score-a.score):picks;
 }
 function readIndex(source){
  try{
@@ -333,7 +337,7 @@ function readIndex(source){
  }catch{}
 }
 async function findComedy(job,source,signal){
- event(job,'Humorselectie','Engelse brontijden en lachmomenten ophalen.',3);
+ event(job,'Momentselectie','Engelse brontijden en reacties ophalen.',3);
  let index=readIndex(source);
  if(!index){
   let events=[];
@@ -342,7 +346,7 @@ async function findComedy(job,source,signal){
   const marks=comedySource.validatedMarkers(events,source.media.duration);
   if(!marks)return [];
   if(!marks.length&&events.length){
-   const dry=comedyPicks(source,events,[],all('clip').filter(c=>!c.trashedAt),job.comedyBatch);
+   const dry=comedyPicks(source,events,[],all('clip').filter(c=>!c.trashedAt),job.comedyBatch,undefined,job.options?.storyMix);
    if(dry.length){
     await fsp.writeFile(sourceFiles(source).hits,JSON.stringify({duration:source.media.duration,marked:true,hits:[]}));
     return dry;
@@ -353,7 +357,7 @@ async function findComedy(job,source,signal){
   index={events:marks.length?events:[],hits};
   if(hits.length)await fsp.writeFile(sourceFiles(source).hits,JSON.stringify({duration:source.media.duration,marked:!!marks.length,hits}));
  }
- return comedyPicks(source,index.events,index.hits,all('clip').filter(c=>!c.trashedAt),job.comedyBatch);
+ return comedyPicks(source,index.events,index.hits,all('clip').filter(c=>!c.trashedAt),job.comedyBatch,undefined,job.options?.storyMix);
 }
 async function repairSpeech(job,source,clip,signal,warnings){
  try{
@@ -383,7 +387,7 @@ async function composeComedy(job,source,candidate,signal,warnings){
  const verified=await repairSpeech(job,source,clip,signal,warnings);
  if(!verified)return null;
  clip.captions=require('./lib/situation').movieNames(verified,source.name);
- if(job.comedyBatch&&require('./lib/reaction-beats').intent(clip)){
+ if(job.comedyBatch&&!clip.interest&&require('./lib/reaction-beats').intent(clip)){
   event(job,'Beeldgrap','Passende stille reactie zoeken op Tenor.',74);
   clip.warnings=warnings;
   await require('./lib/reaction-beats').enrich(clip,all('clip'),signal);
@@ -428,7 +432,7 @@ async function analyze(job,source,options,signal){
     },job.id);
     job.highlights=job.clipIds.length;
     job.status='done';
-    event(job,job.highlights?'Gereed':'Geen nieuwe grap',job.highlights?job.highlights+(job.highlights===1?' clip':' clips')+' met bronondertiteling.':picks.length?'Geen nieuw moment dat aan de selectie voldoet.':'Geen nieuwe grap gevonden. Controleer of er Engelse ondertitels zijn.',100);
+    event(job,job.highlights?'Gereed':'Geen nieuwe grap',job.highlights?job.highlights+(job.highlights===1?' clip':' clips')+' met bronondertiteling.':picks.length?'Geen nieuw moment dat aan de selectie voldoet.':'Geen nieuw sterk moment gevonden. Controleer of er Engelse ondertitels zijn.',100);
     return;
    }
    event(job,'Lokale analyse','Geen bruikbare bronreacties. Verder met lokale herkenning.');
@@ -568,7 +572,16 @@ async function analyze(job,source,options,signal){
        }
       }
       if(job.radarAudit)job.radarAudit.afterHumor=pool.length;
-      event(job,options.storyMix?'Humor en spanning':'Humorcontrole',before+' kandidaten, '+pool.length+' met een reactie of ontknoping.');
+      event(job,options.storyMix?'Meespelen, spanning en humor':'Humorcontrole',before+' kandidaten, '+pool.length+' met een reactie of ontknoping.');
+     }
+     if(options.storyMix&&options.preset==='viral-streamer'){
+      const extra=require('./lib/interest').detect(usable,length,{motion:visuals,audience:source.signals?.audience})
+       .filter(p=>p.peak>=Math.max(startLimit,offset?margin:0)&&p.peak<Math.min(endLimit,offset+length<source.media.duration?length-margin:length)&&
+        p.score>=options.threshold&&!conflict(job,shifted(p))&&(!source.liveWindow||source.liveWindow.final||p.end<length-.25));
+      if(extra.length){
+       pool.push(...radar.rank(extra,anchor,offset,bias));
+       event(job,'Meespelen en spanning',extra.length+' momenten met een aanleiding, uitkomst en reactie.');
+      }
      }
      const sceneFor=candidate=>perScene?require('./public/framing').scene(samples,source.media.width*(source.media.sar||1)/source.media.height,candidate.start,candidate.end):{hostCamera,groupScene};
      if(options.fastLive&&source.liveWindow){
@@ -589,11 +602,12 @@ async function analyze(job,source,options,signal){
        (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
      if(options.fastLive&&source.liveWindow){
       if(source.temporary&&!long){
-       source.reviewHint=liveReview.candidate({lines:usable,hits:laughs||[],picks:[...candidates,...reactionsFound,...picked],
+       source.reviewHint=liveReview.candidate({lines:usable,
+        visual:options.storyMix?require('./lib/interest').visualTurns(visuals,levels,usable,source.signals?.audience):[],hits:laughs||[],picks:[...candidates,...reactionsFound,...picked],
         from:startLimit,duration:length,breaks:job.breaks});
       }
       const {contextualize}=require('./lib/live-context');
-      const scoped=candidates.filter(c=>c.peak>=startLimit+offset).map(c=>contextualize(c,usable.map(shifted),levels,visuals)).filter(Boolean);
+      const scoped=candidates.filter(c=>c.peak>=startLimit+offset).map(c=>c.interest?c:contextualize(c,usable.map(shifted),levels,visuals)).filter(Boolean);
       event(job,'Contextcontrole',scoped.filter(c=>c.contextAdded).length+' keer de aanleiding teruggehaald. '+(candidates.length-scoped.length)+' onduidelijke of oudere momenten overgeslagen.');
       candidates.splice(0,candidates.length,...scoped);
      }
@@ -775,6 +789,10 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
      if(plan)clip.hookAccent=creator+','+plan[1];
      clip.checkBeforeUse=true;
     }
+    if(candidate.interest&&source.media.width/source.media.height>1.45){
+     Object.assign(clip,{layout:'blur',inputMedia:source.media,shared:{x:0,w:1},trimFooter:0,captionBottom:0,titlePlacement:'overlay',checkBeforeUse:true});
+    }
+    if(candidate.interest)Object.assign(clip,{hook:candidate.hook,title:candidate.hook,hookAccent:candidate.hookAccent,kind:candidate.kind});
     clip.hookAccent=semanticAccent(clip.hook||'',source.creator,clip.hookAccent);
     if(clip.sensitive)clip.warnings.push('Controleer op privégegevens voordat je deze clip gebruikt.');
     if(!clip.hook)clip.warnings.push('Geen duidelijke titel in de eerste drie seconden. Kies een titel in de editor.');
@@ -1137,7 +1155,7 @@ app.post('/api/comedy-batch',(req,res)=>{
  const roundId=crypto.randomUUID(),ids=[];
  const plan=require('./lib/comedy-round').planRound(rows);
  for(const {source,picks} of plan){
-  const options=optionsFor({preset:'viral-streamer',humorOnly:true,selection:String(picks.length),range:'story',language:'en',threshold:58});
+  const options=optionsFor({preset:'viral-streamer',storyMix:true,selection:String(picks.length),range:'story',language:'en',threshold:58});
   const job=newJob({sourceId:source.id,type:'analyze',options,comedyBatch:true,roundId});
   schedule(job,signal=>analyze(job,source,options,signal),false);
   ids.push(job.id);
@@ -1410,10 +1428,11 @@ async function monitorStream(monitor,signal){
      status('live','Stream opnemen en afgeronde vensters analyseren.');
      const fast=monitor.options.fastLive||isFastGroup(monitor),step=fast?10:30,stride=fast?1:2;
      const size=fast?4:Math.ceil((monitor.options.duration+4)/step)+stride;
-     let captureEnd=base;
+     let captureEnd=base,analyzedTo=base;
      await ingest.capture(raw,dir,signal,6*3600,async(snapshot,start,end,final,historySeconds=0)=>{
       signal.throwIfAborted();
       const id=crypto.randomUUID(),file=path.join(DATA,'tmp','live-analysis',id+'.mp4');
+      if(fast)historySeconds=require('./lib/interest').historyLimit(historySeconds,base+start,analyzedTo);
       const source={...meta,id,file,temporary:true,name:meta.title,created:new Date().toISOString(),
        liveWindow:{monitorId:monitor.id,captureId,historySeconds,start:base+start,end:base+end,first:base+start<1,final}};
       const audience=liveAudience.get(monitor.id);
@@ -1427,7 +1446,7 @@ async function monitorStream(monitor,signal){
         reason=await require('./lib/live-five').screen(media,snapshot,end-start,source.signals?.audience?.some(a=>a.time>end-start-19),signal);
        }catch(e){signal.throwIfAborted();if(e.code==='CLIPVERSE_STORAGE')throw e;reason='Volledige analyse na audiofout'}
        // Check quiet exchanges periodically and keep the last reaction intact.
-       if(!reason&&!final&&monitor.scans>1&&monitor.scans%3!==0){await fsp.rm(snapshot,{force:true});return}
+       if(!reason&&!final&&monitor.scans>1&&monitor.scans%3!==0&&base+start+historySeconds<=analyzedTo+1){await fsp.rm(snapshot,{force:true});return}
        monitor.lastSignal=reason||'Gesprekscontrole';
        source.liveWindow.signal=monitor.lastSignal;
        save('monitor',monitor);
@@ -1441,6 +1460,7 @@ async function monitorStream(monitor,signal){
        db.exec('COMMIT');
       }catch(error){db.exec('ROLLBACK');await fsp.rm(file,{force:true});throw error;}
       await processLiveJob(job,source,signal);
+      if(job.status==='done')analyzedTo=base+end;
      },size,step,{lookback:fast?90:0,recordingDeadline:clock.signal,stride,check:disk.check,bufferSeconds:()=>fast?65:settings.bufferMinutes*60,
       skipped(seconds){monitor.skippedSeconds+=seconds;save('monitor',monitor);},
       progress(buffer,end){

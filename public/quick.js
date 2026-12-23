@@ -189,7 +189,7 @@ function offerPreview(match){
     revision:1,start:0,end:media.duration,segments,captions,layout,preset,hook,titlePoster:true,titleStyle:"vault",hookEnabled:!!hook,titlePlacement:"overlay",titleY:330,
     outputRatio:'9:16',safeZone:'tiktok',safeInset:24,captionSize:64,captionOutline:2,captionStyle:'bold',
     emphasis:true,wordsPerGroup:4,accent:'FFDE38',color:'FFFFFF',normalizeAudio:true,blur:24,
-    ...(layout==='viral'?{gameTop:false,titleY:768,gameZoom:1.32,captionSize:76,captionOutline:7,wordsPerGroup:3}:{}),
+    ...(layout==='viral'?{gameTop:false,titleY:768,gameZoom:1.32,preset:'viral-streamer',...clipverseCaptions.claughCaptions}:{}),
     reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches
    })});
    await freshState();box.close();studioOpen(draft.id);

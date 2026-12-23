@@ -810,7 +810,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
      }
     }
     if(!clip.hook||clip.sensitive||clip.unresolved)continue;
-    Object.assign(clip,{fastLive:true,captionStyle:'claugh',captionFont:'Arial Black',captionBottom:0,captionSize:100,captionOutline:8,accent:'FFF400',emphasis:true,wordsPerGroup:4,review:'pending'});
+    Object.assign(clip,{fastLive:true,...require('./lib/short-captions').claughCaptions,review:'pending'});
    }
    save('clip',clip);
    job.renderStarted ||= Date.now();
@@ -1563,6 +1563,7 @@ app.post('/api/clips/:id/sync-words',async(req,res)=>{
   clip.captions.every(c=>!c.manual&&(!c.language||c.language==='en')&&c.words?.length);
  const result=await enqueue(()=>check?repairSpeech(null,source,clip,controller.signal,warnings):
   syncWords(clip.captions,source,clip.start,clip.end,controller.signal,warnings));
+ if(!result)return res.status(422).json({error:'Spraak en ondertiteling wijken te veel af. Controleer de tekst in de editor. Je bestaande ondertiteling is behouden.'});
  const count=result.filter((c,i)=>c!==clip.captions[i]).length;
  res.json({captions:result,count,warnings});
 });

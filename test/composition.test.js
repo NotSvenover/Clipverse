@@ -82,9 +82,9 @@ test('HypeVault restores short highlighted groups after a repeated ASR word',()=
   assert.ok(title[0].text.includes('18E9FF')&&title[0].to===6);
   const words=events.filter(e=>e.style==='Caption');
   assert.equal(words.length,11);
+  assert.ok(words.some(word=>word.text.includes('00F4FF')));
   for(const word of words){
-   assert.ok(word.text.includes('38DEFF'));
-   assert.ok(word.text.replace(/\{[^}]*\}/g,'').replace(/\\N/g,' ').split(' ').length<=3);
+   assert.ok(word.text.replace(/\{[^}]*\}/g,'').replace(/\\N/g,' ').split(' ').length<=4);
   }
  }
  const clean={text:'Oh, yeah, they pulled out.',start:1,end:3,timing:'estimated'};
@@ -120,7 +120,7 @@ test('HypeVault facecam on top keeps the title on the seam and the captions over
  const events=captionsFor(clip).preview;
  assert.equal(studioOptions(clip,{}).titleY,768);
  assert.ok(events.some(e=>e.style==='Headline'&&e.to===17.9&&e.text.includes('540,768')));
- assert.ok(events.some(e=>e.style==='Caption'&&e.text.includes('540,1350')&&e.text.includes('Wait here.')));
+ assert.ok(events.some(e=>e.style==='Caption'&&e.text.includes('540,1196')&&e.text.includes('WAIT')&&e.text.includes('HERE.')));
  assert.ok(captionsFor({...clip,layout:'track'}).preview.some(e=>e.style==='Headline'&&e.text.includes('540,330')));
  assert.ok(captionsFor({...clip,titleY:632}).preview.some(e=>e.text.includes('540,632')));
 });

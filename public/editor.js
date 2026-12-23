@@ -367,7 +367,7 @@ for(const el of settings){
     next.layout='fit';next.hookEnabled=false;
    }
    if(key==='captionStyle'){
-    if(value==='claugh')Object.assign(next,{captionFont:'Arial Black',captionSize:100,captionOutline:8,captionBottom:0,wordsPerGroup:4,accent:'FFF400',emphasis:true});
+    if(value==='claugh')Object.assign(next,clipverseCaptions.claughCaptions);
     else next.captionSize=value==='minimal'?50:76;
    }
    if(['cropX','cropY','zoom'].includes(key)&&next.layout!=='camera')next.layout='manual';

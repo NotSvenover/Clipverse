@@ -9,7 +9,7 @@ const words=text.split(' ').map((text,i)=>({text,start:i/2,end:(i+1)/2}));
 const source={start:0,end:4,captions:[{text,start:0,end:4,words}]};
 
 for(const [preset,count,accent] of [
- ['viral-streamer',3,'38DEFF'],['speaker',4,'FFE77A'],['podcast',6],
+ ['viral-streamer',4,'00F4FF'],['speaker',4,'FFE77A'],['podcast',6],
  ['clean',5],['funny',3],['high-energy',2,'52EFFF'],['original',0]
 ]){
  test(preset+' behoudt het teksttempo en de markering in de editor en export',()=>{
@@ -23,7 +23,9 @@ for(const [preset,count,accent] of [
   for(const cue of preview)assert.ok(ass.includes(cue.text));
   const plain=cue=>cue.text.replace(/\{[^}]*\}/g,'').replace(/\\N/g,' ');
   if(preset==='viral-streamer'){
-   // Reveal only spoken words while keeping the three-word groups.
+   // Reveal only spoken words while keeping the four-word groups.
+   assert.equal(saved.captionStyle,'claugh');
+   assert.match(ass,/Style: Caption,Arial Black/);
    assert.equal(preview.length,words.length);
    for(const [i,cue] of preview.entries()){
     assert.equal(cue.from,words[i].start);
@@ -34,7 +36,8 @@ for(const [preset,count,accent] of [
    assert.equal(plain(preview[0]),words.slice(0,count).map(w=>w.text).join(' ').toUpperCase());
    assert.equal([...new Set(preview.map(plain))].join(' '),text.toUpperCase());
   }
-  if(accent)assert.ok(preview.every(cue=>cue.text.includes('\\1c&H'+accent+'&')));
+  if(preset==='viral-streamer')assert.ok(preview.some(cue=>cue.text.includes(accent)));
+  else if(accent)assert.ok(preview.every(cue=>cue.text.includes('\\1c&H'+accent+'&')));
   else assert.doesNotMatch(ass,/\\1c&H/);
  });
 }

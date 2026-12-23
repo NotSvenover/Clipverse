@@ -52,7 +52,17 @@ test('Select an answered question repeated after laughter, rejecting ordinary in
  assert.equal(contrasts(lines,'Creator',20).length,1);
  assert.equal(contrasts(lines.filter(l=>!l.laugh),'Creator',20).length,0);
  const source={creator:'Creator',media:{duration:20}};
- const picks=comedyPicks(source,[],[],[],lines,()=>2);
+ for(const hits of [[],[{time:6,score:.8}],[{time:8.2,score:.1}],[{time:12,score:.9}]]){
+  assert.equal(comedyPicks(source,[],hits,[],lines,()=>2).some(p=>p.dialogueContrast),false);
+ }
+ const reaction=[{time:8.4,score:.55}];
+ const picks=comedyPicks(source,[],reaction,[],lines,()=>2);
+ const selected=picks.find(p=>p.dialogueContrast);
+ assert.ok(selected.score<80);
+ assert.doesNotMatch(selected.hook,/twice|same question/);
+ const rejected={...selected,review:'rejected',sourceId:'one',captions:[]};
+ assert.equal(comedyPicks({...source,id:'one'},[],reaction,[rejected],lines,()=>2).length,0);
+ assert.ok(comedyPicks({...source,id:'two'},[],reaction,[rejected],lines,()=>2).length);
  assert.equal(picks.find(p=>p.dialogueContrast).learningAdjustment,2);
- assert.equal(comedyPicks(source,[],[],[{captions:lines}],lines,()=>2).filter(p=>p.dialogueContrast).length,0);
+ assert.equal(comedyPicks(source,[],reaction,[{captions:lines}],lines,()=>2).filter(p=>p.dialogueContrast).length,0);
 });

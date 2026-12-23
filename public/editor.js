@@ -141,7 +141,7 @@ studioPreset.onchange=()=>{
  const preset=studioPresets[studioPreset.value];
  if(activeDraft()&&preset)editDoc(doc=>Object.assign(doc,preset.settings,{preset:studioPreset.value}));
 };
-const defaults={titleTint:'claugh',titlePoster:false,fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
+const defaults={hideCutaway:false,titleTint:'claugh',titlePoster:false,fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
 const drafts=new Map(), browserSelection=new Set(), projectSelection=new Set(), trashSelection=new Set();
 let current=null, mode='edit', selectedPart=0, windowStart=0, windowEnd=0, drag=null, waveRequest=null, projectScope='';
 const tabId=(()=> {

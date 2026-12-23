@@ -28,3 +28,26 @@ test('avoid static and excessively short images',()=>{
 test('avoid a second reference over an existing callback',()=>{
  assert.equal(intent({kind:'Referentiegrap',dialogueContrast:true}),undefined);
 });
+
+test('CLAUGH reveals only spoken words and keeps the lower line yellow',()=>{
+ const {captionsFor}=require('../lib/short-captions');
+ const words=['TAKE','A','CARD'].map((text,i)=>({text,start:i*.3,end:(i+1)*.3}));
+ const clip={start:0,end:2,captionStyle:'claugh',captionSize:100,accent:'FFF400',emphasis:true,captions:[{start:0,end:.9,text:'TAKE A CARD',words}]};
+ const {preview,ass}=captionsFor(clip);
+ assert.match(ass,/Style: Caption,Arial Black/);
+ assert.equal(preview.length,3);
+ assert.doesNotMatch(preview[0].text,/CARD/);
+ assert.ok(preview[2].text.includes('\\N{\\1c&H00F4FF&}CARD'));
+ assert.match(captionsFor(clip,{at:0,length:1,web:true}).preview[2].text,/540,1310/);
+ assert.equal(captionsFor({...clip,hideCaptions:true}).preview.length,0);
+});
+test('extending a web reaction preserves the original source window and clip end',t=>{
+ const {placement}=require('../lib/cutaways');
+ t.mock.method(require('../lib/reaction-search'),'resolve',()=> 'test.mp4');
+ const clip={start:0,end:9,layout:'blur',captions:[{start:1,end:2}],cutaway:{id:'tenor:test',after:1,length:1.375,seek:0}};
+ assert.equal(placement(clip).length,1.375);
+ const insert=placement({...clip,cutawayExtra:1.16});
+ assert.equal(insert.sourceLength,1.375);
+ assert.equal(insert.length,2.535);
+ assert.equal(placement({...clip,cutawayExtra:1.16,end:4}).length,1.16);
+});

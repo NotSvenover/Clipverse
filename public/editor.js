@@ -141,7 +141,7 @@ studioPreset.onchange=()=>{
  const preset=studioPresets[studioPreset.value];
  if(activeDraft()&&preset)editDoc(doc=>Object.assign(doc,preset.settings,{preset:studioPreset.value}));
 };
-const defaults={hideCutaway:false,titleTint:'claugh',titlePoster:false,fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
+const defaults={cutawayExtra:0,hideCutaway:false,titleTint:'claugh',titlePoster:false,fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
 const drafts=new Map(), browserSelection=new Set(), projectSelection=new Set(), trashSelection=new Set();
 let current=null, mode='edit', selectedPart=0, windowStart=0, windowEnd=0, drag=null, waveRequest=null, projectScope='';
 const tabId=(()=> {
@@ -366,7 +366,10 @@ for(const el of settings){
    if(key==='outputRatio'&&value!=='9:16'&&next.layout==='headline'){
     next.layout='fit';next.hookEnabled=false;
    }
-   if(key==='captionStyle')next.captionSize=value==='minimal'?50:76;
+   if(key==='captionStyle'){
+    if(value==='claugh')Object.assign(next,{captionFont:'Arial Black',captionSize:100,captionOutline:8,captionBottom:0,wordsPerGroup:4,accent:'FFF400',emphasis:true});
+    else next.captionSize=value==='minimal'?50:76;
+   }
    if(['cropX','cropY','zoom'].includes(key)&&next.layout!=='camera')next.layout='manual';
    if(key==='blur'&&next.layout!=='headline')next.layout='blur';
   };
@@ -634,8 +637,10 @@ function drawFrame(){
    ctx.fillStyle='#101010';rows.forEach((s,i)=>ctx.fillText(s,0,(i-(rows.length-1)/2)*size));
    ctx.restore();continue;
   }
-  const dynamic=!hook&&doc.captionProfile==='dynamic';
+  const centered=!hook&&doc.captionStyle==='claugh';
+  const dynamic=!centered&&!hook&&doc.captionProfile==='dynamic';
   if(dynamic){const scale=.98+.02*growth;ctx.scale(scale,scale);}
+  else if(centered)ctx.scale(.82,1);
   else if(!hook)ctx.scale(.83+.04*growth,.96+.04*growth);
   if(headline&&doc.titleStyle==='vault'){
    ctx.font=(size/1.3)+'px VaultTitle, Arial';
@@ -679,20 +684,20 @@ function drawFrame(){
    }
    ctx.restore();continue;
   }
-  ctx.font='bold '+size+'px "'+(hook?'Arial':doc.captionFont||'Arial')+'"';
+  ctx.font=(centered?'italic bold ':'bold ')+size+'px "'+(hook?'Arial':doc.captionFont||'Arial')+'"';
   ctx.textBaseline='middle';ctx.textAlign='left';ctx.lineJoin='round';
   if(hook&&!headline){
    const h=lines.length*33+18;
    ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect(safe.left+5-x,safe.top-y,540-safe.left-safe.right-10,h,12);ctx.fill();
   }
   lines.forEach((line,i)=>{
-   const lineY=(hook||(!doc.captionBottom&&layout==='camera'&&(doc.gameTop||clipverseCaptions.goldTitle(doc)||doc.preset==='viral-streamer')))?(i-(lines.length-1)/2)*(headline?size:33):-(lines.length-i-.5)*size;
+   const lineY=centered?(i-(lines.length-1)/2)*size*1.1:(hook||(!doc.captionBottom&&layout==='camera'&&(doc.gameTop||clipverseCaptions.goldTitle(doc)||doc.preset==='viral-streamer')))?(i-(lines.length-1)/2)*(headline?size:33):-(lines.length-i-.5)*size;
    const text=line.replace(/\{[^}]*\}/g,'');
    const left=-ctx.measureText(text).width/2;
    if(!hook&&doc.captionOutline!==0){
     ctx.strokeStyle='#000';ctx.lineWidth=doc.captionOutline??7;ctx.strokeText(text,left,lineY);
    }
-   if(dynamic||headline){
+   if(dynamic||headline||centered){
     ctx.shadowColor='rgba(0,0,0,.68)';ctx.shadowBlur=3;ctx.shadowOffsetY=2;
    }
    let offset=left;

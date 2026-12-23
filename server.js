@@ -78,9 +78,12 @@ const restart=require('./lib/update-restart').restartControl(app,{
 app.use((req,res,next)=>{const origin=req.get('origin'); if(origin&&!(testRun&&/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)&&origin==='http://'+req.get('host'))&&!['http://127.0.0.1:3212','http://localhost:3212','http://127.0.0.1:3211','http://127.0.0.1:3213'].includes(origin)) return res.status(403).json({error:'Andere origin geweigerd'});res.set('X-Content-Type-Options','nosniff'); next();});
 app.use(express.json({limit:'2mb'}));
 require('./lib/calendar').register(app,{DATA,get,save});
+const dataAccount=testRun||process.env.CLIPVERSE_TEST_DATA?require('./lib/accounts').accounts(async()=>({}),async()=>{throw Error()}):require('./lib/accounts').accounts();
+const five=require('./lib/five').register(app,{all,get,save,DATA,account:dataAccount,enabled:!testRun&&!process.env.CLIPVERSE_TEST_DATA});
+const liveFive=require('./lib/live-five').register(app,{all,get,save,inspect:ingest.inspect,launch:launchMonitor,monitors,limit:()=>settings.channels,stopping:()=>restart.stopping()||!ready,optionsFor});
 const publishing=require('./lib/publish').register(app,{get,save,all,DATA,probe:media.probe,port:testRun?0:3212,
  canPoll:()=>ready&&!restart.stopping(),
- account:testRun||process.env.CLIPVERSE_TEST_DATA?require('./lib/accounts').accounts(async()=>({}),async()=>{throw Error()}):undefined});
+ account:dataAccount});
 const twitchAccess=testRun||process.env.CLIPVERSE_TEST_DATA?null:require('./lib/twitch-access').access();
 if(twitchAccess)app.post('/api/twitch/connect',twitchAccess.connect);
 require('./lib/discovery').register(app,{get,save,all},twitchAccess?.get);
@@ -125,7 +128,7 @@ async function drain(){
  try{
   while(queue.length){
    const next=queue.filter(q=>!ordering.get(q.id)?.paused)
-    .sort((a,b)=>(ordering.get(b.id)?.priority||0)-(ordering.get(a.id)?.priority||0))[0];
+    .sort((a,b)=>(ordering.get(b.id)?.priority??(activeAnalysis.get(b.id)?.options?.fastLive?1:0))-(ordering.get(a.id)?.priority??(activeAnalysis.get(a.id)?.options?.fastLive?1:0)))[0];
    if(!next)break;
    queue.splice(queue.indexOf(next),1);
    await next.run();
@@ -211,7 +214,7 @@ function optionsFor(body={}){
  const limits={...Object.fromEntries(Array.from({length:30},(_,i)=>[i+1,i+1])),all:Infinity,auto:5};
  const range=['story','compact','auto','10-15','15-30','30-60','60-90','90-180'].includes(body.range)?body.range:'';
  const duration=range==='story'?60:range==='compact'?45:range==='auto'?60:range?Number(range.split('-')[1]):Math.min(180,Math.max(5,Number(body.duration)||30));
- return {storyMix:body.storyMix===true&&body.humorOnly!==true,humorOnly:body.humorOnly===true,asr:body.asr!==false,reducedMotion:body.reducedMotion===true,language:['nl','en'].includes(body.language)?body.language:'auto',
+ return {fastLive:body.fastLive===true,storyMix:body.storyMix===true&&body.humorOnly!==true,humorOnly:body.humorOnly===true,asr:body.asr!==false,reducedMotion:body.reducedMotion===true,language:['nl','en'].includes(body.language)?body.language:'auto',
    duration,range,threshold:Math.min(100,Math.max(0,Number(body.threshold)||0)),
    selection:Object.hasOwn(limits,body.selection)?body.selection:'auto',style:body.style==='minimal'?'minimal':'bold',preset:['context','speaker','auto','gaming','podcast','talking','reaction','funny','clean','original','high-energy','viral-streamer'].includes(body.preset)?body.preset:'auto', limits};
 }
@@ -308,10 +311,14 @@ function localLines(source){
  const id=rows.at(-1)?.jobId;
  return rows.filter(t=>t.jobId===id).flatMap(t=>t.segments).sort((a,b)=>a.start-b.start);
 }
-function comedyPicks(source,events,hits,existing,batch=false){
+function comedyPicks(source,events,hits,existing,batch=false,ranking){
  const learning=require('./lib/learning');
  const model=learning.build(existing,learning.reports(DATA,existing,all('metric')),require('./lib/social-results').snapshot(DATA,all('growth')));
- if(batch)return require('./lib/comedy-four').select(source,events.length?comedySource.turns(events):localLines(source),hits,existing,model);
+ if(batch){
+  const pool=require('./lib/comedy-four').select(source,events.length?comedySource.turns(events):localLines(source),hits,existing,model);
+  const {topics,learn}=ranking||five.context();
+  return require('./lib/selection-five').rank(pool,source,topics,learn);
+ }
  return require('./lib/comedy-picks').comedyPicks(source,events,hits,existing,events.length?[]:localLines(source),model);
 }
 function readIndex(source){
@@ -443,7 +450,7 @@ async function analyze(job,source,options,signal){
      if(source.media.audio){
       const audio=await media.run([...input,'-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
       const features=media.audioFeatures(audio.data);levels=features.levels;pulses=intelligence.bursts(features.samples);
-      if(options.preset==='viral-streamer'&&(options.humorOnly||['compact','story','auto'].includes(options.range))){
+      if(options.preset==='viral-streamer'&&(options.fastLive||options.humorOnly||['compact','story','auto'].includes(options.range))){
        speechSamples=features.samples;
        try{laughs=await require('./lib/laughter').scan(features.samples,signal)}
        catch{signal.throwIfAborted();warnings.push('Lachdetectie mislukt. Selectie gebruikt de overige signalen.')}
@@ -479,7 +486,7 @@ async function analyze(job,source,options,signal){
      event(job,'Highlightselectie','Beeld, audio en transcriptgrenzen combineren.');
      const shifted=segment=>({...segment,start:offset+segment.start,end:offset+segment.end,...(segment.words?{words:segment.words.map(word=>({...word,start:offset+word.start,end:offset+word.end}))}:{})});
      const startLimit=source.liveWindow && !source.liveWindow.first ? options.duration*.35+2 : 0;
-     const endLimit=source.liveWindow && !source.liveWindow.final ? length-options.duration*.65-2 : length;
+     const endLimit=source.liveWindow && !source.liveWindow.final ? length-(options.fastLive?4:options.duration*.65+2) : length;
      let samples=[];
      if(faces.available()){
       try{samples=await faces.track(source.file,source.media,offset,offset+length,signal,true,1,false,prepared)||[];}
@@ -491,11 +498,11 @@ async function analyze(job,source,options,signal){
      const stats=intelligence.frameStats(frames.data);
      const reference=options.range==='story'?require('./lib/reference-timing').profile(source.creator):null;
      const picked=intelligence.inspect({storyMix:options.storyMix&&options.preset==='viral-streamer',audit,reference,guardInsets:options.preset==='viral-streamer',margin:anchor?2:0,excluded:job.breaks?.filter(x=>x.confirmed),levels,visuals,frames:stats,
-      segments:usable,semantics,duration:length,target:options.duration,range:options.range,threshold:options.threshold,offset,
+      segments:usable,semantics,duration:length,target:options.duration,range:options.fastLive?'compact':options.range,threshold:options.threshold,offset,
       startLimit:Math.max(startLimit,offset?margin:0),endLimit:Math.min(endLimit,offset+length<source.media.duration?length-margin:length),faces:samples,pulses,
       hasChat:sourceSignals?.hasChat,audience:sourceSignals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))});
      const reactionsFound=require('./lib/laughter').moments(laughs,usable,length,speechSamples);
-     if(options.range==='story'&&reactionsFound.length){
+     if((options.range==='story'||options.fastLive)&&reactionsFound.length){
       for(let i=0;i<picked.length;i++)picked[i]=require('./lib/laughter').reward(picked[i],reactionsFound);
      }
      const ranked=options.preset==='viral-streamer'?gameplayMoments(picked,visuals,options.threshold,offset):picked;
@@ -533,7 +540,7 @@ async function analyze(job,source,options,signal){
       event(job,'Radarselectie',radar.summary(job.radarAudit));
      }
      let model;
-     if(options.preset==='viral-streamer'&&(strict||options.range==='story')){
+     if(options.preset==='viral-streamer'&&(strict||options.range==='story'||options.fastLive)){
       const learning=require('./lib/learning'),history=all('clip');
       model=learning.build(history,learning.reports(DATA,history,all('metric')),require('./lib/social-results').snapshot(DATA,all('growth')));
      }
@@ -560,6 +567,19 @@ async function analyze(job,source,options,signal){
       event(job,options.storyMix?'Humor en spanning':'Humorcontrole',before+' kandidaten, '+pool.length+' met een reactie of ontknoping.');
      }
      const sceneFor=candidate=>perScene?require('./public/framing').scene(samples,source.media.width*(source.media.sar||1)/source.media.height,candidate.start,candidate.end):{hostCamera,groupScene};
+     if(options.fastLive&&source.liveWindow){
+      const turns=require('./lib/comedy-four').select({...source,media:{...source.media,duration:length}},usable,laughs||[],[]);
+      if(turns.length)event(job,'Livegesprek',turns.length+' extra kandidaten uit de dialoog.');
+      for(const p of turns){
+       if(p.peak<startLimit||p.peak>endLimit||(!source.liveWindow.final&&p.end>length-.25)||conflict(job,shifted(p)))continue;
+       // The live path already has ASR and performs word alignment below.
+       pool.push({...p,sourceComedy:false,fastTitle:p.hook,reviewVersion:5});
+      }
+     }
+     if(options.fastLive&&model)for(const p of pool){
+      p.learningAdjustment=model(p.end-p.start,!!p.components?.laughter,segments,p.start);
+      p.score+=p.learningAdjustment;
+     }
      const candidates=pool.filter(p=>options.preset!=='viral-streamer'||!require('./lib/inset-video').brokenScene(samples.slice(Math.ceil(p.start),Math.ceil(p.end)))).map(candidate=>({...shifted(candidate),...(options.preset==='viral-streamer'?{...sceneFor(candidate),radar:!!anchor}:{}),peak:offset+candidate.peak,
       captions:(candidate.laughCut||candidate.review4?candidate.captions:segments).filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
        (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
@@ -644,6 +664,12 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
   if(!clip.trashedAt && clip.export && !job.clipIds.includes(clip.id))job.clipIds.push(clip.id);
  }
  let accepted=[];
+ if(live&&options.fastLive){
+  const {topics,learn}=five.context();
+  const votes=all('clip').filter(c=>c.editorialFeedback?.momentVerdict);
+  candidates=require('./lib/selection-five').rank(candidates,source,topics,learn,true,votes);
+  limit=1;
+ }
  for(const candidate of candidates.sort((a,b)=>b.score-a.score)){
   if(conflict(job,candidate))continue;
   
@@ -765,6 +791,17 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
    if(['auto','context','speaker'].includes(options.preset))Object.assign(clip,{captionProfile:'dynamic',captionOutline:0,
     color:'FFFFFF',accent:'FFDE38',emphasis:true,wordsPerGroup:5,captionSize:options.style==='minimal'?50:62,
     reducedMotion:options.reducedMotion});
+   }
+   if(live&&options.fastLive){
+    if(candidate.fastTitle){
+     Object.assign(clip,{hook:candidate.fastTitle,title:candidate.fastTitle,hookAccent:candidate.hookAccent});
+     if(candidate.dialogueContrast&&source.media.width/source.media.height>1.45){
+      const {data}=await media.run(['-ss',String(clip.start),'-i',source.file,'-t',String(clip.end-clip.start),'-vf','fps=2,scale=320:180','-an','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],undefined,undefined,undefined,signal);
+      Object.assign(clip,{layout:'blur',inputMedia:source.media,titleY:300,trimFooter:Math.min(.18,comedySource.outlinedFooter(data))});
+     }
+    }
+    if(!clip.hook||clip.sensitive||clip.unresolved)continue;
+    Object.assign(clip,{fastLive:true,captionStyle:'claugh',captionFont:'Arial Black',captionBottom:0,captionSize:100,captionOutline:8,accent:'FFF400',emphasis:true,wordsPerGroup:4,review:'pending'});
    }
    save('clip',clip);
    job.renderStarted ||= Date.now();
@@ -1031,7 +1068,7 @@ app.post('/api/sources',upload.single('video'),async(req,res,next)=>{
   save('source',source);res.status(201).json({id:source.id});
  }catch(e){if(req.file)await fsp.unlink(req.file.path).catch(()=>{});next(e);}
 });
-require('./lib/viral-feed').register(app,DATA,{getTwitch:twitchAccess?.get,store:{
+const refreshTrends=require('./lib/viral-feed').register(app,DATA,{getTwitch:twitchAccess?.get,store:{
  load:()=>get('viral-feed-cache','viral-feed')?.snapshot,
  save:snapshot=>save('viral-feed',{id:'viral-feed-cache',snapshot})
 }});
@@ -1071,9 +1108,10 @@ app.post('/api/comedy-batch',(req,res)=>{
  const candidates=all('source').filter(s=>s.platform==='YouTube'&&s.creator&&s.media?.audio&&s.media.duration>=180&&!s.trashedAt&&!s.temporary&&!s.liveWindow&&
   !/league of legends/i.test(s.name)&&!/^nl/i.test(s.language)&&ingest.captionKey(s.url)&&fs.existsSync(s.file)&&!active.some(j=>j.sourceId===s.id));
  const existing=all('clip');
+ const ranking=five.context();
  const rows=candidates.map(source=>{
   const index=readIndex(source);
-  const picks=index&&comedyPicks(source,index.events,index.hits,existing,true);
+  const picks=index&&comedyPicks(source,index.events,index.hits,existing,true,ranking);
   return {source,picks,rank:picks?(picks[0]?.score||0):60};
  });
  rows.sort((a,b)=>b.rank-a.rank||count(a.source)-count(b.source)||Number(cached(b.source))-Number(cached(a.source))||String(b.source.created).localeCompare(String(a.source.created)));
@@ -1254,6 +1292,11 @@ async function processLiveJob(job,source,signal){
   db.prepare("DELETE FROM records WHERE kind='source' AND id=?").run(source.id);
  }
 }
+function isFastGroup(m){
+ const group=get('live-five','live-five');
+ return group?.until>Date.now()&&group.names.some(n=>m.url==='https://www.twitch.tv/'+n);
+}
+function fastOptions(){return optionsFor({fastLive:true,preset:'viral-streamer',storyMix:true,language:'en',selection:'1',threshold:58,duration:26})}
 async function monitorStream(monitor,signal){
  const clock=resources.monitoringClock(monitor.resumeUntil?(monitor.resumeUntil-Date.now())/60000:monitor.minutes??null);
  const active=AbortSignal.any([signal,clock.signal]);
@@ -1274,6 +1317,7 @@ async function monitorStream(monitor,signal){
     monitor.lastProbeAt=new Date().toISOString();
     monitor.meta=meta;
     if(meta.liveStatus!=='live'){
+     if(monitor.groupRun){status('done','Kanaal is offline. Opnameplek vrijgegeven.');return}
      monitor.streamStartedAt=null;monitor.broadcastId=null;
      if(['video','replay','processing'].includes(meta.liveStatus)&&monitor.kind!=='channel'){
       status('done','De uitzending is afgelopen of de link verwijst naar een opname.');return;
@@ -1283,6 +1327,11 @@ async function monitorStream(monitor,signal){
      acquired=meta.platform+':'+(meta.broadcastId||meta.originalUrl);
      if(broadcasts.has(acquired)){
       status('reconnecting','Deze uitzending wordt al via een andere link opgenomen.');
+      await delay(12000,undefined,{signal:active});continue;
+     }
+     if(broadcasts.size>=settings.channels){
+      if(monitor.groupRun){status('done','Alle opnameplekken in gebruik.');return}
+      status('waiting','Wacht op een vrije opnameplek.');
       await delay(12000,undefined,{signal:active});continue;
      }
      broadcasts.set(acquired,monitor.id);
@@ -1295,8 +1344,8 @@ async function monitorStream(monitor,signal){
       uptimeEstimated:!meta.broadcastStarted});
      dir=await fsp.mkdtemp(path.join(rolling,'hls-'));
      status('live','Stream opnemen en afgeronde vensters analyseren.');
-     const overlap=Math.ceil((monitor.options.duration+4)/30);
-     const size=overlap+2;
+     const fast=monitor.options.fastLive||isFastGroup(monitor),step=fast?10:30,stride=fast?1:2;
+     const size=fast?4:Math.ceil((monitor.options.duration+4)/step)+stride;
      let captureEnd=base;
      await ingest.capture(raw,dir,signal,6*3600,async(snapshot,start,end,final)=>{
       signal.throwIfAborted();
@@ -1307,16 +1356,28 @@ async function monitorStream(monitor,signal){
       if(audience?.captureId===captureId)source.signals={hasChat:true,audience:audience.peaks
        .filter(peak=>peak.time>=base+start&&peak.time<base+end)
        .map(peak=>({...peak,time:peak.time-base-start}))};
+      if(fast){
+       monitor.scans=(monitor.scans||0)+1;
+       let reason;
+       try{
+        reason=await require('./lib/live-five').screen(media,snapshot,end-start,source.signals?.audience?.some(a=>a.time>end-start-19),signal);
+       }catch(e){signal.throwIfAborted();if(e.code==='CLIPVERSE_STORAGE')throw e;reason='Volledige analyse na audiofout'}
+       // Check quiet exchanges periodically and keep the last reaction intact.
+       if(!reason&&!final&&monitor.scans>1&&monitor.scans%3!==0){await fsp.rm(snapshot,{force:true});return}
+       monitor.lastSignal=reason||'Gesprekscontrole';
+       source.liveWindow.signal=monitor.lastSignal;
+       save('monitor',monitor);
+      }
       await fsp.rename(snapshot,file);
       db.exec('BEGIN');
       let job;
       try{
        save('source',source);
-       job=newJob({type:'live',window:source.liveWindow,sourceId:id,name:source.name,options:monitor.options,monitorId:monitor.id});
+       job=newJob({type:'live',window:source.liveWindow,sourceId:id,name:source.name,options:fast?fastOptions():monitor.options,monitorId:monitor.id});
        db.exec('COMMIT');
       }catch(error){db.exec('ROLLBACK');await fsp.rm(file,{force:true});throw error;}
       await processLiveJob(job,source,signal);
-     },size,30,{recordingDeadline:clock.signal,stride:2,check:disk.check,bufferSeconds:()=>settings.bufferMinutes*60,
+     },size,step,{recordingDeadline:clock.signal,stride,check:disk.check,bufferSeconds:()=>fast?65:settings.bufferMinutes*60,
       skipped(seconds){monitor.skippedSeconds+=seconds;save('monitor',monitor);},
       progress(buffer,end){
       if(clock.signal.aborted&&!signal.aborted&&monitor.status==='live'&&!monitor.detail.startsWith('Opname klaar.'))status('live','Opname klaar. Laatste clips monteren.');
@@ -1332,6 +1393,7 @@ async function monitorStream(monitor,signal){
     }
    }catch(error){
     if(active.aborted)break;
+    if(monitor.groupRun&&error.code!=='CLIPVERSE_STORAGE'){status('failed','Groepscontrole probeert dit kanaal later opnieuw.');return}
     if(/login|sign in|premium|subscriber|private|DRM|not available in your country|members.only/i.test(error.message)){
      monitor.enabled=false;status('failed',error.message);return;
     }
@@ -1435,7 +1497,7 @@ app.post('/api/monitors/:id/chat',(req,res)=>{
 app.post('/api/monitors/:id/stop',(req,res)=>{
  const monitor=get(req.params.id,'monitor'),controller=monitors.get(req.params.id);
  if(!monitor||(!controller&&!monitor.enabled&&!monitor.resumeUntil))return res.sendStatus(404);
- monitor.enabled=false;delete monitor.resumeUntil;
+ liveFive.exclude(monitor);monitor.enabled=false;delete monitor.resumeUntil;
  monitorStatus(monitor,controller?'stopping':'stopped','Monitoring gestopt.');
  controller?.abort();res.json(monitor);
 });
@@ -2030,6 +2092,16 @@ async function startManaged(options){
  ready=false;
  await recover(options.updating);
  ready=true;
+ if(!testRun&&!process.env.CLIPVERSE_TEST_DATA){
+  let nextTrend=0;
+  const tick=()=>{if(ready&&!restart.stopping()){
+   if(Date.now()>nextTrend&&get('live-five','live-five')?.until>Date.now()){
+    nextTrend=Date.now()+30*60000;
+    void refreshTrends('auto').catch(e=>console.warn('Trends',e.message));
+   }
+   void liveFive.tick();void five.tick().catch(e=>console.warn('Meetmoment',e.message))}};
+  tick();setInterval(tick,60000).unref();
+ }
  // Catch exports made by the previous running version exactly once.
  if(desktopRoot){
   const marker=path.join(DATA,'desktop-library.pending');

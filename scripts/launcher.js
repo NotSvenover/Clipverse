@@ -51,10 +51,14 @@ async function startWorker() {
    await studio.startManaged({
     installation, instance, updating: process.env.CLIPVERSE_WORKER_UPDATING === '1',
     connected: () => !supervisor.destroyed,
-    shutdown: () => server.close(() => {
-     studio.db.close();
-     process.exit(exitForUpdate);
-    })
+    shutdown: () => {
+     // restartControl has drained API work. A stalled browser socket can still block close.
+     server.close(() => {
+      studio.db.close();
+      process.exit(exitForUpdate);
+     });
+     setTimeout(() => server.closeAllConnections(), 2000).unref();
+    }
    });
   })().catch(error => {
    console.error('CLIPVERSE kon niet starten:', error.message);

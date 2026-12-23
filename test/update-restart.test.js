@@ -48,7 +48,7 @@ test('Windows-launcher herstart alleen de eigen studio na een actieve upload', {
   method: 'POST', headers: {'Content-Type': 'application/json', Origin: base, ...headers},
   body: JSON.stringify(body), signal: AbortSignal.timeout(3000)
  });
- let upload, stop;
+ let upload, stop, stalled;
  const launcherEnv = ['CLIPVERSE_TEST_RUN', 'CLIPVERSE_TEST_PORT', 'CLIPVERSE_TEST_DATA'];
  const previousEnv = Object.fromEntries(launcherEnv.map(key => [key, process.env[key]]));
  try {
@@ -101,12 +101,17 @@ test('Windows-launcher herstart alleen de eigen studio na een actieve upload', {
   assert.equal((await (await send({cancel: true})).json()).phase, 'idle');
 
   assert.equal((await send({confirm: true})).status, 202);
+  stalled = require('node:net').connect(port, '127.0.0.1');
+  await require('node:events').once(stalled, 'connect');
+  stalled.on('error', () => stalled.destroy());
+  stalled.write('GET / HTTP/1.1\r\nHost: localhost\r\n');
   upload.end(body.subarray(split));
   const sourceId = await uploaded;
   const afterUpload = await until(async () => {
    const current = await state();
    return current?.instance !== first.instance && current?.available && current;
   });
+  assert.ok(stalled.destroyed);
   // Create an editable project through the same studio API.
   const draftResponse = await fetch(base + '/api/sources/' + sourceId + '/draft', {
    method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'
@@ -152,7 +157,7 @@ test('Windows-launcher herstart alleen de eigen studio na een actieve upload', {
    assert.deepEqual(await fs.readFile(source.file), original);
   } finally { read.close(); }
  } finally {
-  upload?.destroy();
+  stalled?.destroy(); upload?.destroy();
   await stop?.();
   for (const key of launcherEnv) {
    if (previousEnv[key] === undefined) delete process.env[key];

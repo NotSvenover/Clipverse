@@ -1,0 +1,60 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const live=require('../lib/live-five');
+const {tiktok,due}=require('../lib/five');
+const {features,rank,topics,weights}=require('../lib/selection-five');
+const H=3600000;
+test('fast screening ignores one spike, accepts a laugh cluster or a chat peak',()=>{
+ const audio=new Float32Array(160000);
+ audio.fill(.6,0,4000);
+ assert.equal(live.trigger(audio,[]),null);
+ assert.ok(live.trigger(audio,[{score:.4,time:1},{score:.3,time:1.5}]));
+ assert.ok(live.trigger(audio,[],true));
+ audio.fill(.6,4000,8000);assert.ok(live.trigger(audio,[]));
+ assert.throws(()=>live.channels(['not/a/channel']));
+ assert.deepEqual(live.channels(['Ron','ron']),['ron']);
+});
+test('offline channels do not consume slots and stopping a group leaves an existing monitor alone',async()=>{
+ const saved=new Map(),routes={},calls=[],monitors=new Map([['old',new AbortController()]]);
+ const save=(k,x)=>saved.set(x.id,{...x,k});
+ save('monitor',{id:'old',url:'https://www.twitch.tv/old',status:'offline'});
+ const api=live.register({get(){},post:(p,cb)=>routes[p]=cb},{save,get:id=>saved.get(id),all:k=>[...saved.values()].filter(x=>x.k===k),inspect:async url=>({meta:{liveStatus:url.endsWith('first')?'offline':'live'}}),monitors,stopping:()=>false,limit:()=>1,optionsFor:x=>x,launch:m=>{calls.push(m);monitors.set(m.id,new AbortController());save('monitor',{...m,status:'live'})}});
+ routes['/api/live-five']({body:{names:['first','second','third'],minutes:5}},{json(){}});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(calls.length,1);assert.equal(calls[0].options.fastLive,true);
+ assert.equal(api.summary().channels[2].state,'waiting');
+ api.stop();assert.ok(monitors.get(calls[0].id).signal.aborted);assert.ok(!monitors.get('old').signal.aborted);
+});
+test('watch only matching public post, no backfilling missed observations',()=>{
+ const row={platform:'TikTok',status:'studio',videoId:'12345678901234567',clip:'clip1',at:new Date(0).toISOString()};
+ for(const hour of [1,6,24,72]){
+  const slots=due([row,row],[],hour*H);
+  assert.equal(slots.length,1);assert.equal(slots[0].hour,hour);
+  assert.deepEqual(due([row],slots,hour*H),[]);
+ }
+ assert.deepEqual(due([row],[],15*H),[]);
+ const data={__DEFAULT_SCOPE__:{'webapp.video-detail':{itemInfo:{itemStruct:{id:row.videoId,createTime:1,stats:{playCount:500,collectCount:'7'}}}}}};
+ const html='<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">'+JSON.stringify(data)+'</script>';
+ assert.equal(tiktok(html,row.videoId).saves,7);
+ assert.equal(tiktok(html,row.videoId).likes,null);
+ assert.throws(()=>tiktok(html,'other'));
+});
+test('topic boost requires matching context and never rescues a missing reaction',()=>{
+ const manual={terms:['card trick'],until:1000};
+ const source={creator:'Test'},recent=topics([{category:'Streams',published:new Date(0).toISOString(),title:'old trend',creator:'old',views:1e6}],manual,300);
+ assert.deepEqual(topics([],manual,1001),[]);
+ assert.deepEqual(topics([{category:'Streams',published:new Date(0).toISOString(),title:'old trend',creator:'old',views:1e6}],null,60*H),[]);
+ const item={start:0,end:10,peak:5,score:75,hook:'Card trick',captions:[{text:'uh',start:0,end:.4},{text:'Can you pick a card?',start:1.3,end:3},{text:'No way',start:5,end:7}]};
+ assert.equal(rank([item],source,recent).length,0);
+ const [best]=rank([{...item,replyEvidence:'No way'}],source,recent);
+ assert.equal(best.selection5.topic,'card trick');
+ assert.ok(best.openingTrimmed&&features(best).strong);assert.equal(best.end,10);
+ assert.equal(item.start,0);
+});
+test('compare at 24 hours within one platform and subtract private shares',()=>{
+ const clips=Array.from({length:6},(_,id)=>({id,kind:id<3?'a':'b'}));
+ const data=clips.map(({id})=>({clip:id,platform:'tiktok',hour:24,views:500,likes:10,comments:0,saves:0,shares:id<3?10:0,ownShares:id<3?10:0}));
+ assert.deepEqual(weights(data,clips),{a:0,b:0});
+ assert.deepEqual(weights(data.slice(1),clips),{});
+ assert.deepEqual(weights(data.map(r=>({...r,ownShares:0})),clips),{a:2,b:-2});
+});

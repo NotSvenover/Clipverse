@@ -1,0 +1,65 @@
+(()=>{
+ const el=id=>document.getElementById(id);
+ let config;
+ const list=()=>Array.from(new Set(el('names5').value.toLowerCase().split(/[\s,]+/).filter(Boolean).map(n=>n.replace(/^@/,''))));
+ async function live(){
+  const s=await api('/api/live-five'),on=s.until>Date.now();
+  if(!el('names5').dataset.init||on)el('names5').value=s.names.join(', ');
+  el('names5').dataset.init='1';
+  for(const id of ['names5','hours5','pick5'])el(id).disabled=on;
+  el('stop5').hidden=!on;el('start5').hidden=on;
+  el('status5').textContent=on?'Actief tot '+new Date(s.until).toLocaleTimeString('nl-NL')+' · maximaal '+s.limit+' gelijktijdige opnames':'Groep uit. Losse monitors staan hieronder.';
+  const words={offline:'offline',waiting:'wacht op plek',connecting:'verbinden',live:'live',error:'controle mislukt',reconnecting:'opnieuw verbinden',paused:'gepauzeerd'};
+  el('channels5').replaceChildren(...(on?s.channels:[]).map(c=>{
+   const a=document.createElement('span');a.className='badge';a.textContent=c.name+' · '+(words[c.state]||'controleren')+(c.scans?' · '+c.scans+' scans':'')+(c.reason?' · '+c.reason:'')+(c.skipped?' · '+c.skipped+' s gemist':'');return a;
+  }));
+  const clips=(state?.clips||[]).filter(c=>c.fastLive&&exported(c)&&Date.now()-Date.parse(c.created)<24*3600000).slice(0,5);
+  const badge=el('fresh5');
+  const unseen=clips.filter(c=>Date.parse(c.created)>Number(sessionStorage.getItem('seen5')||0));
+  badge.hidden=!unseen.length;
+  badge.textContent=unseen.length+' nieuwe liveclip'+(unseen.length===1?'':'s')+' bekijken →';
+  badge.onclick=()=>{sessionStorage.setItem('seen5',String(Date.now()));badge.hidden=true;location.hash='batch'};
+  for(const id of ['fastClips','ready5']){
+   const box=el(id),key=JSON.stringify(clips.map(c=>[c.id,c.revision]))+on;
+   if(box.dataset.key===key)continue;
+   box.dataset.key=key;
+   box.textContent=clips.length?'':on?'De groep is actief. Nieuwe concepten verschijnen hier.':'Nog geen snelle liveclips van de afgelopen 24 uur.';
+   for(const c of clips){
+    const button=document.createElement('button');button.className='project';
+    button.textContent=when(c.created)+' · '+(c.hook||c.title)+' · '+(c.selection5?.reason||'Reactie')+' → Bekijken';
+    button.dataset.edit=c.id;box.append(button);
+   }
+  }
+ }
+ function render(data){
+  if(!config){
+   el('gap5').value=data.terms.join('\n');el('handle5').value=data.handle;el('track5').checked=data.track;
+  }
+  config=data;
+  const rows=(id,lines,empty)=>{const box=el(id);box.textContent=lines.length?'':empty;
+   for(const s of lines){const p=document.createElement('p');p.textContent=s;box.append(p)}};
+  rows('trendItems',data.topics.filter(x=>!x.manual).slice(0,6).map(x=>x.creator+' · '+x.title+' · '+x.rate+' views/u '+(x.measured?'gemeten':'geschat')),'Geen recente trends gevonden.');
+  rows('metrics5',data.results.map(x=>[x.title||x.video,x.platform,x.hour+' u',x.error||[x.views+' views',(x.likes??'–')+' likes',(x.comments??'–')+' reacties',(x.saves??'–')+' bewaard',(x.organic??'–')+' gedeeld'].join(' · ')].join(' · ')),'Nog geen meetmomenten. Een streepje betekent dat een getal ontbreekt.');
+ }
+ function bind(id,status,fn){
+  el(id).onclick=async()=>{el(id).disabled=true;
+   try{await fn()}catch(e){el(status).textContent=e.message}finally{el(id).disabled=false}
+  };
+ }
+ bind('pick5','status5',()=>{el('names5').value=JSON.parse(localStorage.getItem('cv.twitch.channels')||'[]').join(', ')});
+ bind('start5','status5',async()=>{await post('/api/live-five',{names:list(),minutes:60*+el('hours5').value});await live()});
+ bind('stop5','status5',async()=>{await post('/api/live-five',{stop:true});await live()});
+ bind('trendReload','trendStatus',async()=>{
+  el('trendStatus').textContent='Openbare bronnen controleren…';
+  const feed=await api('/api/viral?refresh=auto');render(await api('/api/five'));
+  el('trendStatus').textContent=feed.successful?'Trends bijgewerkt.':'Geen nieuwe gegevens, vorige meting behouden.';
+ });
+ for(const [button,note] of [['saveGap5','trendStatus'],['saveTrack5','metricNote5']])bind(button,note,async()=>{
+  const data=await post('/api/five',{terms:el('gap5').value.split('\n').map(s=>s.trim()).filter(Boolean),handle:el('handle5').value.trim().replace(/^@/,''),track:el('track5').checked,keepTerms:button==='saveTrack5'});
+  render(data);el(note).textContent='Opgeslagen.';
+ });
+ const refresh=()=>api('/api/five').then(render).catch(error);
+ refresh();live().catch(error);
+ setInterval(()=>{if(!document.hidden){live().catch(error)}},8000);
+ setInterval(()=>{if(!document.hidden)refresh()},60000);
+})();

@@ -8,7 +8,8 @@ const lines=['What is your talent?', 'Apparently I sound like a big dog.', 'When
 test('library only chooses complete phrases, preferring the longest match',()=>{
  assert.equal(match('A BIG dog!',assets).id,'local:big-dog');
  assert.equal(match('doghouse',assets),undefined);
- assert.ok(library().some(x=>x.id==='stock:tent'));
+ assert.ok(library(undefined,true).some(x=>x.id==='stock:tent'));
+ assert.ok(!library().some(x=>x.id==='stock:tent'));
 });
 test('a visual reference needs a setup, a follow-up and a matching local video',()=>{
  const [c]=comparisons(lines,10,assets);
@@ -38,9 +39,8 @@ test('existing callbacks do not get covered by an extra picture',()=>{
  assert.equal(illustration(c,assets).tag,'big dog');
  assert.equal(illustration({...c,kind:'Referentiegrap'},assets),undefined);
 });
-test('automatic selection can find a stock comparison without source-specific timings',()=>{
+test('rejected stock comparisons are available for old edits only',()=>{
  const r=lines.map(l=>({...l,text:l.text.replace('big dog','tent')}));
- const [c]=select({id:'s',media:{duration:11}},r,[],[]);
- assert.equal(c.cutaway.tag,'tent');
- assert.deepEqual(select({id:'s',media:{duration:11}},r,[],[c]),[]);
+ assert.deepEqual(comparisons(r,11,library().filter(x=>x.id.startsWith('stock:'))),[]);
+ assert.equal(comparisons(r,11,library(undefined,true).filter(x=>x.id.startsWith('stock:')))[0].cutaway.tag,'tent');
 });

@@ -561,7 +561,10 @@ async function analyze(job,source,options,signal){
       for(let i=pool.length-1;i>=0;i--){
        const reason=require('./lib/comedy').evidence(pool[i],segments,laughs)||(options.storyMix&&require('./lib/story-arc').response(pool[i],segments,laughs));
        if(!reason)pool.splice(i,1);
-       else pool[i].comedyReason=reason;
+       else {
+        pool[i].comedyReason=reason;
+        if(options.fastLive)pool[i].liveLaugh=(laughs||[]).some(h=>h.score>=.32&&h.time>=pool[i].peak&&h.time<Math.min(pool[i].end,pool[i].peak+3));
+       }
       }
       if(job.radarAudit)job.radarAudit.afterHumor=pool.length;
       event(job,options.storyMix?'Humor en spanning':'Humorcontrole',before+' kandidaten, '+pool.length+' met een reactie of ontknoping.');
@@ -1420,7 +1423,8 @@ function interruptForRestart(){
  for(const [id,controller] of monitors){
   if(controller.signal.aborted)continue;
   const m=get(id,'monitor');
-  if(m)save('restart-monitor',{id:'resume-'+id,monitorId:id,until:m.resumeUntil??(m.minutes==null?null:m.startedAt+m.minutes*60000)});
+  // The group poller will reclaim its own channels on a managed restart.
+  if(m&&!(m.groupRun&&m.minutes==null))save('restart-monitor',{id:'resume-'+id,monitorId:id,until:m.resumeUntil??(m.minutes==null?null:m.startedAt+m.minutes*60000)});
   controller.abort(restartReason);
  }
  for(const controller of controllers.values())controller.abort(restartReason);
@@ -2090,6 +2094,7 @@ function createServer(){
 async function startManaged(options){
  lifecycle=options;
  ready=false;
+ liveFive.startup(options.updating);
  await recover(options.updating);
  ready=true;
  if(!testRun&&!process.env.CLIPVERSE_TEST_DATA){

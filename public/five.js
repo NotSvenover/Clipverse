@@ -8,7 +8,7 @@
   el('names5').dataset.init='1';
   for(const id of ['names5','hours5','pick5'])el(id).disabled=on;
   el('stop5').hidden=!on;el('start5').hidden=on;
-  el('status5').textContent=on?'Actief tot '+new Date(s.until).toLocaleTimeString('nl-NL')+' · maximaal '+s.limit+' gelijktijdige opnames':'Groep uit. Losse monitors staan hieronder.';
+  el('status5').textContent=on?(s.untilShutdown?'Actief tot pc uitgaat':'Actief tot '+new Date(s.until).toLocaleTimeString('nl-NL'))+' · maximaal '+s.limit+' gelijktijdige opnames':'Groep uit. Losse monitors staan hieronder.';
   const words={offline:'offline',waiting:'wacht op plek',connecting:'verbinden',live:'live',error:'controle mislukt',reconnecting:'opnieuw verbinden',paused:'gepauzeerd'};
   el('channels5').replaceChildren(...(on?s.channels:[]).map(c=>{
    const a=document.createElement('span');a.className='badge';a.textContent=c.name+' · '+(words[c.state]||'controleren')+(c.scans?' · '+c.scans+' scans':'')+(c.reason?' · '+c.reason:'')+(c.skipped?' · '+c.skipped+' s gemist':'');return a;
@@ -47,7 +47,7 @@
   };
  }
  bind('pick5','status5',()=>{el('names5').value=JSON.parse(localStorage.getItem('cv.twitch.channels')||'[]').join(', ')});
- bind('start5','status5',async()=>{await post('/api/live-five',{names:list(),minutes:60*+el('hours5').value});await live()});
+ bind('start5','status5',async()=>{await post('/api/live-five',{names:list(),untilShutdown:el('hours5').value==='session',minutes:60*+el('hours5').value||null});await live()});
  bind('stop5','status5',async()=>{await post('/api/live-five',{stop:true});await live()});
  bind('trendReload','trendStatus',async()=>{
   el('trendStatus').textContent='Openbare bronnen controleren…';

@@ -58,3 +58,27 @@ test('compare at 24 hours within one platform and subtract private shares',()=>{
  assert.deepEqual(weights(data.slice(1),clips),{});
  assert.deepEqual(weights(data.map(r=>({...r,ownShares:0})),clips),{a:2,b:-2});
 });
+
+test('live rejects everyday answers and loud sales chatter, preserves jokes and real challenges',()=>{
+ const pick={start:0,end:10,peak:5,score:97,components:{responseSignal:true,audioChange:95,visualChange:80},comedyReason:'Vraag met hoorbare reactie'};
+ function count(text,extra={}){
+  const captions=text.map((text,i)=>({start:i*3,end:i*3+2,text}));
+  return rank([{...pick,captions,...extra}],{},[],{},true).length;
+ }
+ assert.equal(count(['Can I get a selfie?','Sure.','Oh my god.'],{storyArc:true}),0);
+ assert.equal(count(['Can you sign it?','Here you go.','Have a great day.']),0);
+ assert.equal(count(['Can we start?','Sold it out!','What the hell?'],{liveLaugh:true}),0);
+ assert.equal(count(['Can you beat me?','Try again.','You won!'],{storyArc:true}),1);
+ assert.equal(count(['Take a card.','You broke your camera?','Hello?'],{turnEvidence:'camera',replyEvidence:'Hello?',shareReason:'disappeared'}),1);
+ assert.equal(count(['Is that your brother?','What do you mean?','He is my dad.']),1);
+});
+test('session lives through managed update but ends on cold start',async()=>{
+ const saved=new Map(),routes={},calls=[],monitors=new Map();
+ const save=(k,x)=>saved.set(x.id,{...x,k});
+ const api=live.register({get(){},post:(p,cb)=>routes[p]=cb},{save,get:id=>saved.get(id),all:k=>[...saved.values()].filter(x=>x.k===k),inspect:async()=>({meta:{liveStatus:'live'}}),monitors,stopping:()=>false,limit:()=>1,optionsFor:x=>x,launch:m=>{calls.push(m);monitors.set(m.id,new AbortController());save('monitor',{...m,status:'live'})}});
+ routes['/api/live-five']({body:{names:['one'],untilShutdown:true}},{json(){}});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(calls[0].minutes,null);
+ api.startup(true);assert.equal(api.summary().untilShutdown,true);
+ api.startup(false);assert.equal(api.summary().until,0);assert.ok(monitors.get(calls[0].id).signal.aborted);
+});

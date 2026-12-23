@@ -27,3 +27,16 @@ test('Vault manual accents, all-white choice and legacy subtitles remain indepen
  assert.deepEqual(subs('vault'),subs('story'));
  assert.ok(titles({titleStyle:'story'}).every(e=>!e.text.includes('TikTok Sans')));
 });
+
+test('CLAUGH exports a single trailing emoji in colour and previews it for the full clip',()=>{
+ for(const icon of ['💀','😭']){
+  const input={...clip,hook:'CaseOh doesn’t trust this hypnotist '+icon};
+  const {preview,ass}=captionsFor(input);
+  const icons=preview.filter(c=>c.style==='TitleEmoji');
+  assert.equal(icons.length,1);
+  assert.equal(icons[0].to,input.end);
+  assert.ok(icons[0].x+icons[0].size<930);
+  assert.ok(ass.includes('\\p1}')&&!ass.includes(icon));
+  assert.equal(captionsFor({...input,hookEnabled:false}).preview.some(c=>c.style==='TitleEmoji'),false);
+ }
+});

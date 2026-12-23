@@ -11,9 +11,74 @@ class Studio : Form {
     readonly Label status = new() { Text = "CLIPVERSE   /   Studio openen…", Dock = DockStyle.Fill,
         TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.Lavender, Font = new Font("Segoe UI", 18) };
     [STAThread]
-    static void Main() {
+    static void Main(string[] args) {
+        bool background = args.Contains("--tray");
+        using var wake = new EventWaitHandle(false, EventResetMode.AutoReset,
+            @"Local\Clipverse.Studio.Show." + Environment.UserName, out bool first);
+        if (!first) {
+            if (!background) wake.Set();
+            return;
+        }
         ApplicationConfiguration.Initialize();
-        Application.Run(new Studio());
+        using var studio = new Studio();
+        using var poll = new System.Windows.Forms.Timer { Interval = 250 };
+        poll.Tick += (_,_) => { if (wake.WaitOne(0)) studio.RestoreStudio(); };
+        poll.Start();
+        studio.FormClosed += (_,_) => Application.ExitThread();
+        if (!background) studio.Show();
+        else {
+            // Create the message loop target without showing or focusing the window.
+            _ = studio.Handle;
+            studio.BeginInvoke(new Action(studio.StartStudio));
+        }
+        Application.Run();
+    }
+
+    readonly NotifyIcon tray = new();
+    readonly ContextMenuStrip menu = new();
+    readonly System.Windows.Forms.Timer refresh = new() { Interval = 15000 };
+    readonly HttpClient stats = new(new HttpClientHandler {AllowAutoRedirect=false, UseProxy=false}) { Timeout = TimeSpan.FromSeconds(4) };
+    bool exiting, started, ready, checking;
+    FormWindowState previous = FormWindowState.Maximized;
+
+    void RestoreStudio() {
+        if (!Visible || WindowState == FormWindowState.Minimized) WindowState = previous;
+        Show();
+        Activate();
+    }
+
+    async Task RefreshLive() {
+        if (!ready || checking || IsDisposed) return;
+        checking = true;
+        try {
+            using var json = JsonDocument.Parse(await stats.GetStringAsync(Home+"/api/live-five"));
+            var root = json.RootElement;
+            var channels = root.GetProperty("channels").EnumerateArray().ToArray();
+            int Count(string value) => channels.Count(c => c.TryGetProperty("state", out var state) && state.GetString()==value);
+            var active = root.GetProperty("until").GetInt64() > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var text = active ? $"{Count("live")+Count("waiting")} live · {channels.Length} kanalen · {Count("waiting")} wachten" : "Livegroep uit";
+            if (active && Count("error")>0) text += $" · {Count("error")} fouten";
+            if (!IsDisposed) tray.Text = "Clipverse Studio · " + text;
+        } catch (Exception) {
+            if (!IsDisposed) tray.Text = "Clipverse Studio · Status tijdelijk niet beschikbaar";
+        } finally { checking = false; }
+    }
+
+    async void StartStudio() {
+        if (started) return;
+        started = true;
+        try {
+            await OpenStudio();
+            if (IsDisposed) return;
+            ready = true;
+            refresh.Start();
+            await RefreshLive();
+        } catch(Exception e) {
+            if (!IsDisposed) {
+                status.Text = "Clipverse kon niet starten.\n" + e.Message;
+                tray.Text = "Clipverse Studio · Opstarten mislukt";
+            }
+        }
     }
 
     Studio() {
@@ -25,9 +90,30 @@ class Studio : Form {
         Controls.Add(status);
         Controls.Add(web);
         status.BringToFront();
-        Shown += async (_,_) => {
-            try { await OpenStudio(); }
-            catch(Exception e) { if(!IsDisposed) status.Text = "Clipverse kon niet starten.\n" + e.Message; }
+        tray.Icon = Icon;
+        tray.Text = "Clipverse Studio · Starten…";
+        menu.Items.Add("Clipverse openen", null, (_,_) => RestoreStudio());
+        menu.Items.Add("Live volgen", null, (_,_) => {
+            RestoreStudio();
+            if (ready) web.CoreWebView2.Navigate(Home+"/#live");
+        });
+        menu.Items.Add("App afsluiten (taken blijven draaien)", null, (_,_) => { exiting = true; Close(); });
+        tray.ContextMenuStrip = menu;
+        tray.DoubleClick += (_,_) => RestoreStudio();
+        tray.Visible = true;
+        refresh.Tick += async (_,_) => await RefreshLive();
+        Shown += (_,_) => StartStudio();
+        Resize += (_,_) => {
+            if (WindowState != FormWindowState.Minimized) previous = WindowState;
+        };
+        FormClosing += (_,e) => {
+            if (!exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); }
+        };
+        FormClosed += (_,_) => {
+            refresh.Dispose();
+            stats.Dispose();
+            tray.Dispose();
+            menu.Dispose();
         };
     }
 
@@ -61,7 +147,7 @@ class Studio : Form {
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Clipverse","WebView");
         await web.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null,dir));
         void External(string url) {
-            if(Uri.TryCreate(url,UriKind.Absolute,out var uri) && (uri.Scheme=="https" || uri.AbsoluteUri=="http://localhost:4007/"))
+            if(Uri.TryCreate(url,UriKind.Absolute,out var uri) && uri.Scheme=="https")
                 Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});
         }
         web.CoreWebView2.NavigationStarting += (_,e) => {

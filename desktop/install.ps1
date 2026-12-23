@@ -13,3 +13,12 @@ foreach ($folder in 'DesktopDirectory','Programs') {
     $link.IconLocation = "$app\Clipverse.exe,0"
     $link.Save()
 }
+
+# Retire only the shortcut pointing at this project's old browser launcher.
+$legacy = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'start-clipverse.lnk'
+if (Test-Path -LiteralPath $legacy -PathType Leaf) {
+    $oldLink = $ws.CreateShortcut($legacy)
+    if ($oldLink.TargetPath -eq (Join-Path $root 'start-clipverse.cmd') -and !$oldLink.Arguments) {
+        Remove-Item -LiteralPath $legacy
+    }
+}

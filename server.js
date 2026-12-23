@@ -309,19 +309,9 @@ function localLines(source){
  return rows.filter(t=>t.jobId===id).flatMap(t=>t.segments).sort((a,b)=>a.start-b.start);
 }
 function comedyPicks(source,events,hits,existing){
- const used=new Set(existing.flatMap(c=>phrases(c.captions||[])));
- const lines=events.length?[]:localLines(source);
- const picks=events.length?comedySource.select(events,hits,source):[...require('./lib/punchlines').punchlines(lines,source.media.duration,source.creator),...localReactions(lines,hits,source.media.duration)];
- return picks.filter(c=>!phrases(c.captions).some(p=>used.has(p))&&!existing.some(k=>k.sourceId===source.id&&k.export&&intelligence.duplicate(k,c))).map(c=>{
-  const suggested=situation(c.captions,source.creator,source.name);
-  const title=c.kind&&!(suggested?.strength>=4)?undefined:suggested;
-  const trimmed=c.kind?c:relevantCut(c);
-  const bonus=(c.kind?12:0)+(c.exchange?7:0)+(trimmed!==c?6:0);
-  const score=Math.min(99,Math.round(42+c.score*1.6+(title?.strength||0)*3+bonus));
-  const hookAccent=semanticAccent(title?.hook||c.hook||'',source.creator,title?.hookAccent||c.hookAccent);
-  return {...trimmed,...title,hookAccent,score,sourceComedy:true,components:{responseSignal:true},categories:['Funny','Reaction'],
-   explanation:c.kind?'Humorselectie · '+c.kind:c.localSpeech?'Lokale spraak en reactie in de audio.':'Opbouw en reactie rond een lachmoment.',quoteKey:c.captions.map(r=>r.text).join(' ').toLowerCase()};
- }).sort((a,b)=>b.score-a.score);
+ const learning=require('./lib/learning');
+ const model=learning.build(existing,learning.reports(DATA,existing,all('metric')),require('./lib/social-results').snapshot(DATA,all('growth')));
+ return require('./lib/comedy-picks').comedyPicks(source,events,hits,existing,events.length?[]:localLines(source),model);
 }
 function readIndex(source){
  try{
@@ -529,7 +519,7 @@ async function analyze(job,source,options,signal){
      let model;
      if(options.preset==='viral-streamer'&&(strict||options.range==='story')){
       const learning=require('./lib/learning'),history=all('clip');
-      model=learning.build(history,learning.reports(DATA,history,all('metric')),require('./lib/social-results').snapshot(DATA));
+      model=learning.build(history,learning.reports(DATA,history,all('metric')),require('./lib/social-results').snapshot(DATA,all('growth')));
      }
      if(model&&options.range==='story'){
       for(let i=0;i<pool.length;i++)pool[i]=require('./lib/comedy').tune(pool[i],{segments,laughs,levels,visuals,offset,model});
@@ -823,7 +813,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
  let result,quality;
  const fixes=[...(adaptive?.warnings||[])];
  const encode=async()=>{
-  result=await media.render(source.file,{...clip,layout,tracking,shared:adaptive?.shared,camera:adaptive?.camera??(layout==='camera'?clip.camera:undefined),inset:adaptive?.inset,inputMedia:source.media},stage,undefined,signal);
+  result=await media.render(source.file,{...clip,layout,tracking,shared:adaptive?.shared??(clip.dialogueContrast&&layout==='blur'?clip.shared:undefined),camera:adaptive?.camera??(layout==='camera'?clip.camera:undefined),inset:adaptive?.inset,inputMedia:source.media},stage,undefined,signal);
   quality=await checkRender(path.join(stage,video),clip,source.media,signal);
  };
  try{
@@ -848,7 +838,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
   const latest=get(clip.id,'clip');
   if(latest?.trashedAt||latest?.revision!==baseRevision)return false;
   const framing=layout==='track'&&tracking?{points:tracking.points,cuts:tracking.cuts,interval:tracking.interval}:null;
-  const meta={revision,encoder:result.encoder,layout,framing,shared:adaptive?.shared,camera:adaptive?.camera??(layout==='camera'?clip.camera:undefined),inset:adaptive?.inset,sourceSegments,speed,faceCoverage:adaptive?.coverage??tracking?.coverage??null,
+  const meta={revision,encoder:result.encoder,layout,framing,shared:adaptive?.shared??(clip.dialogueContrast&&layout==='blur'?clip.shared:undefined),camera:adaptive?.camera??(layout==='camera'?clip.camera:undefined),inset:adaptive?.inset,sourceSegments,speed,faceCoverage:adaptive?.coverage??tracking?.coverage??null,
    sceneChanges:adaptive?.sceneChanges??null,speakerSamples:adaptive?.speakerSamples??null,warnings:qualityWarnings,needsReview:qualityWarnings.length>0,media:info,seconds:(Date.now()-begun)/1000};
   if(preview){
    const file='preview-'+video;

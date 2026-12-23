@@ -21,3 +21,38 @@ test('Link only unambiguous platform IDs with a valid export and respect unlink'
  for(const calendar of [[k,k],[{...k,platform:'TikTok'}],[{...k,videoId:'123456789ac'}]])assert.equal(linkReports([r],calendar,clips)[0].clipId,undefined);
  assert.equal(linkReports([{...r,unlinked:true}],[k],clips)[0].clipId,undefined);
 });
+test('Exclude personal shares across updated snapshots without subtracting twice',()=>{
+ const {snapshot,organic}=require('../lib/social-results');
+ const {measurement}=require('../lib/goals');
+ const input={...rows[0],shares:3,ownShares:3,title:'Test',video:'1234567890123456789',ret3:44,ret10:19};
+ const r=measurement(input);
+ const folder=require('node:path').join(__dirname,'not-present');
+ const latest=snapshot(folder,[{...r,at:1},{...r,at:2,shares:4,ownShares:undefined}]);
+ assert.equal(latest.length,1);
+ assert.equal(organic(latest[0]),1);
+ assert.equal(organic(r),0);
+ assert.equal(organic({...r,shares:1}),0);
+ assert.throws(()=>measurement({...input,ownShares:4}));
+ assert.throws(()=>measurement({...input,ret3:105}));
+});
+test('Opening pressure adapts from retention and rewards a clear prompt only with enough data',()=>{
+ const group=rows.map(r=>({...r,studio:{ret:{3:40,10:25}}}));
+ const prompt=[{start:10,end:12,text:'What happened here?'}];
+ assert.equal(build([],[],group.slice(0,2))(12,true,prompt,10),0);
+ assert.equal(build([],[],group)(12,true,prompt,10),2);
+ assert.equal(build([],[],group)(12,true,prompt,5),-2);
+ const strong=group.map(r=>({...r,studio:{ret:{3:75,10:47}}}));
+ assert.equal(build([],[],strong)(12,true,prompt,10),0);
+ assert.equal(feedback(group.map(r=>({...r,likes:4,saves:r.seconds<20?5:0}))).preferred,'short');
+});
+test('Select an answered question repeated after laughter, rejecting ordinary introductions and duplicate phrases',()=>{
+ const {comedyPicks}=require('../lib/comedy-picks');
+ const lines=['How are you?', 'I am good thanks.', 'I wanted to ask you something.', '', 'How are you?'].map((text,i)=>({text,start:2*i,end:2*i+1.4,laugh:!text}));
+ const contrasts=require('../lib/contrast').contrasts;
+ assert.equal(contrasts(lines,'Creator',20).length,1);
+ assert.equal(contrasts(lines.filter(l=>!l.laugh),'Creator',20).length,0);
+ const source={creator:'Creator',media:{duration:20}};
+ const picks=comedyPicks(source,[],[],[],lines,()=>2);
+ assert.equal(picks.find(p=>p.dialogueContrast).learningAdjustment,2);
+ assert.equal(comedyPicks(source,[],[],[{captions:lines}],lines,()=>2).filter(p=>p.dialogueContrast).length,0);
+});

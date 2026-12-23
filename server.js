@@ -136,6 +136,8 @@ async function drain(){
   }
  }finally{busy=false;}
 }
+const liveAnalysis=require('./lib/live-analysis');
+const liveLane=liveAnalysis.lane(),liveSpeech=liveAnalysis.rollingSpeech(),liveVisuals=liveAnalysis.rollingVisuals();
 function enqueue(fn,id){
  return new Promise((resolve,reject)=>{
   queue.push({id,async run(){try{resolve(await fn());}catch(error){reject(error);}}});
@@ -439,19 +441,38 @@ async function analyze(job,source,options,signal){
   }
   for(let offset=checkpoint.offset;offset<source.media.duration;offset+=stride){
    await waitForStorage(job,signal,!source.liveWindow);
-   try{await enqueue(async()=>{
+   const realtime=job.type==='live'&&source.liveWindow&&options.fastLive&&!long&&monitors.has(job.monitorId)&&get(job.monitorId,'monitor')?.captureId===source.liveWindow.captureId;
+   const dispatch=realtime?liveLane:enqueue;
+   try{await dispatch(async release=>{
      signal?.throwIfAborted();
      const blockStart=performance.now(),length=Math.min(span,source.media.duration-offset);
      const input=['-ss',String(offset),'-i',source.file,'-t',String(length)];
      event(job,'Beeld en audio','Bron analyseren vanaf '+Math.round(offset)+'s.');
      job.totalAnalysisSeconds=source.media.duration;
+     async function readFrames(){
+     if(realtime&&faces.available()&&length>=30){
+      try{
+       const result=await liveVisuals.read(source.liveWindow,length,async(start,duration)=>{
+        job.liveVisualSeconds=Math.round(duration);
+        const inputFrames=await faces.analysisFrames(source.file,source.media,start,duration,signal,true);
+        const samples=await faces.track(source.file,source.media,start,start+duration,signal,true,1,false,inputFrames);
+        return {frames:inputFrames.frames,samples:samples||[]};
+       });
+       return {frames:{data:result.frames},liveFaces:result.samples};
+      }catch(error){signal.throwIfAborted();if(error.code==='CLIPVERSE_STORAGE')throw error}
+     }
      let prepared;
-     if(faces.available()&&length>=30){
-      try{prepared=await faces.analysisFrames(source.file,source.media,offset,length,signal)}
+     if(!realtime&&faces.available()&&length>=30){
+      try{prepared=await faces.analysisFrames(source.file,source.media,offset,length,signal,realtime)}
       catch(error){signal.throwIfAborted();if(error.code==='CLIPVERSE_STORAGE')throw error}
      }
      const frames=prepared?{data:prepared.frames}:await media.run([...input,'-vf','fps=1,scale=64:36','-pix_fmt','gray','-f','rawvideo','-an','pipe:1'],undefined,undefined,undefined,signal);
-     const visuals=media.visualFeatures(frames.data);let levels=[],segments=[],pulses=[],laughs=[],speechSamples;
+     return {prepared,frames};
+     }
+     const reading=readFrames();
+     if(realtime)reading.catch(()=>{});
+     else await reading;
+     let levels=[],segments=[],pulses=[],laughs=[],speechSamples;
      if(source.media.audio){
       const audio=await media.run([...input,'-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
       const features=media.audioFeatures(audio.data);levels=features.levels;pulses=intelligence.bursts(features.samples);
@@ -460,10 +481,17 @@ async function analyze(job,source,options,signal){
        try{laughs=await require('./lib/laughter').scan(features.samples,signal)}
        catch{signal.throwIfAborted();warnings.push('Lachdetectie mislukt. Selectie gebruikt de overige signalen.')}
       }
-      if(options.asr&&levels.some(level=>level>.001))segments=await transcribe(features.samples,job,options.language,warnings,false,signal);
+      if(options.asr&&levels.some(level=>level>.001))segments=realtime?
+       await liveSpeech.read(source.liveWindow,features.samples,audio=>{
+        job.liveAudioSeconds=Math.round(audio.length/16000);
+        return liveAnalysis.scan(audio,options.language,settings.cpuThreads,signal);
+       }):await transcribe(features.samples,job,options.language,warnings,false,signal);
+      if(realtime)job.liveSignal=require('./lib/live-five').trigger(features.samples.subarray(-640000),laughs.filter(h=>h.time>length-40),source.signals?.audience?.some(a=>a.time>length-40));
       if(options.preset==='viral-streamer')segments=segments.map(cue=>repairRepetition(cue,features.samples,source.creator));
      }
      signal?.throwIfAborted();
+     let {prepared,frames,liveFaces}=await reading;
+     const visuals=media.visualFeatures(frames.data);
      const counts=new Map();
      for(const segment of segments){
       segment.start=Math.min(length,segment.start);segment.end=Math.min(length,segment.end);
@@ -494,7 +522,7 @@ async function analyze(job,source,options,signal){
      const endLimit=source.liveWindow && !source.liveWindow.final ? length-(options.fastLive?4:options.duration*.65+2) : length;
      let samples=[];
      if(faces.available()){
-      try{samples=await faces.track(source.file,source.media,offset,offset+length,signal,true,1,false,prepared)||[];}
+      try{samples=liveFaces||await faces.track(source.file,source.media,offset,offset+length,signal,true,1,false,prepared)||[];}
       catch{signal?.throwIfAborted();warnings.push('Gezichtsanalyse niet beschikbaar bij selectie.');}
      }
      prepared=null;
@@ -626,7 +654,10 @@ async function analyze(job,source,options,signal){
        await renderHighlights(best,job,source,options,signal,[...new Set([...(source.transcriptWarnings||[]),...warnings])],limit);
        delete checkpoint.best;
       }
-     }else await renderHighlights(candidates,job,source,options,signal,warnings,limit);
+     }else {
+      if(realtime)release();
+      await renderHighlights(candidates,job,source,options,signal,warnings,limit,realtime);
+     }
      if(!long)transcript.push(...chunk);
      checkpoint.transcriptEnd=chunk.at(-1)?.end??checkpoint.transcriptEnd;
      checkpoint.transcriptCount+=chunk.length;
@@ -683,7 +714,7 @@ async function syncWords(captions,source,start,end,signal,warnings){
   return captions;
  }
 }
-async function renderHighlights(candidates,job,source,options,signal,warnings,limit){
+async function renderHighlights(candidates,job,source,options,signal,warnings,limit,realtime=false){
  const live=source.liveWindow;
  const previous=all('clip').filter(clip=>clip.analysisJobId===job.id||(!live&&clip.autoGenerated&&clip.sourceId===source.id)||live && clip.monitorId===live.monitorId && clip.captureId===live.captureId);
  // An export committed before a restart also counts toward the original job.
@@ -715,6 +746,10 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
   await fsp.rename(source.file,archive);
   source.file=archive;delete source.temporary;save('source',source);
  }
+ if(realtime&&accepted.length)return enqueue(renderAccepted,job.id);
+ return renderAccepted();
+ async function renderAccepted(){
+ signal?.throwIfAborted();
  const rendered=[];
  for(let candidate of accepted){
    if(job.clipIds.length>=limit)break;
@@ -740,7 +775,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     }
    }else{
    let captions=cleanCues(candidate.captions);
-   if(options.asr&&source.media.audio&&(!captions.length||captions.length<candidate.captions.length)){
+   if(options.asr&&source.media.audio&&(realtime||!captions.length||captions.length<candidate.captions.length)){
     event(job,'Transcriptie','Spraak in geselecteerd fragment opnieuw controleren.');
     try{
      const {data}=await media.run(['-ss',String(candidate.start),'-i',source.file,'-t',String(candidate.end-candidate.start),
@@ -856,6 +891,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
    job.clipIds.push(clip.id);
    job.renderEtaSeconds=Math.ceil((Date.now()-job.renderStarted)/1000/job.clipIds.length*(job.highlights-job.clipIds.length));save('job',job);
   }
+}
 }
 function exportClip(clip,source,signal,preview=false,applyClaugh=false){
  const sourceSegments=clip.segments??[{start:clip.start,end:clip.end}];
@@ -1426,7 +1462,7 @@ async function monitorStream(monitor,signal){
       uptimeEstimated:!meta.broadcastStarted});
      dir=await fsp.mkdtemp(path.join(rolling,'hls-'));
      status('live','Stream opnemen en afgeronde vensters analyseren.');
-     const fast=monitor.options.fastLive||isFastGroup(monitor),step=fast?10:30,stride=fast?1:2;
+     const fast=monitor.options.fastLive||isFastGroup(monitor),step=fast?10:30,stride=fast?4:2;
      const size=fast?4:Math.ceil((monitor.options.duration+4)/step)+stride;
      let captureEnd=base,analyzedTo=base;
      await ingest.capture(raw,dir,signal,6*3600,async(snapshot,start,end,final,historySeconds=0)=>{
@@ -1439,18 +1475,7 @@ async function monitorStream(monitor,signal){
       if(audience?.captureId===captureId)source.signals={hasChat:true,audience:audience.peaks
        .filter(peak=>peak.time>=base+start&&peak.time<base+end)
        .map(peak=>({...peak,time:peak.time-base-start}))};
-      if(fast){
-       monitor.scans=(monitor.scans||0)+1;
-       let reason;
-       try{
-        reason=await require('./lib/live-five').screen(media,snapshot,end-start,source.signals?.audience?.some(a=>a.time>end-start-19),signal);
-       }catch(e){signal.throwIfAborted();if(e.code==='CLIPVERSE_STORAGE')throw e;reason='Volledige analyse na audiofout'}
-       // Check quiet exchanges periodically and keep the last reaction intact.
-       if(!reason&&!final&&monitor.scans>1&&monitor.scans%3!==0&&base+start+historySeconds<=analyzedTo+1){await fsp.rm(snapshot,{force:true});return}
-       monitor.lastSignal=reason||'Gesprekscontrole';
-       source.liveWindow.signal=monitor.lastSignal;
-       save('monitor',monitor);
-      }
+      const scanAt=Date.now();
       await fsp.rename(snapshot,file);
       db.exec('BEGIN');
       let job;
@@ -1460,8 +1485,18 @@ async function monitorStream(monitor,signal){
        db.exec('COMMIT');
       }catch(error){db.exec('ROLLBACK');await fsp.rm(file,{force:true});throw error;}
       await processLiveJob(job,source,signal);
-      if(job.status==='done')analyzedTo=base+end;
-     },size,step,{lookback:fast?90:0,recordingDeadline:clock.signal,stride,check:disk.check,bufferSeconds:()=>fast?65:settings.bufferMinutes*60,
+      if(job.status==='done'){
+       if(fast){
+        monitor.scans=(monitor.scans||0)+1;
+        monitor.lastSignal=job.liveSignal||'Gesprekscontrole';
+        monitor.analyzedSeconds=base+end;
+        monitor.scanSeconds=Math.round((Date.now()-scanAt)/1000);
+        monitor.missedSeconds=(monitor.missedSeconds||0)+Math.max(0,base+start-analyzedTo);
+        save('monitor',monitor);
+       }
+       analyzedTo=base+end;
+      }
+     },size,step,{lookback:fast?39:0,recordingDeadline:clock.signal,stride,check:disk.check,bufferSeconds:()=>fast?85:settings.bufferMinutes*60,
       skipped(seconds){monitor.skippedSeconds+=seconds;save('monitor',monitor);},
       progress(buffer,end){
       if(clock.signal.aborted&&!signal.aborted&&monitor.status==='live'&&!monitor.detail.startsWith('Opname klaar.'))status('live','Opname klaar. Laatste clips monteren.');
@@ -1519,7 +1554,7 @@ function launchMonitor(monitor){
  void monitorStream(monitor,controller.signal).catch(error=>{
   monitor.enabled=false;monitorStatus(monitor,'failed',error.message);
  }).finally(()=>{
-  delete monitor.resumeUntil;monitor.finishedAt=Date.now();save('monitor',monitor);monitors.delete(monitor.id);liveAudience.delete(monitor.id);
+  delete monitor.resumeUntil;monitor.finishedAt=Date.now();save('monitor',monitor);monitors.delete(monitor.id);liveAudience.delete(monitor.id);liveSpeech.forget(monitor.id);liveVisuals.forget(monitor.id);
   restoreWatchlist();
  });
 }

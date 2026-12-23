@@ -56,7 +56,7 @@
   el('channels5').replaceChildren(...(on?s.channels:[]).map(c=>{
    const a=document.createElement('span');a.className='channel52';a.dataset.state=c.state||'checking';
    const name=document.createElement('strong'),status=document.createElement('span');
-   name.textContent=c.name;status.textContent=(words[c.state]||'controleren')+(c.scans?' · '+c.scans+' scans':'')+(c.reason?' · '+c.reason:'')+(c.skipped&&c.state!=='offline'?' · '+c.skipped+' s gemist':'');a.append(name,status);return a;
+   name.textContent=c.name;status.textContent=(words[c.state]||'controleren')+(c.scans?' · '+c.scans+' scans':'')+(Number.isFinite(c.lag)&&c.state==='live'?' · '+c.lag+' s achter':'')+(c.reason?' · '+c.reason:'')+(c.skipped&&c.state!=='offline'?' · '+c.skipped+' s gemist':'');a.append(name,status);return a;
   }));
   const clips=(state?.clips||[]).filter(c=>c.fastLive&&exported(c)&&Date.now()-Date.parse(c.created)<24*3600000).slice(0,5);
   const badge=el('fresh5');

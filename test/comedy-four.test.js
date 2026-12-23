@@ -35,3 +35,15 @@ test('outline detection ignores isolated flashes',()=>{
  assert.equal(outlinedFooter(f),0);
  assert.ok(outlinedFooter(Buffer.concat([f,f,f]))>.08);
 });
+
+test('late excuses need an early reaction, unlike an extended roast',()=>{
+ const slow={...select(source,exchange,[],[])[0],kind:'Smoes',peak:15,end:18,captions:Array.from({length:9},(_,i)=>({...exchange[i%3],start:i*2,end:i*2+1.9}))};
+ assert.equal(assess(slow).pass,false);
+ assert.equal(assess(slow,[{time:7,score:.6}]).pass,true);
+});
+test('editorial taste changes ranking within the same joke type only',()=>{
+ const [c]=select(source,exchange,[],[]);
+ const prior=kind=>({kind,editorialFeedback:{momentVerdict:'keep'}});
+ assert.equal(select(source,exchange,[],[prior(c.kind)])[0].score,c.score+2);
+ assert.equal(select(source,exchange,[],[prior('Roast')])[0].score,c.score);
+});

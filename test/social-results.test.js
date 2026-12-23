@@ -66,3 +66,11 @@ test('Select an answered question repeated after laughter, rejecting ordinary in
  assert.equal(picks.find(p=>p.dialogueContrast).learningAdjustment,2);
  assert.equal(comedyPicks(source,[],reaction,[{captions:lines}],lines,()=>2).filter(p=>p.dialogueContrast).length,0);
 });
+
+test('comments and attributable follows have independent denominators',()=>{
+ const data=feedback([{...rows[0],followers:7,studio:{gained:2}},rows[1]]);
+ assert.equal(data.comments.perThousand,2);
+ assert.equal(data.followers.perThousand,4);
+ assert.equal(feedback(rows.map(r=>({...r,followers:7}))).followers.perThousand,null);
+ assert.equal(feedback([{...rows[1],followers:7,studio:{gained:0}}]).followers.perThousand,0);
+});

@@ -44,3 +44,11 @@ test('rejected stock comparisons are available for old edits only',()=>{
  assert.deepEqual(comparisons(r,11,library().filter(x=>x.id.startsWith('stock:'))),[]);
  assert.equal(comparisons(r,11,library(undefined,true).filter(x=>x.id.startsWith('stock:')))[0].cutaway.tag,'tent');
 });
+test('captioned inserts clear the phone crop and action rail',()=>{
+ const {reactionBox}=require('../lib/cutaways');
+ const c={cutaway:{description:'a gingerbread man with the words you are a monster'}};
+ assert.deepEqual(reactionBox(c,{left:76,right:168}),{left:112,width:720});
+ const box=reactionBox(c,{left:135,right:271});
+ assert.ok(box.left>=135&&box.left+box.width<=809);
+ assert.equal(reactionBox({cutaway:{description:'a gingerbread man'}},{}),undefined);
+});

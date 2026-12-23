@@ -308,9 +308,10 @@ function localLines(source){
  const id=rows.at(-1)?.jobId;
  return rows.filter(t=>t.jobId===id).flatMap(t=>t.segments).sort((a,b)=>a.start-b.start);
 }
-function comedyPicks(source,events,hits,existing){
+function comedyPicks(source,events,hits,existing,batch=false){
  const learning=require('./lib/learning');
  const model=learning.build(existing,learning.reports(DATA,existing,all('metric')),require('./lib/social-results').snapshot(DATA,all('growth')));
+ if(batch)return require('./lib/comedy-four').select(source,events.length?comedySource.turns(events):localLines(source),hits,existing,model);
  return require('./lib/comedy-picks').comedyPicks(source,events,hits,existing,events.length?[]:localLines(source),model);
 }
 function readIndex(source){
@@ -333,7 +334,7 @@ async function findComedy(job,source,signal){
   const marks=comedySource.validatedMarkers(events,source.media.duration);
   if(!marks)return [];
   if(!marks.length&&events.length){
-   const dry=comedyPicks(source,events,[],all('clip').filter(c=>!c.trashedAt));
+   const dry=comedyPicks(source,events,[],all('clip').filter(c=>!c.trashedAt),job.comedyBatch);
    if(dry.length){
     await fsp.writeFile(sourceFiles(source).hits,JSON.stringify({duration:source.media.duration,marked:true,hits:[]}));
     return dry;
@@ -344,12 +345,13 @@ async function findComedy(job,source,signal){
   index={events:marks.length?events:[],hits};
   if(hits.length)await fsp.writeFile(sourceFiles(source).hits,JSON.stringify({duration:source.media.duration,marked:!!marks.length,hits}));
  }
- return comedyPicks(source,index.events,index.hits,all('clip').filter(c=>!c.trashedAt));
+ return comedyPicks(source,index.events,index.hits,all('clip').filter(c=>!c.trashedAt),job.comedyBatch);
 }
 async function repairSpeech(job,source,clip,signal,warnings){
  try{
   const {data}=await media.run(['-ss',String(clip.start),'-i',source.file,'-t',String(clip.end-clip.start),'-vn','-ar','16000','-ac','1','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
   const {samples}=media.audioFeatures(data);
+  if(clip.reviewVersion===4)return await require('./lib/caption-repair').repair(clip.captions,[],samples,clip.start,signal);
   const model=await loadTranscriber(job);
   const {chunks}=await speechPass(model,samples,{language:'en',task:'transcribe',return_timestamps:true,no_repeat_ngram_size:3,num_beams:3},signal);
   return await require('./lib/caption-repair').repair(clip.captions,chunks,samples,clip.start,signal);
@@ -1053,7 +1055,7 @@ app.post('/api/comedy-batch',(req,res)=>{
  const existing=all('clip');
  const rows=candidates.map(source=>{
   const index=readIndex(source);
-  const picks=index&&comedyPicks(source,index.events,index.hits,existing);
+  const picks=index&&comedyPicks(source,index.events,index.hits,existing,true);
   return {source,picks,rank:picks?(picks[0]?.score||0):60};
  });
  rows.sort((a,b)=>b.rank-a.rank||count(a.source)-count(b.source)||Number(cached(b.source))-Number(cached(a.source))||String(b.source.created).localeCompare(String(a.source.created)));

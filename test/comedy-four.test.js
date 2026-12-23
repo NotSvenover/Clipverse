@@ -1,0 +1,37 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {select,assess}=require('../lib/comedy-four');
+const {turns,outlinedFooter}=require('../lib/source-comedy');
+const source={id:'a',media:{duration:90}};
+const lines=(...sentences)=>sentences.map((text,i)=>text==='laugh'?{start:i*2,end:i*2+1,laugh:true}:{start:i*2,end:i*2+1.9,text});
+const exchange=lines('What makes a Christmas movie?', 'It needs to feel festive.', 'So if I watch Batman is it a Christmas movie?', 'laugh','Next question.');
+test('4.0 keeps the counterexample and laugh but stops before the next topic',()=>{
+ const [c]=select(source,exchange,[],[]);
+ assert.equal(c.kind,'Tegenvoorbeeld');
+ assert.ok(c.end>=7&&c.end<=8);
+ assert.equal(assess(c).pass,true);
+ assert.equal(select(source,exchange,[],[c]).length,0);
+ assert.equal(select(source,exchange,[],[{editorialFeedback:{titleVerdict:'rejected'},hook:c.hook}]).length,0);
+ assert.equal(assess({...c,peak:0}).pass,false);
+ assert.equal(assess({...c,captions:[...c.captions,{start:7,end:8,text:'and because'}]}).pass,false);
+});
+test('4.0 no quota filler, sponsor or unchallenged definition',()=>{
+ for(const rows of [lines('Hey bro','laugh','laugh'),exchange.slice(0,3),exchange.map((x,i)=>i===1?{...x,text:'Subscribe now.'}:x)])assert.deepEqual(select(source,rows,[],[]),[]);
+});
+test('4.0 a roast needs multiple answers and may exceed forty seconds',()=>{
+ const rows=lines('That is the worst car ever.', 'You paid way too much.', 'Because I needed a car.', ...Array(17).fill('My mechanic was going to fix the brakes.'),'You spent how much?', 'It was a gift from my brother.', 'Moving on.');
+ assert.equal(select(source,rows.slice(0,9),[],[]).length,0);
+ const [p]=select(source,rows,[],[]);
+ assert.ok(p.end>40&&p.end<=44);
+});
+test('sentence-level captions respect cue duration and the following speaker',()=>{
+ const [a,b]=turns([{tStartMs:0,dDurationMs:3850,segs:[{utf8:'Could you repeat that please?'}]},{tStartMs:3100,dDurationMs:3000,segs:[{utf8:'I said hello.'}]}]);
+ assert.equal(a.end,3.1);assert.equal(b.end,6.1);
+ assert.ok(a.words.at(-1).start>2);
+});
+test('outline detection ignores isolated flashes',()=>{
+ const f=Buffer.alloc(320*180*3);
+ for(let x=130;x<160;x+=3)f.fill(255,3*(320*166+x),3*(320*166+x+1));
+ assert.equal(outlinedFooter(f),0);
+ assert.ok(outlinedFooter(Buffer.concat([f,f,f]))>.08);
+});

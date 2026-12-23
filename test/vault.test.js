@@ -40,3 +40,15 @@ test('CLAUGH exports a single trailing emoji in colour and previews it for the f
   assert.equal(captionsFor({...input,hookEnabled:false}).preview.some(c=>c.style==='TitleEmoji'),false);
  }
 });
+
+test('The crying face fits one line and uses the same vector artwork in the editor and export',()=>{
+ const {preview,ass}=captionsFor({...clip,hook:'Nah not this guy 😭'});
+ const emoji=preview.find(row=>row.style==='TitleEmoji');
+ assert.equal(preview.filter(row=>row.style==='Headline').length,1);
+ assert.ok(emoji.size>76&&emoji.x+emoji.size<930);
+ assert.ok(emoji.layers.length>10);
+ for(const {shape} of emoji.layers){
+  assert.match(shape,/^m [mlb0-9 -]+$/);
+  assert.ok(ass.includes(shape));
+ }
+});

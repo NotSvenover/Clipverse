@@ -616,9 +616,15 @@ function drawFrame(){
   if(elapsed<cue.from||elapsed>=cue.to)continue;
   if(cue.style==='TitleEmoji'){
    ctx.save();
-   ctx.font=(cue.size/2)+'px "Segoe UI Emoji", sans-serif';
-   ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle='#fff';
-   ctx.fillText(cue.text,cue.x/2,cue.y/2, cue.size/2);
+   ctx.translate(cue.x/2,(cue.y-cue.size/2)/2);
+   ctx.scale(cue.size/200,cue.size/200);
+   for(const {shape,color,border} of cue.layers){
+    const path=new Path2D(shape.replace(/m/g,'M').replace(/b/g,'C').replace(/l/g,'L'));
+    if(border){
+     ctx.lineJoin='round';ctx.lineWidth=200*border/cue.size;ctx.strokeStyle='#100A09';ctx.stroke(path);
+    }
+    ctx.fillStyle='#'+color;ctx.fill(path);
+   }
    ctx.restore();continue;
   }
   const position=cue.text.match(/\\pos\((\d+),(\d+)\)\\fs(\d+)/);

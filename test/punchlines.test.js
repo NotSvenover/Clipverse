@@ -66,3 +66,22 @@ test('Eleven editable headline colors leave speech colors alone',()=>{
  }
  assert.equal(titleColor('invalid'),'63D9FF');
 });
+
+test('Keep the action before a reversal and require the same count',()=>{
+ const rows=['How did you get a kill?', 'Why reload with 12 rounds?', 'Actually 12 might not be enough.'].map((text,i)=>({text,start:5+2*i,end:7+2*i}));
+ const [p]=punchlines(rows,20);
+ assert.equal(p.start,2);
+ assert.match(p.hook,/12/);
+ assert.equal(punchlines([...rows.slice(0,2),{...rows[2],text:'Actually 14 might not be enough.'}],20).length,0);
+ assert.equal(punchlines(rows,20,'Sam',()=>true).length,0);
+});
+test('Reject quizzes without reactions and ordinary food orders',()=>{
+ const timed=lines=>lines.map((text,i)=>({text,start:2*i,end:2*i+2,...(!text?{laugh:true}:{})}));
+ const q=['Capital of Spain?', 'Italy.', 'Wait, really?'];
+ assert.equal(punchlines(timed(q),20).length,0);
+ const [p]=punchlines(timed([...q,'']),20);
+ assert.equal(p.kind,'Quiz');assert.ok(!p.hook.includes('Italy'));
+ const order=['Can I get a sandwich?', 'What?', 'I meant a burger.'];
+ assert.equal(punchlines(timed(order),20).length,0);
+ assert.equal(punchlines(timed([...order,'Bro what?']),20)[0].kind,'Verspreking');
+});

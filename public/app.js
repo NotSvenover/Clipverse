@@ -226,7 +226,7 @@ async function refresh(){
   update('#history',state.jobs.slice(0,50).map(jobCard).join('')||'<p>Er zijn nog geen taken.</p>');
   const storage=state.storage;
   update('#watchlist',state.monitors.filter(item=>item.watchlist).map(monitorCard).join('')||'<p>Er staan geen kanalen op de volglijst.</p>');
-  $('#liveSummary').textContent=`${current.length} actieve monitors${storage?' · '+gib(storage.freeBytes)+' vrij · '+gib(storage.writableBytes)+' beschikbaar voor verwerking':''}`;
+  $('#liveSummary').textContent=`Actieve monitors: ${current.length}${storage?' · '+gib(storage.freeBytes)+' vrij · '+gib(storage.writableBytes)+' beschikbaar voor verwerking':''}`;
   $('#hardware').textContent=`${state.hardware.threads} threads · ${state.hardware.ramGB.toFixed(1)} GB RAM · ${gib(state.storageBytes)} projectopslag${storage?' · '+gib(storage.freeBytes)+' vrij op schijf':''} · ${state.capabilities.urls?'Linkverwerking beschikbaar':'Installeer yt-dlp met npm run setup'}`;
   if(state.settings&&!resourceFormReady){
    const fields=$('#resourceForm').elements;

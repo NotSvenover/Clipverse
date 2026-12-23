@@ -485,7 +485,7 @@ async function analyze(job,source,options,signal){
      }
      event(job,'Highlightselectie','Beeld, audio en transcriptgrenzen combineren.');
      const shifted=segment=>({...segment,start:offset+segment.start,end:offset+segment.end,...(segment.words?{words:segment.words.map(word=>({...word,start:offset+word.start,end:offset+word.end}))}:{})});
-     const startLimit=source.liveWindow && !source.liveWindow.first ? options.duration*.35+2 : 0;
+     const startLimit=Math.max(source.liveWindow?.historySeconds||0,source.liveWindow && !source.liveWindow.first ? options.duration*.35+2 : 0);
      const endLimit=source.liveWindow && !source.liveWindow.final ? length-(options.fastLive?4:options.duration*.65+2) : length;
      let samples=[];
      if(faces.available()){
@@ -586,6 +586,12 @@ async function analyze(job,source,options,signal){
      const candidates=pool.filter(p=>options.preset!=='viral-streamer'||!require('./lib/inset-video').brokenScene(samples.slice(Math.ceil(p.start),Math.ceil(p.end)))).map(candidate=>({...shifted(candidate),...(options.preset==='viral-streamer'?{...sceneFor(candidate),radar:!!anchor}:{}),peak:offset+candidate.peak,
       captions:(candidate.laughCut||candidate.review4?candidate.captions:segments).filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
        (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
+     if(options.fastLive&&source.liveWindow){
+      const {contextualize}=require('./lib/live-context');
+      const scoped=candidates.filter(c=>c.peak>=startLimit+offset).map(c=>contextualize(c,usable.map(shifted),levels,visuals)).filter(Boolean);
+      event(job,'Contextcontrole',scoped.filter(c=>c.contextAdded).length+' keer de aanleiding teruggehaald. '+(candidates.length-scoped.length)+' onduidelijke of oudere momenten overgeslagen.');
+      candidates.splice(0,candidates.length,...scoped);
+     }
      const chunk=segments.map(shifted).filter(segment=>segment.start>=checkpoint.transcriptEnd);
      const id=job.id+'-transcript-'+offset;
      if(long && chunk.length)save('transcript',{id,jobId:job.id,sourceId:source.id,offset,segments:chunk});
@@ -1350,11 +1356,11 @@ async function monitorStream(monitor,signal){
      const fast=monitor.options.fastLive||isFastGroup(monitor),step=fast?10:30,stride=fast?1:2;
      const size=fast?4:Math.ceil((monitor.options.duration+4)/step)+stride;
      let captureEnd=base;
-     await ingest.capture(raw,dir,signal,6*3600,async(snapshot,start,end,final)=>{
+     await ingest.capture(raw,dir,signal,6*3600,async(snapshot,start,end,final,historySeconds=0)=>{
       signal.throwIfAborted();
       const id=crypto.randomUUID(),file=path.join(DATA,'tmp','live-analysis',id+'.mp4');
       const source={...meta,id,file,temporary:true,name:meta.title,created:new Date().toISOString(),
-       liveWindow:{monitorId:monitor.id,captureId,start:base+start,end:base+end,first:base+start<1,final}};
+       liveWindow:{monitorId:monitor.id,captureId,historySeconds,start:base+start,end:base+end,first:base+start<1,final}};
       const audience=liveAudience.get(monitor.id);
       if(audience?.captureId===captureId)source.signals={hasChat:true,audience:audience.peaks
        .filter(peak=>peak.time>=base+start&&peak.time<base+end)
@@ -1380,7 +1386,7 @@ async function monitorStream(monitor,signal){
        db.exec('COMMIT');
       }catch(error){db.exec('ROLLBACK');await fsp.rm(file,{force:true});throw error;}
       await processLiveJob(job,source,signal);
-     },size,step,{recordingDeadline:clock.signal,stride,check:disk.check,bufferSeconds:()=>fast?65:settings.bufferMinutes*60,
+     },size,step,{lookback:fast?90:0,recordingDeadline:clock.signal,stride,check:disk.check,bufferSeconds:()=>fast?65:settings.bufferMinutes*60,
       skipped(seconds){monitor.skippedSeconds+=seconds;save('monitor',monitor);},
       progress(buffer,end){
       if(clock.signal.aborted&&!signal.aborted&&monitor.status==='live'&&!monitor.detail.startsWith('Opname klaar.'))status('live','Opname klaar. Laatste clips monteren.');

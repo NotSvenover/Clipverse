@@ -1,0 +1,81 @@
+/* Desktop studio. Keep timeline handles and caption geometry independent of control sizing. */
+:root{color-scheme:dark;--cv-lilac:#c2afff;--cv-line:#ffffff19;--cv-dim:#babacd}
+body{background:#0b0c12;color:#f6f5ff;font-family:"Segoe UI Variable Text","Segoe UI",sans-serif;font-size:16px}
+body>aside{background:#101119;border-right:1px solid var(--cv-line);overflow-y:auto}
+body>aside #primaryNav a,body>aside #primaryNav summary{font-size:15px;min-height:44px;font-weight:550;line-height:1.35}
+#primaryNav a svg{width:20px;height:20px;flex-shrink:0}
+body main .view h1{font-size:clamp(28px,2.4vw,40px);line-height:1.15;letter-spacing:-.04em}
+body main .panel,body .studioPane{background:#161720;border:1px solid var(--cv-line);box-shadow:none;border-radius:16px}
+body main .panel{padding:clamp(16px,1.5vw,26px)}
+body main .view h2{font-size:20px;letter-spacing:-.025em}
+body :is(main,dialog) :is(.view,.panel,form,.actions,article,fieldset) :is(button,.button,select,input:not([type]),input:is([type=text],[type=number],[type=search],[type=url],[type=datetime-local]),textarea):not(#timelineTracks *,[class*=handle],[class*=segment],[class*=marker],[class*=cue],[class*=track],[class*=thumb],[class*=keyframe]){
+ font-family:inherit;font-size:15px;min-height:42px;line-height:1.3;border-radius:10px;max-width:100%;
+}
+body :is(main,dialog) :is(button,.button,select):not(#timelineTracks *,[class*=handle],[class*=segment],[class*=marker],[class*=cue],[class*=track],[class*=thumb],[class*=keyframe]){padding:9px 14px}
+body :is(main,dialog) :is(label,summary,small,.muted){font-size:14px;line-height:1.5}
+body main details>summary{cursor:pointer;padding:10px 0;font-weight:600}
+body input:is([type=checkbox],[type=radio]){width:18px;height:18px;flex:none;accent-color:#b89eff}
+body :is(button,a,summary,input,select,textarea):focus-visible{outline:3px solid #c9b8ff;outline-offset:3px}
+body main button.primary,#comedyGo{background:var(--cv-lilac);color:#171127;font-weight:700}
+body main .actions{gap:9px}
+body main #quickImport{margin-top:0}
+.start52{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0}
+.start52 a{position:relative;display:grid;gap:6px;align-content:center;padding:20px 36px 20px 20px;background:#191a26;border:1px solid #ffffff1a;border-radius:16px;text-decoration:none;color:#f3f1ff;min-height:102px}
+.start52 strong{font-size:18px;letter-spacing:-.02em}
+.start52 span{font-size:14px;color:var(--cv-dim)}
+.start52 .arrow52{position:absolute;right:17px;top:16px;font-size:20px;color:var(--cv-lilac)}
+.start52 a:hover,.open52:hover{background:#272338;border-color:#8572ba}
+.start52 .pulse52{display:none}
+.watching strong:before,.channel52:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:10px;background:#737586}
+.watching strong:before,.channel52[data-state=live]:before{background:#67e7bb;box-shadow:0 0 0 5px #67e7bb12}
+#humor52 .heading{gap:12px;flex-wrap:wrap}
+#humor52 h2,#watch52 h2{margin:0 0 6px}
+#humor52 small,#watch52 p,#status5{color:var(--cv-dim)}
+#latestRound{margin-top:10px}
+#channels5{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px;margin:20px 0}
+#channels5:empty{display:none}
+.channel52{display:grid;grid-template-columns:auto 1fr;align-items:center;padding:14px 18px;gap:3px 4px;border:1px solid var(--cv-line);background:#101119;border-radius:12px;overflow-wrap:anywhere}
+.channel52 span{grid-column:2;font-size:14px;color:var(--cv-dim)}
+.channel52[data-state=live]{background:#102524;border-color:#275851}
+.channel52[data-state=error]:before,.channel52[data-state=waiting]:before{background:#ffbb72}
+#liveCount52,.open52{background:#29243c;padding:9px 14px;border-radius:12px;color:#dacfff;font-size:15px}
+#watch52 #stop5{margin:14px 0;background:#372531;color:#ffb1ad;border:1px solid #673c49}
+#ready5{border-top:1px solid var(--cv-line);margin-top:12px;padding-top:16px;color:#d0ccdf}
+#groupFields52 textarea{width:100%;margin:7px 0 16px;padding:12px}
+#live #liveForm{margin:10px 0 0}
+#edit .studioPane :is(button,select,input:not([type]),input[type=search],input[type=text]),#edit .studioHeader button{font-size:14px;min-height:38px;padding:8px 10px}
+#edit .studioHeader .actions,#edit .transport{flex-wrap:wrap}
+#edit .studioPane :is(label,small,summary),#edit #previewStatus{font-size:14px}
+#edit .studioPane h2{font-size:18px}
+#edit .studioPane .actions{gap:6px}
+#edit .studioPane{min-width:0}
+#edit .studioPane .studioClip{overflow-wrap:anywhere}
+#edit #studioSettings{gap:14px}
+@media(min-width:1200px){
+ #edit .studio:not(.hideBrowser):has(.browser:not([hidden])){grid-template-columns:minmax(230px,18vw) minmax(320px,1fr) minmax(260px,21vw);gap:14px}
+}
+@media(max-width:850px){.start52{grid-template-columns:1fr;gap:8px}.start52 a{min-height:78px;padding:12px 40px 12px 16px}}
+
+#edit .studioPane .clipOpen{padding:2px}
+#edit .timeline input[type=number]{width:98px}
+#edit #segmentTrack,#edit #subtitleTrack,#edit #markerTrack{height:36px}
+#segmentTrack .trim{width:11px}
+#edit #previewWell{min-height:220px}
+#edit .studioPane.browser details>summary{padding:7px 0}
+
+#batch .radar{display:flex;flex-direction:column;align-items:stretch;gap:14px}
+#batch .radarTools{justify-content:flex-start;align-items:end}
+#batch .radarTools label{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+#batch .radarTools label:has(select){display:grid;flex:1 1 152px}
+#batch .radarTools label select{width:100%;margin:0}
+#batch .radarTools label:has(input){flex-basis:100%}
+#batch .radar>small{color:var(--cv-dim)}
+#batch .panel{margin-bottom:16px}
+#batch .heading a,#library .heading a,.calCard a,#sectionTabs a{font-size:15px;display:inline-flex;align-items:center;min-height:40px;padding:7px 10px}
+#library .heading{flex-wrap:wrap;gap:10px}
+#library .heading h1{flex:1}
+#library .actions:has(#clipSearch){align-items:end}
+#library #clipSearch{width:min(450px,100%)}
+@media(min-width:1050px){
+ #library>.actions:has(#roundFilter),#library>.actions:has(#clipSearch){display:inline-flex;vertical-align:bottom;margin:0 12px 12px 0}
+}

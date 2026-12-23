@@ -62,6 +62,15 @@ test('Vangt lokale HLS op en levert een venster vóór het einde', {timeout:4500
    },2,2,{bufferSeconds:()=>4,skipped:seconds=>{skipped+=seconds;}});
   assert.ok(skipped>0);
   assert.ok(windowsProcessed>0);
+  const historyDir=path.join(dir,'history'),history=[];
+  await fs.mkdir(historyDir);
+  await capture({url:'http://127.0.0.1:'+server.address().port+'/playlist.m3u8',protocol:'m3u8_native'},
+   historyDir,AbortSignal.timeout(20000),null,async(snapshot,start,end,final,prior)=>{
+    history.push({start,end,prior,duration:(await media.probe(snapshot)).duration});
+    await fs.rm(snapshot,{force:true});
+   },2,2,{lookback:4});
+  assert.equal(history[0].prior,0);
+  assert.ok(history.some(w=>w.prior>0&&w.duration>history[0].duration));
  }finally{
   if(server)await new Promise(resolve=>server.close(resolve));
   await fs.rm(dir,{recursive:true,force:true});

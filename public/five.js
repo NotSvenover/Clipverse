@@ -4,14 +4,24 @@
  const list=()=>Array.from(new Set(el('names5').value.toLowerCase().split(/[\s,]+/).filter(Boolean).map(n=>n.replace(/^@/,''))));
  async function live(){
   const s=await api('/api/live-five'),on=s.until>Date.now();
+  if(!el('groupFields52'))return;
   if(!el('names5').dataset.init||on)el('names5').value=s.names.join(', ');
   el('names5').dataset.init='1';
   for(const id of ['names5','hours5','pick5'])el(id).disabled=on;
+  el('groupFields52').hidden=on;
+  const count=s.channels.filter(c=>['live','waiting'].includes(c.state)).length;
+  const total=s.channels.length;
+  const report=on?count+' live · '+total+(total===1?' kanaal':' kanalen'):'Groep uit';
+  el('liveCount52').textContent=report;
+  el('liveHomeCount').textContent=on?report:'Kies je streamers';
+  el('liveShortcut').classList.toggle('watching',on);
   el('stop5').hidden=!on;el('start5').hidden=on;
   el('status5').textContent=on?(s.untilShutdown?'Actief tot pc uitgaat':'Actief tot '+new Date(s.until).toLocaleTimeString('nl-NL'))+' · maximaal '+s.limit+' gelijktijdige opnames':'Groep uit. Losse monitors staan hieronder.';
   const words={offline:'offline',waiting:'wacht op plek',connecting:'verbinden',live:'live',error:'controle mislukt',reconnecting:'opnieuw verbinden',paused:'gepauzeerd'};
   el('channels5').replaceChildren(...(on?s.channels:[]).map(c=>{
-   const a=document.createElement('span');a.className='badge';a.textContent=c.name+' · '+(words[c.state]||'controleren')+(c.scans?' · '+c.scans+' scans':'')+(c.reason?' · '+c.reason:'')+(c.skipped?' · '+c.skipped+' s gemist':'');return a;
+   const a=document.createElement('span');a.className='channel52';a.dataset.state=c.state||'checking';
+   const name=document.createElement('strong'),status=document.createElement('span');
+   name.textContent=c.name;status.textContent=(words[c.state]||'controleren')+(c.scans?' · '+c.scans+' scans':'')+(c.reason?' · '+c.reason:'')+(c.skipped&&c.state!=='offline'?' · '+c.skipped+' s gemist':'');a.append(name,status);return a;
   }));
   const clips=(state?.clips||[]).filter(c=>c.fastLive&&exported(c)&&Date.now()-Date.parse(c.created)<24*3600000).slice(0,5);
   const badge=el('fresh5');

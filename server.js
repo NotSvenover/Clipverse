@@ -122,13 +122,14 @@ const upload=multer({limits:{files:1},storage:{
 const queue=[]; let busy=false, transcriber, whisperThreads, wordTimestamps=true;
 function event(job,stage,detail,progress=null){job.stage=stage;job.progress=progress;job.updated=new Date().toISOString();job.events.push({time:job.updated,stage,detail});if(job.events.length>100)job.events.shift();save('job',job);}
 const ordering=new Map(all('ordering').map(item=>[item.jobId,item]));
+const liveReview=require('./lib/live-review');
+const nextTask=liveReview.scheduler();
 async function drain(){
  if(busy)return;
  busy=true;
  try{
   while(queue.length){
-   const next=queue.filter(q=>!ordering.get(q.id)?.paused)
-    .sort((a,b)=>(ordering.get(b.id)?.priority??(activeAnalysis.get(b.id)?.options?.fastLive?1:0))-(ordering.get(a.id)?.priority??(activeAnalysis.get(a.id)?.options?.fastLive?1:0)))[0];
+   const next=nextTask(queue,ordering,activeAnalysis);
    if(!next)break;
    queue.splice(queue.indexOf(next),1);
    await next.run();
@@ -587,6 +588,10 @@ async function analyze(job,source,options,signal){
       captions:(candidate.laughCut||candidate.review4?candidate.captions:segments).filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
        (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
      if(options.fastLive&&source.liveWindow){
+      if(source.temporary&&!long){
+       source.reviewHint=liveReview.candidate({lines:usable,hits:laughs||[],picks:[...candidates,...reactionsFound,...picked],
+        from:startLimit,duration:length,breaks:job.breaks});
+      }
       const {contextualize}=require('./lib/live-context');
       const scoped=candidates.filter(c=>c.peak>=startLimit+offset).map(c=>contextualize(c,usable.map(shifted),levels,visuals)).filter(Boolean);
       event(job,'Contextcontrole',scoped.filter(c=>c.contextAdded).length+' keer de aanleiding teruggehaald. '+(candidates.length-scoped.length)+' onduidelijke of oudere momenten overgeslagen.');
@@ -1093,6 +1098,11 @@ app.post('/api/sources/:id/draft',(req,res)=>{
  const clip={id:crypto.randomUUID(),sourceId:s.id,created:new Date().toISOString(),directDraft:true,titlePoster:true,titleStyle:"gold",revision:1,start,end,
   title:s.name||'Nieuwe montage',captions:[],warnings:[],review:'pending',hook:'',score:null,explanation:'Handmatig geïmporteerd',export:null,
   preset:'context',layout:s.media.width/s.media.height<.61?'fit':'blur',safeZone:'tiktok',color:'FFFFFF',captionStyle:'bold',outputRatio:'9:16'};
+ if(s.liveWindow&&req.body?.fromReview){
+  Object.assign(clip,presetSettings('viral-streamer'),require('./lib/short-captions').claughCaptions,
+   {creator:s.creator,inputMedia:s.media,layout:'blur',captions:(s.transcript||[]).filter(l=>l.start>=start&&l.end<=end),
+    explanation:'Uit Even terugkijken',hookEnabled:false});
+ }
  save('clip',clip);res.status(201).json({id:clip.id});
 });
 const proxies=new Map();
@@ -1294,8 +1304,53 @@ app.post('/api/jobs/:id/retry',(req,res)=>{
 function monitorStatus(monitor,status,detail){
  Object.assign(monitor,{status,detail,updated:new Date().toISOString()});save('monitor',monitor);
 }
+function clearReview(item){
+ const source=get(item.sourceId,'source');
+ if(source?.temporary&&source.file===path.join(DATA,'tmp','live-analysis',source.id+'.mp4')){
+  try{fs.rmSync(source.file,{force:true})}catch{return false}
+  db.prepare("DELETE FROM records WHERE kind='source' AND id=?").run(source.id);
+ }
+ db.prepare("DELETE FROM records WHERE kind='live-review' AND id=?").run(item.id);
+ return true;
+}
+function pruneReviews(){
+ for(const item of liveReview.expired(all('live-review'),Date.now()))clearReview(item);
+}
+app.get('/api/live-review',(_,res)=>{
+ pruneReviews();
+ res.json(all('live-review').sort((a,b)=>b.at-a.at));
+});
+app.post('/api/live-review/:id/:action',(req,res)=>{
+ const item=get(req.params.id,'live-review');
+ if(!item)return res.status(404).json({error:'Dit fragment is verlopen.'});
+ if(req.params.action==='dismiss'){
+  if(!clearReview(item))return res.status(409).json({error:'Sluit eerst de speler.'});
+  return res.json({ok:true});
+ }
+ if(req.params.action!=='keep')return res.sendStatus(400);
+ const s=get(item.sourceId,'source');
+ if(!s?.temporary||!fs.existsSync(s.file))return res.status(404).json({error:'Bron ontbreekt.'});
+ const file=path.join(DATA,'uploads',s.id+'.mp4');
+ if(fs.existsSync(file))return res.status(409).json({error:'Bron bestaat al.'});
+ fs.renameSync(s.file,file);
+ s.file=file;delete s.temporary;delete s.reviewHint;
+ save('source',s);
+ db.prepare("DELETE FROM records WHERE kind='live-review' AND id=?").run(item.id);
+ res.json({sourceId:s.id,start:item.start,end:item.end});
+});
 async function processLiveJob(job,source,signal){
  await analyze(job,source,optionsFor(job.options),signal);
+ if(source.temporary&&job.status==='done'&&!job.clipIds.length&&source.reviewHint&&!conflict(job,source.reviewHint)){
+  const channel=source.creator||source.name.split(' (live)')[0];
+  const hint=source.reviewHint,position=source.liveWindow.start+hint.peak;
+  const duplicate=all('live-review').some(r=>r.capture===source.liveWindow.captureId&&Math.abs(r.position-position)<12);
+  if(!duplicate){
+   save('live-review',{...hint,id:'review-'+source.id,sourceId:source.id,channel,at:Date.now(),
+    capture:source.liveWindow.captureId,position,bytes:fs.statSync(source.file).size});
+   pruneReviews();
+   return;
+  }
+ }
  if(source.temporary&&!job.clipIds.length&&(job.status==='done'||job.status==='cancelled')){
   await fsp.rm(source.file,{force:true});
   db.prepare("DELETE FROM records WHERE kind='source' AND id=?").run(source.id);
@@ -2111,7 +2166,7 @@ async function startManaged(options){
     nextTrend=Date.now()+30*60000;
     void refreshTrends('auto').catch(e=>console.warn('Trends',e.message));
    }
-   void liveFive.tick();void five.tick().catch(e=>console.warn('Meetmoment',e.message))}};
+   pruneReviews();void liveFive.tick();void five.tick().catch(e=>console.warn('Meetmoment',e.message))}};
   tick();setInterval(tick,60000).unref();
  }
  // Catch exports made by the previous running version exactly once.

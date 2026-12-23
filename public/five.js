@@ -2,7 +2,42 @@
  const el=id=>document.getElementById(id);
  let config;
  const list=()=>Array.from(new Set(el('names5').value.toLowerCase().split(/[\s,]+/).filter(Boolean).map(n=>n.replace(/^@/,''))));
+ async function reviews(){
+  const shelf=el('reviewShelf'),list=el('reviewCards');
+  if(!shelf||el('live').hidden)return;
+  const items=await api('/api/live-review');
+  for(const node of [...list.children])if(!items.some(r=>r.id===node.id)&&node.querySelector('video').paused)node.remove();
+  for(const item of items.slice().reverse()){
+   if(el(item.id))continue;
+   const card=document.createElement('article'),label=document.createElement('strong'),video=document.createElement('video');
+   const reason=document.createElement('p'),keep=document.createElement('button'),skip=document.createElement('button');
+   card.id=item.id;
+   label.textContent=item.channel+' · '+Math.round(item.end-item.start)+' s';
+   reason.textContent=item.reason+' · '+item.quote;
+   video.controls=true;video.preload='none';video.playsInline=true;
+   video.src='/api/sources/'+item.sourceId+'/video#t='+item.start+','+item.end;
+   video.onplay=()=>{if(video.currentTime<item.start||video.currentTime>=item.end-.1)video.currentTime=item.start};
+   video.ontimeupdate=()=>{if(video.currentTime>=item.end)video.pause()};
+   keep.textContent='Bewaar en bewerk';keep.className='primary';skip.textContent='Overslaan';
+   async function choose(action){
+    keep.disabled=skip.disabled=true;video.pause();
+    try{
+     const result=await post('/api/live-review/'+item.id+'/'+action,{});
+     card.remove();shelf.hidden=!list.children.length;
+     if(action==='keep'){
+      const draft=await post('/api/sources/'+result.sourceId+'/draft',{start:result.start,end:result.end,fromReview:true});
+      await freshState();studioOpen(draft.id);
+     }
+    }catch(e){keep.disabled=skip.disabled=false;error(e)}
+   }
+   keep.onclick=()=>choose('keep');skip.onclick=()=>choose('dismiss');
+   card.append(label,video,reason,keep,skip);list.prepend(card);
+  }
+  shelf.hidden=!list.children.length;
+ }
+ window.addEventListener('hashchange',()=>setTimeout(()=>reviews().catch(error),50));
  async function live(){
+  reviews().catch(error);
   const s=await api('/api/live-five'),on=s.until>Date.now();
   if(!el('groupFields52'))return;
   if(!el('names5').dataset.init||on)el('names5').value=s.names.join(', ');

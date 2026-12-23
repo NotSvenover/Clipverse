@@ -79,3 +79,9 @@ body main #quickImport{margin-top:0}
 @media(min-width:1050px){
  #library>.actions:has(#roundFilter),#library>.actions:has(#clipSearch){display:inline-flex;vertical-align:bottom;margin:0 12px 12px 0}
 }
+
+#reviewCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:16px;margin:12px 0}
+#reviewCards article{padding:16px;background:#13141e;border:1px solid #343546;border-radius:16px;min-width:0}
+#reviewCards video{display:block;width:100%;max-height:340px;aspect-ratio:16/9;background:#080810;border-radius:10px;margin:12px 0}
+#reviewCards p{overflow-wrap:anywhere}
+#reviewCards button{min-height:44px;margin:4px 8px 0 0}

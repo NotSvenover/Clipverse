@@ -580,10 +580,10 @@ async function analyze(job,source,options,signal){
       }
      }
      if(options.fastLive&&model)for(const p of pool){
-      p.learningAdjustment=model(p.end-p.start,!!p.components?.laughter,segments,p.start);
+      p.learningAdjustment=model(durationOf(p),!!p.components?.laughter,segments,p.start);
       p.score+=p.learningAdjustment;
      }
-     const candidates=pool.filter(p=>options.preset!=='viral-streamer'||!require('./lib/inset-video').brokenScene(samples.slice(Math.ceil(p.start),Math.ceil(p.end)))).map(candidate=>({...shifted(candidate),...(options.preset==='viral-streamer'?{...sceneFor(candidate),radar:!!anchor}:{}),peak:offset+candidate.peak,
+     const candidates=pool.filter(p=>options.preset!=='viral-streamer'||!require('./lib/inset-video').brokenScene(samples.slice(Math.ceil(p.start),Math.ceil(p.end)))).map(candidate=>({...shifted(candidate),...(candidate.segments?.length?{segments:candidate.segments.map(shifted)}:{}),...(options.preset==='viral-streamer'?{...sceneFor(candidate),radar:!!anchor}:{}),peak:offset+candidate.peak,
       captions:(candidate.laughCut||candidate.review4?candidate.captions:segments).filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
        (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
      if(options.fastLive&&source.liveWindow){

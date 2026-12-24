@@ -1654,8 +1654,9 @@ app.post('/api/clips/:id/opening',(req,res)=>{
  const lines=require('./lib/short-captions').montageCaptions({segments:parts,captions});
  const scale=x=>({...x,start:x.start/speed,end:x.end/speed});
  const opening=lines.map(cue=>({...scale(cue),words:cue.words?.map(scale)}));
- const title=require('./lib/scene-hook').suggest(opening,situation(opening,source.creator,source.name)||{hook:radar.headline(opening,0,3,source.radar?.title,source.creator||'')});
- if(title.skip)return res.json(title);
+ const prior=situation(opening,source.creator,source.name)||{hook:radar.headline(opening,0,3,source.radar?.title,source.creator||'')};
+ const title=require('./lib/scene-hook').suggest(opening,prior);
+ if(title!==prior)return res.json(title);
  res.json({hook:title.hook,hookAccent:semanticAccent(title.hook||'',source.creator,title.hookAccent)});
 });
 app.patch('/api/clips/:id',(req,res)=>{

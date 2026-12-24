@@ -1818,7 +1818,9 @@ app.post('/api/platform-batch',async(req,res)=>{
  selectingPairs=true;
  try{
  const existing=all('clip');
- const entries=all('source').sort(newest).filter(s=>!s.temporary&&!s.trashedAt&&s.media?.duration&&s.creator&&!/^summit1g$/i.test(s.creator.trim())&&s.file&&fs.existsSync(s.file));
+ const sources=all('source');
+ const available=req.body?.unusedOnly===true?require('./lib/platform-edit').unusedSources(sources,existing):sources;
+ const entries=available.sort(newest).filter(s=>!s.temporary&&!s.trashedAt&&s.media?.duration&&s.creator&&!/^summit1g$/i.test(s.creator.trim())&&s.file&&fs.existsSync(s.file));
  const lines=all('transcript');
  const pairs=require('./lib/platform-edit').select(entries.map(source=>{
   if(source.url){

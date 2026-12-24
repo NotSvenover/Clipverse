@@ -2,6 +2,10 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {select,sharedWidth}=require('../lib/platform-edit');
 const {scan,revealCuts}=require('../lib/viewer-check');
 const transcript=(texts,t=0)=>texts.map((text,i)=>({text,start:t+2*i,end:t+2*i+1.6}));
+test('fresh sources exclude copies of the same video, not other uploads by the same creator',()=>{
+ const sources=['https://youtu.be/abc12345678','https://www.youtube.com/watch?v=abc12345678','https://youtu.be/xyz12345678',undefined].map((url,id)=>({url,id,creator:'A'}));
+ assert.deepEqual(require('../lib/platform-edit').unusedSources(sources,[{sourceId:0}]),sources.slice(2));
+});
 const good=['What do you call a sad coffee?','A sad coffee, what?','Depresso.',"You're depressing me, bro.",'No, my bad.'];
 const entry=(creator,id,rows=transcript(good))=>({source:{creator,id,media:{duration:90}},rows});
 test('three previously boosted formats cannot fill a quota',()=>{

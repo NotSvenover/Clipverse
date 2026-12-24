@@ -58,7 +58,7 @@ $('#newPairs').onclick=async e=>{
  const button=e.currentTarget,results=$('#pairResults');
  button.disabled=true;results.textContent='Nieuwe momenten zoeken in opnames met transcript…';
  try{
-  const {clips}=await post('/api/platform-batch',{});
+  const {clips}=await post('/api/platform-batch',{unusedOnly:$('#unusedOnly').checked});
   await refresh();
   results.textContent=clips.length?'Open een concept · ':'Geen nieuw volledig verhaal gevonden. Analyseer eerst meer opnames.';
   for(const clip of clips){

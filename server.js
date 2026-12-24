@@ -742,6 +742,10 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
   accepted.push(candidate);
  }
  if(options.preset==='viral-streamer'&&options.selection==='auto'){
+  if(options.storyMix&&options.language!=='nl'){
+   const viewer=require('./lib/viewer-check');
+   accepted=accepted.map(viewer.qualify).filter(Boolean);
+  }
   accepted=require('./lib/reference-timing').shortlist(accepted,intelligence.duplicate);
   event(job,'Automatische selectie',Math.min(limit-job.clipIds.length,accepted.length)+' verschillende momenten na de kwaliteitscontrole.');
  }
@@ -832,6 +836,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     if(candidate.interest&&source.media.width/source.media.height>1.45){
      Object.assign(clip,{layout:'blur',inputMedia:source.media,shared:{x:0,w:1},trimFooter:0,captionBottom:0,titlePlacement:'overlay',checkBeforeUse:true});
     }
+    if(candidate.viewerEvidence)clip.viewerEvidence=candidate.viewerEvidence;
     if(candidate.interest)Object.assign(clip,{hook:candidate.hook,title:candidate.hook,hookAccent:candidate.hookAccent,kind:candidate.kind});
     clip.hookAccent=semanticAccent(clip.hook||'',source.creator,clip.hookAccent);
     if(clip.sensitive)clip.warnings.push('Controleer op privégegevens voordat je deze clip gebruikt.');
@@ -1800,19 +1805,36 @@ app.post('/api/clips/:id/recut',(req,res)=>{
  });
  res.status(202).json({id:copy.id,jobId:job.id});
 });
-app.post('/api/platform-batch',(req,res)=>{
- const existing=all('clip'),used=new Set(existing.map(c=>c.sourceId));
- const entries=all('source').sort(newest).filter(s=>!used.has(s.id)&&!s.temporary&&!s.trashedAt&&s.media?.duration&&s.creator&&s.file&&fs.existsSync(s.file)).slice(0,60);
+let selectingPairs=false;
+app.post('/api/platform-batch',async(req,res)=>{
+ if(selectingPairs)return res.status(409).json({error:'Er loopt al een selectie.'});
+ selectingPairs=true;
+ try{
+ const existing=all('clip');
+ const entries=all('source').sort(newest).filter(s=>!s.temporary&&!s.trashedAt&&s.media?.duration&&s.creator&&!/^summit1g$/i.test(s.creator.trim())&&s.file&&fs.existsSync(s.file));
  const lines=all('transcript');
  const pairs=require('./lib/platform-edit').select(entries.map(source=>{
+  if(source.url){
+   const key=ingest.captionKey(source.url);
+   if(key&&/^[\w-]+$/.test(key)){
+    const file=path.join(captionCache,key+'.en.json3');
+    if(fs.existsSync(file))try{
+     const rows=comedySource.turns(JSON.parse(fs.readFileSync(file,'utf8')).events);
+     if(rows.length)return {source,rows};
+    }catch{/* Fall back to the local transcript. */}
+   }
+  }
   const matches=lines.filter(t=>t.sourceId===source.id);
   const rows=source.transcript?.length?source.transcript:matches.filter(t=>t.jobId===matches.at(-1)?.jobId).flatMap(t=>t.segments).sort((a,b)=>a.start-b.start);
   return {source,rows};
  }),existing);
+ await require('./lib/platform-edit').prepare(pairs,AbortSignal.timeout(120000));
  const clips=pairs.flatMap(p=>p.clips);
  db.exec('BEGIN IMMEDIATE');
  try{for(const c of clips)save('clip',c);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}
  res.json({clips:clips.map(({id,title})=>({id,title}))});
+ }catch(e){res.status(500).json({error:'Selectie mislukt. '+e.message})}
+ finally{selectingPairs=false}
 });
 app.post('/api/clips/:id/platform-pair',(req,res)=>{
  const c=get(req.params.id,'clip');

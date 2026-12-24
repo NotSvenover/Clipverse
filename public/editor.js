@@ -56,7 +56,7 @@ for(const [icon,name] of [['😭','Huilend gezicht'],['💀','Schedel']]){
 suggestTitle.title='Gebaseerd op de eerste 3 seconden. Blijft de hele clip zichtbaar in HypeVault.';
 $('#newPairs').onclick=async e=>{
  const button=e.currentTarget,results=$('#pairResults');
- button.disabled=true;results.textContent='Ongebruikte opnames met transcript doorzoeken…';
+ button.disabled=true;results.textContent='Nieuwe momenten zoeken in opnames met transcript…';
  try{
   const {clips}=await post('/api/platform-batch',{});
   await refresh();

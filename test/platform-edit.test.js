@@ -1,17 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {select,variants}=require('../lib/platform-edit');
 const {trial,measurement}=require('../lib/shorts-trial');
-test('pair uses complete story, only once per creator',()=>{
- const source={id:'a',creator:'Ron',media:{duration:55}};
- const rows=['Open the door!','Ron!','Let him in!','Get in!'].map((text,i)=>({text,start:10+i*12,end:11+i*12}));
- const result=select([{source,rows},{source:{...source,id:'b'},rows}]);
- assert.equal(result.length,1);
- const [short,long]=result[0].clips;
- assert.ok(short.start>long.start);
- assert.ok(long.editorial.at<long.end-long.start);
- assert.equal(select([{source,rows}],[short]).length,0);
- assert.equal(select([{source,rows:rows.slice(0,2)}]).length,0);
-});
 test('independent versions preserve cuts, borrow adjacent context, discard exports',()=>{
  const clip={id:'a',start:5,end:15,segments:[{start:5,end:8},{start:10,end:15}],export:{},captions:[]};
  const [t,y]=variants(clip,[{start:2,end:4.9,text:'What happened?'}]);

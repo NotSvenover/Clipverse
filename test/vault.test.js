@@ -52,3 +52,16 @@ test('The crying face fits one line and uses the same vector artwork in the edit
   assert.ok(ass.includes(shape));
  }
 });
+
+test('CLAUGH keeps pasted crying icons aligned, including variation selectors and missing spaces',()=>{
+ for(const suffix of ['😭',' 😭','😭️']){
+  const {preview,ass}=captionsFor({...clip,hook:'Nah not this guy'+suffix});
+  const icon=preview.find(row=>row.style==='TitleEmoji');
+  const label=preview.find(row=>row.style==='Headline');
+  assert.equal(icon.size,100);
+  assert.ok(label.text.includes(','+icon.y+')'));
+  assert.ok(icon.x+icon.size<930);
+  assert.ok(!ass.includes('😭'));
+  assert.deepEqual(icon.layers,require('../lib/short-captions').titleEmoji('😭',0,0,100));
+ }
+});

@@ -17,11 +17,46 @@ hookField.after(titleCount);
 const suggestTitle=document.createElement('button');
 suggestTitle.type='button';
 suggestTitle.textContent='Titel bedenken';
-hookField.closest('label').after(suggestTitle);
+function drawTitleIcon(ctx,layers,size){
+   for(const {shape,color,border} of layers){
+    const path=new Path2D(shape.replace(/m/g,'M').replace(/b/g,'C').replace(/l/g,'L'));
+    if(border){
+     ctx.lineJoin='round';ctx.lineWidth=200*border/size;ctx.strokeStyle='#100A09';ctx.stroke(path);
+    }
+    ctx.fillStyle='#'+color;ctx.fill(path);
+   }
+}
+const iconBar=document.createElement('div');
+iconBar.style.cssText='display:flex;align-items:center;gap:6px';
+suggestTitle.style.flex='1';
+hookField.closest('label').after(iconBar);
+iconBar.append(suggestTitle);
+for(const [icon,name] of [['😭','Huilend gezicht'],['💀','Schedel']]){
+ const button=document.createElement('button'),art=document.createElement('canvas');
+ button.type='button';
+ button.title=name+' toevoegen of verwijderen';
+ button.setAttribute('aria-label',button.title);
+ button.style.cssText='padding:4px;min-width:40px;min-height:40px';
+ art.width=art.height=100;
+ art.style.cssText='width:28px;height:28px;vertical-align:middle';
+ drawTitleIcon(art.getContext('2d'),clipverseCaptions.titleEmoji(icon,0,0,100),100);
+ button.append(art);
+ button.onclick=()=>{
+  const doc=activeDraft();
+  if(!doc)return;
+  const title=hookField.value.trim();
+  const match=title.match(/(😭|💀)\uFE0F?$/u);
+  const label=match?title.slice(0,match.index).trimEnd():title;
+  const value=match?.[1]===icon?label:(label+' '+icon).trim();
+  if(value.length>90){titleCount.textContent='Maak ruimte voor de emoji door de titel in te korten.';return}
+  editDoc(d=>{d.hook=value;d.hookEnabled=true});
+ };
+ iconBar.append(button);
+}
 suggestTitle.title='Gebaseerd op de eerste 3 seconden. Blijft de hele clip zichtbaar in HypeVault.';
 const titleChips=document.createElement('div');
 titleChips.id='titleChips';
-suggestTitle.after(titleChips);
+iconBar.after(titleChips);
 function drawTitleChips(doc){
  titleChips.hidden=!['gold','vault'].includes(doc.titleStyle)||doc.hookEnabled===false||!doc.hook;
  if(titleChips.hidden)return;
@@ -618,13 +653,7 @@ function drawFrame(){
    ctx.save();
    ctx.translate(cue.x/2,(cue.y-cue.size/2)/2);
    ctx.scale(cue.size/200,cue.size/200);
-   for(const {shape,color,border} of cue.layers){
-    const path=new Path2D(shape.replace(/m/g,'M').replace(/b/g,'C').replace(/l/g,'L'));
-    if(border){
-     ctx.lineJoin='round';ctx.lineWidth=200*border/cue.size;ctx.strokeStyle='#100A09';ctx.stroke(path);
-    }
-    ctx.fillStyle='#'+color;ctx.fill(path);
-   }
+   drawTitleIcon(ctx,cue.layers,cue.size);
    ctx.restore();continue;
   }
   const position=cue.text.match(/\\pos\((\d+),(\d+)\)\\fs(\d+)/);

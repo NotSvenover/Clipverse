@@ -1,6 +1,25 @@
 (()=>{
  const el=id=>document.getElementById(id);
  let config;
+ const trial=el('shortsTrial');
+ async function showFeed(){
+  const log=el('feedLog'),items=await api('/api/shorts-feed');
+  log.replaceChildren();
+  for(const item of items){
+   const p=document.createElement('p'),a=document.createElement('a');
+   a.href='https://studio.youtube.com/video/'+item.video+'/analytics/tab-overview';a.target='_blank';a.rel='noopener';a.textContent=item.video;
+   p.append(a,' · '+new Date(item.at).toLocaleString('nl-NL')+' · '+item.shown+' keer getoond · '+(!item.shown?'Geen feedbereik gemeten':item.stayed==null?'Kijkkeuze onbekend':item.stayed+'% bleef kijken · '+Number((100-item.stayed).toFixed(2))+'% swipete weg'));log.append(p);
+  }
+ }
+ if(trial){
+  trial.parentElement.ontoggle=()=>{if(trial.parentElement.open)showFeed().catch(error)};
+  trial.onsubmit=async e=>{
+   e.preventDefault();
+   const data=Object.fromEntries(new FormData(trial));
+   data.video=data.video.trim().match(/(?:shorts\/|youtu\.be\/|video\/|[?&]v=)([\w-]{11})/)?.[1]||data.video.trim();
+   try{await post('/api/shorts-feed',data);trial.reset();await showFeed()}catch(e){error(e)}
+  };
+ }
  const list=()=>Array.from(new Set(el('names5').value.toLowerCase().split(/[\s,]+/).filter(Boolean).map(n=>n.replace(/^@/,''))));
  async function reviews(){
   const shelf=el('reviewShelf'),list=el('reviewCards');

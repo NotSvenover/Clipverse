@@ -41,7 +41,7 @@
     if(!list.length)return '';
     return '<h2>'+new Date(d+'T12:00Z').toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:T.zone})+'</h2><div class="calGrid">'+platforms.filter(p=>!filter||filter===p).map(p=>{
      const items=list.filter(r=>r.platform===p);
-     return '<div><h3>'+p+(p==='YouTube'?' Shorts':'')+' · '+items.length+'</h3>'+(items.map(card).join('')||'<p>Geen items</p>')+'</div>';
+     return '<div><h3>'+p+(p==='YouTube'?' Shorts':'')+' · '+items.length+'</h3>'+(p==='YouTube'&&data.trial?.[d]?'<p>Dagtest · '+data.trial[d].count+' van 2 in de import · '+data.trial[d].available+' vrij volgens import. Nacht tot 06.00 telt apart.</p>':'')+(items.map(card).join('')||'<p>Geen items</p>')+'</div>';
     }).join('')+'</div>';
    }).join('')||'<p>Geen items voor deze selectie.</p>');
   root.querySelectorAll('img').forEach(img=>{img.onerror=()=>{img.hidden=true};if(img.complete&&!img.naturalWidth)img.hidden=true});

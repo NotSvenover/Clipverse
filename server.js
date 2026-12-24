@@ -77,6 +77,7 @@ const restart=require('./lib/update-restart').restartControl(app,{
 });
 app.use((req,res,next)=>{const origin=req.get('origin'); if(origin&&!(testRun&&/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)&&origin==='http://'+req.get('host'))&&!['http://127.0.0.1:3212','http://localhost:3212','http://127.0.0.1:3211','http://127.0.0.1:3213'].includes(origin)) return res.status(403).json({error:'Andere origin geweigerd'});res.set('X-Content-Type-Options','nosniff'); next();});
 app.use(express.json({limit:'2mb'}));
+require('./lib/shorts-trial').register(app,{save,all});
 require('./lib/calendar').register(app,{DATA,get,save});
 const dataAccount=testRun||process.env.CLIPVERSE_TEST_DATA?require('./lib/accounts').accounts(async()=>({}),async()=>{throw Error()}):require('./lib/accounts').accounts();
 const five=require('./lib/five').register(app,{all,get,save,DATA,account:dataAccount,enabled:!testRun&&!process.env.CLIPVERSE_TEST_DATA});
@@ -87,6 +88,10 @@ const publishing=require('./lib/publish').register(app,{get,save,all,DATA,probe:
 const twitchAccess=testRun||process.env.CLIPVERSE_TEST_DATA?null:require('./lib/twitch-access').access();
 if(twitchAccess)app.post('/api/twitch/connect',twitchAccess.connect);
 require('./lib/discovery').register(app,{get,save,all},twitchAccess?.get);
+app.get('/title-reference.js',(_,res)=>{
+ const file=path.join(DATA,'title-cry.json');
+ res.set('Cache-Control','no-store').type('js').send('globalThis.clipverseCry='+JSON.stringify(fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):null)+';');
+});
 app.get('/studio-captions.js',(req,res)=>res.sendFile(path.join(ROOT,'lib','short-captions.js')));
 app.get('/api/short-presets',(req,res)=>res.json(presets));
 const studioVersion=()=>[__filename,...fs.readdirSync(path.join(ROOT,'lib')).filter(n=>n.endsWith('.js')).map(n=>path.join(ROOT,'lib',n))].map(f=>fs.statSync(f).mtimeMs).join('-');
@@ -1794,6 +1799,30 @@ app.post('/api/clips/:id/recut',(req,res)=>{
   job.status=ok?'done':'cancelled';event(job,ok?'Gereed':'Geannuleerd',ok?'Nieuwe montage gecontroleerd.':'De montage is gewijzigd.',100);
  });
  res.status(202).json({id:copy.id,jobId:job.id});
+});
+app.post('/api/platform-batch',(req,res)=>{
+ const existing=all('clip'),used=new Set(existing.map(c=>c.sourceId));
+ const entries=all('source').sort(newest).filter(s=>!used.has(s.id)&&!s.temporary&&!s.trashedAt&&s.media?.duration&&s.creator&&s.file&&fs.existsSync(s.file)).slice(0,60);
+ const lines=all('transcript');
+ const pairs=require('./lib/platform-edit').select(entries.map(source=>{
+  const matches=lines.filter(t=>t.sourceId===source.id);
+  const rows=source.transcript?.length?source.transcript:matches.filter(t=>t.jobId===matches.at(-1)?.jobId).flatMap(t=>t.segments).sort((a,b)=>a.start-b.start);
+  return {source,rows};
+ }),existing);
+ const clips=pairs.flatMap(p=>p.clips);
+ db.exec('BEGIN IMMEDIATE');
+ try{for(const c of clips)save('clip',c);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}
+ res.json({clips:clips.map(({id,title})=>({id,title}))});
+});
+app.post('/api/clips/:id/platform-pair',(req,res)=>{
+ const c=get(req.params.id,'clip');
+ if(!c||c.trashedAt)return res.sendStatus(404);
+ if(req.body?.revision!==c.revision)return res.status(409).json({error:'Herlaad de montage en probeer opnieuw.'});
+ const source=get(c.sourceId,'source');
+ if(!source||!fs.existsSync(source.file))return res.status(400).json({error:'Bron ontbreekt.'});
+ const clips=require('./lib/platform-edit').variants(c,source.transcript||localLines(source));
+ for(const item of clips)save('clip',item);
+ res.json({ids:clips.map(item=>item.id)});
 });
 app.post('/api/clips/:id/duplicate',(req,res)=>{
  const original=get(req.params.id,'clip');

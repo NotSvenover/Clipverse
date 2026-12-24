@@ -54,9 +54,44 @@ for(const [icon,name] of [['😭','Huilend gezicht'],['💀','Schedel']]){
  iconBar.append(button);
 }
 suggestTitle.title='Gebaseerd op de eerste 3 seconden. Blijft de hele clip zichtbaar in HypeVault.';
+$('#newPairs').onclick=async e=>{
+ const button=e.currentTarget,results=$('#pairResults');
+ button.disabled=true;results.textContent='Ongebruikte opnames met transcript doorzoeken…';
+ try{
+  const {clips}=await post('/api/platform-batch',{});
+  await refresh();
+  results.textContent=clips.length?'Open een concept · ':'Geen nieuw volledig verhaal gevonden. Analyseer eerst meer opnames.';
+  for(const clip of clips){
+   const link=document.createElement('button');link.type='button';link.textContent=clip.title;
+   link.onclick=()=>studioOpen(clip.id);results.append(link);
+  }
+ }catch(e){results.textContent=e.message}finally{button.disabled=false}
+};
 const titleChips=document.createElement('div');
 titleChips.id='titleChips';
 iconBar.after(titleChips);
+const pairButton=document.createElement('button'),pairLinks=document.createElement('div'),noteField=document.createElement('input');
+noteField.maxLength=52;noteField.placeholder='Extra tekst bij de reactie';noteField.hidden=true;
+noteField.setAttribute('aria-label',noteField.placeholder);
+noteField.oninput=()=>editDoc(doc=>{doc.noteText=noteField.value});
+pairButton.type='button';pairButton.textContent='Maak TikTok + Short';
+pairButton.title='Twee bewerkbare concepten. Behoudt je montage als extra context ontbreekt.';
+titleChips.after(noteField,pairButton,pairLinks);
+pairButton.onclick=async()=>{
+ const entry=current;if(!entry)return;
+ pairButton.disabled=true;pairLinks.replaceChildren();
+ try{
+  if(!await saveDraft(entry))throw Error('Sla de montage eerst op.');
+  const result=await post('/api/clips/'+entry.id+'/platform-pair',{revision:entry.revision});
+  await refresh();
+  if(entry!==current)return;
+  pairLinks.dataset.clip=entry.id;
+  result.ids.forEach((id,i)=>{
+   const button=document.createElement('button');button.type='button';
+   button.textContent=i?'Open Short':'Open TikTok';button.onclick=()=>studioOpen(id);pairLinks.append(button);
+  });
+ }catch(e){error(e)}finally{pairButton.disabled=false}
+};
 function drawTitleChips(doc){
  titleChips.hidden=!['gold','vault'].includes(doc.titleStyle)||doc.hookEnabled===false||!doc.hook;
  if(titleChips.hidden)return;
@@ -201,7 +236,7 @@ function loadLocalDraft(id){
  return available.sort((a,b)=>b.changed-a.changed)[0];
 }
 function snapshot(item){
- return {...Object.fromEntries(settings.map(el=>[el.dataset.setting,item[el.dataset.setting]??defaults[el.dataset.setting]])),captionStyle:item.captionStyle,captionProfile:item.captionProfile,
+ return {noteAt:item.editorial?.at,noteText:item.editorial?.text,...Object.fromEntries(settings.map(el=>[el.dataset.setting,item[el.dataset.setting]??defaults[el.dataset.setting]])),captionStyle:item.captionStyle,captionProfile:item.captionProfile,
   gameTop:item.gameTop===true,layout:item.layout??'fit',preset:item.preset,outputRatio:item.outputRatio??'9:16',
   speed:item.speed??1,outputSize:item.outputSize,outputFps:item.outputFps,bitrate:item.bitrate,
   contrast:item.contrast,saturation:item.saturation,brightness:item.brightness,
@@ -357,6 +392,9 @@ function editDoc(change){
 }
 function paintEditor(rebuildCaptions=true){
  const doc=activeDraft();if(!doc)return;
+ pairLinks.hidden=!!pairLinks.dataset.clip&&pairLinks.dataset.clip!==current.id;
+ noteField.hidden=doc.noteText===undefined;
+ if(document.activeElement!==noteField)noteField.value=doc.noteText||'';
  video.playbackRate=(doc.speed??1)*(+$('#previewSpeed').value||1);
  paintStudioPreset();
  window.dispatchEvent(new Event('cv-editor-paint'));
@@ -635,10 +673,10 @@ function drawFrame(){
  const elapsed=elapsedAt(t,segments)/(doc.speed??1);
  const relevant=segments.some(p=>t>=p.start&&t<p.end);
  if(!relevant)return;
- const key=JSON.stringify([layout,video.videoWidth,video.videoHeight,useFraming&&framingAsset.shared,doc.titlePlacement,doc.titleScale,doc.titleY,doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
+ const key=JSON.stringify([doc.noteText,doc.noteAt,layout,video.videoWidth,video.videoHeight,useFraming&&framingAsset.shared,doc.titlePlacement,doc.titleScale,doc.titleY,doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.emphasis,doc.captionProfile,doc.reducedMotion]);
  if(key!==captionPreview.key){
   const first=segments[0],last=segments.at(-1),cut=segments.some((p,i)=>i&&p.start>segments[i-1].end);
-  const clip={...doc,layout,start:first.start,end:last.end,inputMedia:{width:video.videoWidth,height:video.videoHeight},shared:useFraming?framingAsset.shared:null};
+  const clip={...doc,editorial:{text:doc.noteText,at:doc.noteAt},layout,start:first.start,end:last.end,inputMedia:{width:video.videoWidth,height:video.videoHeight},shared:useFraming?framingAsset.shared:null};
   if(cut||(doc.speed??1)!==1){
    const speed=doc.speed??1;
    clip.start=0;clip.end=durationOf(doc)/speed;

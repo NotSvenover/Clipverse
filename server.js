@@ -608,7 +608,13 @@ async function analyze(job,source,options,signal){
       event(job,options.storyMix?'Meespelen, spanning en humor':'Humorcontrole',before+' kandidaten, '+pool.length+' met een reactie of ontknoping.');
      }
      if(options.storyMix&&options.preset==='viral-streamer'){
+      const stories=options.selection==='auto'&&options.language!=='nl'?
+       require('./lib/viewer-check').scan(usable,length).filter(p=>p.evidence.story).map(p=>({
+        ...p,viewerEvidence:p.evidence,interest:true,storyArc:true,shareReason:p.evidence.share,
+        turnEvidence:p.evidence.payoff,fastTitle:p.hook,components:{responseSignal:true}
+       })):[];
       const extra=require('./lib/interest').detect(usable,length,{motion:visuals,audience:source.signals?.audience})
+       .concat(stories)
        .filter(p=>p.peak>=Math.max(startLimit,offset?margin:0)&&p.peak<Math.min(endLimit,offset+length<source.media.duration?length-margin:length)&&
         p.score>=options.threshold&&!conflict(job,shifted(p))&&(!source.liveWindow||source.liveWindow.final||p.end<length-.25));
       if(extra.length){
@@ -744,7 +750,8 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
  if(options.preset==='viral-streamer'&&options.selection==='auto'){
   if(options.storyMix&&options.language!=='nl'){
    const viewer=require('./lib/viewer-check');
-   accepted=accepted.map(viewer.qualify).filter(Boolean);
+   accepted=accepted.map(viewer.qualify).filter(Boolean)
+    .map(p=>({...p,score:Math.min(100,p.score+viewer.preference(p))}));
   }
   accepted=require('./lib/reference-timing').shortlist(accepted,intelligence.duplicate);
   event(job,'Automatische selectie',Math.min(limit-job.clipIds.length,accepted.length)+' verschillende momenten na de kwaliteitscontrole.');

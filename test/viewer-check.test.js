@@ -35,3 +35,28 @@ test('blank frames cannot be mistaken for a narrow video',()=>{
  for(let i=0;i<8*180;i++)data.fill(190,(i*320+140)*3,(i*320+180)*3);
  assert.ok(sharedWidth(data)<1);
 });
+const story=['What is your talent?', 'I can move one ear.', 'Just one?', 'Yes, the left one.', 'Wait, we cannot see the other ear.', 'It stays still.', 'She can move it.', 'Watch the camera.', 'We need both ears.', 'Look straight ahead.', 'Do it again!', 'Okay, there it is.', 'I thought this was a joke!'];
+test('prefer a complete second attempt and its immediate reaction over a short exchange',()=>{
+ const rows=transcript(story);
+ const [p]=scan(rows,90);
+ assert.ok(p.evidence.story);
+ assert.equal(p.evidence.payoff,story.at(-1));
+ assert.ok(p.end>=25&&p.end<27);
+ assert.equal(select([entry('A','s'),entry('B','b',rows)],[],1)[0].source.id,'b');
+ const {preference}=require('../lib/viewer-check');
+ assert.equal(preference({...p,segments:[{start:0,end:10},{start:20,end:25}]}),0);
+ assert.equal(preference({...p,speed:2}),0);
+});
+test('allow a late payoff without padding, crossing a pause or inventing a retry',()=>{
+ const rows=transcript(story).map((c,i)=>({...c,start:i*4,end:i*4+1.6}));
+ assert.ok(scan(rows,90).some(p=>p.start===0&&p.end>45&&p.end<52));
+ assert.ok(!scan(rows.slice(0,11),90).some(p=>p.end>45));
+ rows[6].start+=1;
+ assert.ok(!scan(rows,90).some(p=>p.start===0&&p.end>45));
+});
+test('skip earlier small talk and ambiguous openings before a demonstration',()=>{
+ const rows=transcript(["What's happening?",'The talent show.',...story]);
+ const [p]=scan(rows,90);
+ assert.equal(p.hook,story[0]);
+ assert.ok(p.start>3);
+});

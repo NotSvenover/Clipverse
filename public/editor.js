@@ -128,6 +128,7 @@ suggestTitle.onclick=async()=>{
  try{
   const result=await post('/api/clips/'+id+'/opening',{start,end,segments,captions,speed});
   if(currentClip()?.id!==id||activeDraft()?.hook!==hook)return;
+  if(result.skip){titleCount.textContent='Probeer deze scène zonder titel. Zet daarvoor Titel tonen uit.';return}
   if(!result.hook){titleCount.textContent='Geen duidelijk onderwerp. Vul zelf een korte titel in.';return}
   editDoc(d=>{d.hook=result.hook;d.hookEnabled=true;if(d.hookAccent!=='-')d.hookAccent=result.hookAccent||''});
  }catch(e){titleCount.textContent=e.message}

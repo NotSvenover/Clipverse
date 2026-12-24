@@ -887,6 +887,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     if(!clip.hook||clip.sensitive||clip.unresolved)continue;
     Object.assign(clip,{fastLive:true,...require('./lib/short-captions').claughCaptions,review:'pending'});
    }
+   require('./lib/scene-hook').apply(clip);
    save('clip',clip);
    job.renderStarted ||= Date.now();
    event(job,'Video-editor','Clip '+(job.clipIds.length+1)+' van '+job.highlights+' renderen.');
@@ -1653,7 +1654,8 @@ app.post('/api/clips/:id/opening',(req,res)=>{
  const lines=require('./lib/short-captions').montageCaptions({segments:parts,captions});
  const scale=x=>({...x,start:x.start/speed,end:x.end/speed});
  const opening=lines.map(cue=>({...scale(cue),words:cue.words?.map(scale)}));
- const title=situation(opening,source.creator,source.name)||{hook:radar.headline(opening,0,3,source.radar?.title,source.creator||'')};
+ const title=require('./lib/scene-hook').suggest(opening,situation(opening,source.creator,source.name)||{hook:radar.headline(opening,0,3,source.radar?.title,source.creator||'')});
+ if(title.skip)return res.json(title);
  res.json({hook:title.hook,hookAccent:semanticAccent(title.hook||'',source.creator,title.hookAccent)});
 });
 app.patch('/api/clips/:id',(req,res)=>{

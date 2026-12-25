@@ -90,6 +90,7 @@ test('Hype combineert relatieve audio, beweging, opbouw, reactie en chat, met re
 });
 
 test('FFmpeg rendert het Nederlandse captionvoorbeeld naar een decodeerbare verticale MP4',async()=>{
+ await fs.mkdir(path.resolve('test-output'),{recursive:true});
  const dir=await fs.mkdtemp(path.resolve('test-output','automatische-clips-'));
  const input=path.join(dir,'bron.mp4');
  await media.run(['-y','-f','lavfi','-i','testsrc2=s=320x180:r=24','-t','7','-c:v','libx264',input],undefined,undefined,undefined,undefined,true);

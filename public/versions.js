@@ -6,7 +6,7 @@ const groups={
  title:['hook','hookEnabled','hookAccent','titleMode','titleDecision','titleFont','titleOutline','titleColor','titleAccentColor',
   'titleX','titleY','titleStart','titleEnd','titleManualPosition','titleManualBreak','titleEmojiScale','titleEmojiX','titleEmojiY',
   'titleStyle','titleTint','titleScale','titlePlacement','titlePoster'],
- captions:['captions','captionStyle','captionFlow','captionProfile','wordsPerGroup','accent','color','captionSize','captionOutline','captionBottom','captionX',
+ captions:['captions','captionStyle','captionFlow','captionFit','captionProfile','wordsPerGroup','accent','color','captionSize','captionOutline','captionBottom','captionX',
   'captionFont','reducedMotion','emphasis','hideCaptions','eraseSubtitles','eraseY','eraseH'],
  camera:['cropX','cropY','zoom','camera','tracking','stageTrack'],
  gameplay:['gameFocus','gameY','gameZoom','fitInset'],

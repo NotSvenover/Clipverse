@@ -46,7 +46,7 @@ def fixture(api):
             dict(start=2.5, end=4.5, text='Try this one.')]
     saved = api.patch('/api/clips/' + clip_id, data=dict(
         revision=1, start=0, end=5, segments=[dict(start=0, end=5)], layout='blur',
-        captions=cues, captionStyle='claugh', captionFlow='reveal', captionFont='Arial Black',
+        captions=cues, captionStyle='claugh', captionFlow='reveal', captionFit=False, captionFont='Arial Black',
         captionSize=100, wordsPerGroup=4, emphasis=True, accent='FFF400',
         outputRatio='9:16', hookEnabled=False, titleMode='none'))
     assert saved.ok, saved.text()
@@ -126,6 +126,10 @@ def exercise(page, api, clip_id, words):
         if not collapsed.count():
             break
         collapsed.first.click()
+    fit = page.locator('[data-setting="captionFit"]')
+    assert fit.is_visible() and not fit.is_checked()
+    fit.check()
+    page.wait_for_function("cvEditor.activeDraft().captionFit===true")
     flow.select_option('focus')
     page.wait_for_function("cvEditor.activeDraft().captionFlow==='focus'")
     timeline = rendered()['preview']
@@ -136,7 +140,7 @@ def exercise(page, api, clip_id, words):
         assert white > 100 and yellow > 100, (at, white, yellow)
     save()
     stored = api.get('/api/state').json()['clips'][0]
-    assert stored['captionFlow'] == 'focus'
+    assert stored['captionFlow'] == 'focus' and stored['captionFit'] is True
     request = api.post('/api/clips/'+clip_id+'/export', data=dict(revision=stored['revision']))
     assert request.ok, request.text()
     for _ in range(140):

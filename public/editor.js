@@ -336,7 +336,7 @@ studioPreset.onchange=()=>{
  if(activeDraft()&&preset)editDoc(doc=>cvTitles.preset(doc,{...preset.settings,preset:studioPreset.value}));
  paintStudioPreset();
 };
-const defaults={captionFlow:'reveal',cutawayExtra:0,hideCutaway:false,titleTint:'claugh',titlePoster:false,fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
+const defaults={captionFlow:'reveal',captionFit:false,cutawayExtra:0,hideCutaway:false,titleTint:'claugh',titlePoster:false,fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
 Object.assign(defaults,cvTitles.defaults);
 defaults.captionX=0;
 const drafts=new Map(), browserSelection=new Set(), trashSelection=new Set();
@@ -684,7 +684,7 @@ function paintEditor(rebuildCaptions=true){
  window.dispatchEvent(new Event('cv-editor-paint'));
  for(const el of settings){
   const key=el.dataset.setting,value=doc[key]??defaults[key];
-  if(key==='captionFlow')el.closest('label').hidden=doc.captionStyle!=='claugh';
+  if(key==='captionFlow'||key==='captionFit')el.closest('label').hidden=doc.captionStyle!=='claugh';
   if(document.activeElement===el)continue;
   if(el.type==='checkbox')el.checked=value;
   else el.value=el.type==='color'?'#'+value:value;
@@ -1139,7 +1139,7 @@ function drawFrame(docOverride,clipOverride){
  window.cvLayers?.draw(ctx,doc,elapsed,relevant,Boolean(docOverride));
  if(!relevant)return;
  const cutaway=currentClip()?.cutaway;
- const key=JSON.stringify([doc.layers?.filter(l=>l.kind==='text'),doc.noteText,doc.noteAt,layout,doc.frameLayers,video.videoWidth,video.videoHeight,useFraming&&framingAsset.shared,doc.titlePlacement,doc.titleScale,doc.titleY,...titlePreviewSettings(doc),doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionX,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.captionFlow,doc.emphasis,doc.captionProfile,doc.reducedMotion,doc.captionOutline,doc.captionFont,cutaway?.id,doc.hideCutaway]);
+ const key=JSON.stringify([doc.layers?.filter(l=>l.kind==='text'),doc.noteText,doc.noteAt,layout,doc.frameLayers,video.videoWidth,video.videoHeight,useFraming&&framingAsset.shared,doc.titlePlacement,doc.titleScale,doc.titleY,...titlePreviewSettings(doc),doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionX,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.captionFlow,doc.captionFit,doc.emphasis,doc.captionProfile,doc.reducedMotion,doc.captionOutline,doc.captionFont,cutaway?.id,doc.hideCutaway]);
  if(key!==captionPreview.key){
   const first=segments[0],last=segments.at(-1),cut=segments.some((p,i)=>i&&p.start!==segments[i-1].end);
   const clip={...doc,editorial:{text:doc.noteText,at:doc.noteAt},layout,start:first.start,end:last.end,inputMedia:{width:video.videoWidth,height:video.videoHeight},shared:useFraming?framingAsset.shared:null};
@@ -1243,7 +1243,7 @@ function drawFrame(docOverride,clipOverride){
   }
   const family=hook?'Arial':doc.captionFont||(centered?'Arial Black':'Arial');
   // ASS sizes use the full ascender + descender. Canvas uses em units.
-  const fontHeight={'Arial Black':2888,'Arial Narrow':2341,Verdana:2489,Georgia:2327}[family]||2288;
+  const fontHeight={'Arial Black':2888,'Arial Narrow':2350,Verdana:2489,Georgia:2327}[family]||2288;
   const em=headline?size:size*2048/fontHeight;
   ctx.font='bold '+em+'px "'+family+'"';
   const reserved=(cue.text+(cue.reserve||'')).replace(/\{[^}]*\}/g,'').split('\\N');

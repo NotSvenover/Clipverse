@@ -1,7 +1,14 @@
 // Home and Mijn clips share a single card and preview.
 (()=>{
  'use strict';
- const title=(clip,src)=>clip.title||clip.hook||src?.title||src?.name||'Naamloze clip';
+ function recording(src){
+  const label=String(src?.title||src?.name||'').trim();
+  // Never expose a local folder, a network share or a signed URL on a card.
+  return /[a-z][\w+.-]*:\/\//i.test(label)?'':label.split(/[\\/]/).pop().trim();
+ }
+ const title=(clip,src)=>clip.title||clip.hook||recording(src)||'Naamloze clip';
+ const titleKey=clip=>title(clip).trim().toLowerCase();
+ const recover=src=>'<button data-replace="'+esc(src.id)+'">'+(src.sha256?'Bron koppelen':'Apart importeren')+'</button>';
  const playable=clip=>exported(clip)?'video':clip.preview?.file&&clip.preview.revision===clip.revision?'proof':'source';
  // Pin even the absence of an artifact on older MP4s. A later render gets
  // its own identity without necessarily incrementing the edit revision.
@@ -67,28 +74,30 @@
     </div>
    </details>`;
  }
- function card(clip,compact=false,pending){
+ function card(clip,compact=false,pending,ambiguous){
   const src=source(clip.sourceId),id=esc(clip.id),ready=exported(clip),name=esc(title(clip,src));
+  const context=ambiguous?[recording(src),when(src?.created)].filter(Boolean).join(' · '):'';
+  const label=context?name+' · Bron '+esc(context):name;
   const creator=src?.creator||src?.owner,platform=src?.originPlatform||src?.platform||'Lokaal';
   const kind=playable(clip),available=kind!=='source'||(src&&!src.missing);
   const issue=clip.exportMissing?'MP4 ontbreekt':!src||src.missing?'Bron ontbreekt':clip.breakReview||clip.checkBeforeUse&&'Controleer dit moment'||ready&&clip.export.needsReview&&'Controleer de export';
   const poster=ready&&clip.export.thumbnail?esc(url(clip,'thumbnail')):src?.localThumbnail?'/api/sources/'+esc(src.id)+'/thumbnail':safeUrl(src?.thumbnail);
   const image=ready&&poster?'<video playsinline preload="none" poster="'+poster+'" src="'+esc(url(clip,'video'))+'" aria-hidden="true"></video>':
     poster?'<img loading="lazy" referrerpolicy="no-referrer" alt="" src="'+poster+'">':'';
-  const play=available?'data-library-play="'+id+'" aria-label="Afspelen · '+name+'"':src?'data-replace="'+esc(src.id)+'"':'data-delivery="'+id+'"';
+  const play=available?'data-library-play="'+id+'" aria-label="Afspelen · '+label+'"':src?'data-replace="'+esc(src.id)+'"':'data-delivery="'+id+'"';
   return `<article class="cvCard" data-clip="${id}">
    <button class="cvThumb clip" ${play}>
     <span class="cvFallback" aria-hidden="true">${esc((creator||platform).slice(0,2).toUpperCase())}</span>${image}
     <span class="cvKind">${pending?pending.type==='preview'?'Voorbeeld maken':pending.status==='queued'?'In de wachtrij':'MP4 maken':ready?'Geëxporteerd':'Concept'}</span><time>${duration(clip)}</time>
-    <span class="cvWatch">${available?'<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 3l11 7-11 7z"/></svg> Afspelen':'Bestand zoeken'}</span>
+    <span class="cvWatch">${available?'<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 3l11 7-11 7z"/></svg> Afspelen':src&&!src.sha256?'Apart importeren':'Bestand zoeken'}</span>
    </button>
    <h3 title="${name}">${name}</h3>
-   <p class="cvBy">${esc([creator,platform].filter(Boolean).join(' · '))}</p>
+   <p class="cvBy">${esc([creator,platform].filter(Boolean).join(' · '))}${context?'<span class="cvRecording" title="'+esc(context)+'">Bron · '+esc(context)+'</span>':''}</p>
    ${issue?'<p class="cvIssue">'+esc(issue)+'</p>':''}
    ${compact?'':`<div class="cvCardActions">
-     ${src?.missing?'<button data-replace="'+esc(src.id)+'">Bron koppelen</button>':'<button data-edit="'+id+'">Bewerken</button>'}
-     <button data-favorite="${id}" aria-label="Favoriet · ${name}" title="Favoriet" aria-pressed="${!!clip.favorite}">${clip.favorite?'★':'☆'}</button>
-     <label><input type="checkbox" data-select="${id}" aria-label="Selecteer · ${name}"> Kies</label>
+     ${src?.missing?recover(src):'<button data-edit="'+id+'">Bewerken</button>'}
+     <button data-favorite="${id}" aria-label="Favoriet · ${label}" title="Favoriet" aria-pressed="${!!clip.favorite}">${clip.favorite?'★':'☆'}</button>
+     <label><input type="checkbox" data-select="${id}" aria-label="Selecteer · ${label}"> Kies</label>
     </div>
     ${infoButtons(clip)}
     ${details(clip,src,pending)}`}
@@ -108,6 +117,13 @@
    return;
   }
   host.rendered=null;
+  // Keep the distinction when search, pagination or a source filter hides the other card.
+  const seen=new Set(),duplicates=new Set();
+  for(const clip of state.clips){
+   const key=titleKey(clip);
+   if(seen.has(key))duplicates.add(key);
+   seen.add(key);
+  }
   const ids=new Set(clips.map(c=>c.id)),existing=new Map();
   for(const node of [...host.children]){
    if(ids.has(node.dataset.clip))existing.set(node.dataset.clip,node);
@@ -115,7 +131,7 @@
   }
   clips.forEach((clip,index)=>{
    let node=existing.get(clip.id);
-   const html=card(clip,compact,active.get(clip.id));
+   const html=card(clip,compact,active.get(clip.id),duplicates.has(titleKey(clip)));
    if(node?.rendered!==html){
     const template=document.createElement('template');template.innerHTML=html;
     const next=template.content.firstElementChild;
@@ -179,7 +195,7 @@
    <video controls playsinline></video>
    <p>${kind==='source'?'Bronfragment · zonder tekst of effecten':kind==='proof'?'Controlepreview · concept':'Geëxporteerd'} · ${duration(clip)}</p>
    <p role="status"></p><div class="actions">
-    ${src?.missing?'<button data-replace="'+esc(src.id)+'">Bron koppelen</button>':'<button class="primary" data-edit="'+id+'">Bewerken</button>'}
+    ${src?.missing?recover(src):'<button class="primary" data-edit="'+id+'">Bewerken</button>'}
     ${kind==='video'?'<button data-reveal="'+id+'">Toon in map</button><button data-library-check="'+id+'">Export controleren</button>':''}
     <button data-delivery="${id}">${destination(clip)}</button>
    </div>`;

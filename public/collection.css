@@ -66,6 +66,7 @@
  font-size:17px;font-weight:600;letter-spacing:-.02em;line-height:1.35;margin:12px 0 4px;color:#faf9ff
 }
 :is(#library,#recentClips) .cvCard p,#library .cvSources p{font-size:14px;color:#babaca;margin:4px 0 8px}
+:is(#library,#recentClips) .cvRecording{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 :is(#library,#recentClips) .cvCard .cvIssue{color:#ffd39e}
 #library .cvCard .cvCardActions{gap:7px;margin:12px 0 4px}
 #library .cvCardActions button:first-child{flex:1}

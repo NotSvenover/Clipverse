@@ -264,6 +264,25 @@ test('actions point to the exact batch or current MP4, and missing clips never e
  assert.match(card({status:'failed',checkpoint:{offset:26}}),/Hervatten vanaf laatste blok/);
 });
 
+test('a missing recording can be recovered without losing access to its surviving MP4',()=>{
+ const item={...contextUI.clips.get('one'),sourceId:'lost'};
+ const source={id:'lost',missing:true,sha256:'1'.repeat(64)};
+ const context={...contextUI,clips:new Map([['one',item]]),sources:new Map([...contextUI.sources,['lost',source]])};
+ const row=options=>ui.card({...job,status:'done',clipIds:['one'],...options},context,now);
+ const ready=row({type:'export',output:{revision:3,artifact:'final-file'}});
+ assert.match(ready,/data-replace="lost">Bron koppelen/);
+ assert.match(ready,/data-play-delivery="one" data-artifact="final-file"/);
+ assert.match(ready,/data-reveal="one"/);
+ assert.doesNotMatch(ready,/data-edit/);
+ assert.doesNotMatch(row({status:'failed'}),/data-retry|data-edit/);
+ assert.doesNotMatch(row({status:'running'}),/data-replace/);
+ delete source.sha256;
+ assert.match(row(),/data-replace="lost">Apart importeren/);
+ source.missing=false;
+ assert.match(row(),/data-edit="one"/);
+ assert.doesNotMatch(row(),/data-replace/);
+});
+
 test('untrusted job names, errors and event text cannot become controls',()=>{
  const html=card({name:'<button data-edit="other">',error:'<img src=x>',events:[{time:at(6),stage:'Transcriptie',detail:'<svg>'}]});
  assert.doesNotMatch(html,/<img|<svg>|<button data-edit=/);

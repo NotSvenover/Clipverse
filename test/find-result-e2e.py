@@ -25,6 +25,7 @@ SEED = """
  const source=(name,minutes,missing=false)=>{
   const project={name,title:name,creator:'Studio West',id:randomUUID(),created:ago(minutes),
    file:missing?path.join(folder,'uploads','missing.mp4'):file,media:info};
+  if(missing===true)project.sha256=require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex');
   make('source',project);return project.id;
  };
  const task=(s,name,ids,minutes,overrides={})=>{
@@ -57,10 +58,11 @@ SEED = """
  video('manual',sourceId,'Handmatig bewaard',796,'manual');
  video('old',sourceId,'Eerdere versie',795,'obsolete');
  task(sourceId,'Rode molen · ochtend',[a.id,b.id,gone.id,trash.id],800,{id:job,roundId:round});
- const other=source('Groene molen',850);
+ const other=source('C:/private-folder/Groene molen',850);
  const same=video('other',other,'Ronde openen',794,'ready',{outputRatio:'original'});
  task(other,'Groene molen · ochtend',[same.id],793,{roundId:round});
  const lost=source('Niet gekoppelde bron',810,true);
+ keys.lost=lost;
  const saved=video('lostReady',lost,'Bewaarde MP4',792);
  const draft=video('lostDraft',lost,'Los concept',791,'manual');
  keys.lostTask=task(lost,'Niet gekoppelde bron',[draft.id],790);
@@ -68,11 +70,12 @@ SEED = """
   output:{revision:1,artifact:a.export.artifact}});
  keys.legacy=task(sourceId,'Export zonder versie',[a.id],3,{type:'export'});
  for(let n=0;n<36;n++){
-  const label='Opname '+String(n).padStart(2,'0'),src=source(label,300+n);
+  const label='Opname '+String(n).padStart(2,'0'),src=source(label,300+n,n===35?'legacy':false);
   const list=[];
   for(let k=0;k<8;k++)list.push(video(null,src,label+' deel '+k,20+n*8+k,
    k===7?'manual':k===6?'draft':'ready').id);
-  task(src,label,list,10+n);
+  const batch=task(src,label,list,10+n);
+  if(n===35)keys.legacyLost=batch;
  }
  const rows=Array.from({length:42},(_,i)=>({id:'day-'+i,platform:i%2?'YouTube':'TikTok',
   at:ago((i+4)*1440),status:'uploaded',name:'Oude proef '+i,text:'Alleen lokaal '+i,
@@ -215,6 +218,14 @@ def exercise(page, _):
     visible('a','other')
     cards=page.locator('#clips [data-clip]').all_inner_texts()
     note('identical titles',identical_card_text=len(set(cards))==1,card=cards[0][:130])
+    if strict:
+        assert len(set(cards))==2
+        for key,source_name in [('a','Rode molen'),('other','Groene molen')]:
+            assert source_name in page.inner_text(card(key)+' .cvRecording')
+            assert 'private-folder' not in page.get_attribute(card(key)+' .cvRecording','title')
+            for action in ('[data-library-play]','[data-select]'):
+                label=page.get_attribute(card(key)+' '+action,'aria-label')
+                assert source_name in label and 'private-folder' not in label
     # Keep one actual card's old media request. A new export of the same
     # revision must not silently change which picture that request retrieves.
     click(card('other')+' [data-library-play]','play second result')
@@ -328,6 +339,17 @@ def exercise(page, _):
         click('#allJobs [data-more=finished]','more')
     note('missing source in queue',card=page.locator(missing).inner_text()[:220],
          edit=page.locator(missing+' [data-edit]').count(),replace=page.locator(missing+' [data-replace]').count())
+    if strict:
+        assert not page.locator(missing+' [data-edit]').count()
+        assert page.inner_text(missing+' '+button('replace','lost'))=='Bron koppelen'
+        legacy=button('task','legacyLost')
+        assert page.locator(legacy+' [data-queue-clips]').count()==1
+        assert page.inner_text(legacy+' [data-replace]')=='Apart importeren'
+        click(legacy+' [data-replace]','open separate import')
+        assert 'geen controlegegevens' in page.inner_text('#clipNote')
+        assert page.locator('#clipFile').is_visible()
+        click('#leaveClip','cancel separate import')
+        note('missing source without a stored checksum')
     if page.locator(missing+' [data-edit]').count():
         click(missing+' [data-edit]','edit missing source')
         page.wait_for_selector('#edit:visible')
@@ -424,6 +446,40 @@ def exercise(page, _):
         visible('a')
         assert page.locator(card('a')+' [data-select]').is_checked()
     note('concurrent selection ZIP',expected=['a','b'],status=status,received=result)
+    if strict:
+        nav('queue')
+        click('#queueKinds [data-kind=analysis]','analysis')
+        while not page.locator(missing).count() and page.locator('#allJobs [data-more=finished]').count():
+            click('#allJobs [data-more=finished]','more')
+        assert overflow()==0
+        note('mobile queue recovery',overflow=overflow())
+        def relink(file):
+            with page.expect_file_chooser() as picker:
+                click(missing+' '+button('replace','lost'),'link original')
+            picker.value.set_files(file)
+            actions.append('choose synthetic file')
+            def authorize(dialog):
+                assert dialog.type=='confirm' and 'bestand mag opslaan' in dialog.message
+                dialog.accept()
+                actions.append('confirm synthetic file')
+            page.once('dialog',authorize)
+            with page.expect_response(fx.HOST+'/api/sources') as response:
+                click('#clipChoices button','save')
+            return response.value
+        wrong=relink(base/'api'/'exports'/new['file'])
+        assert wrong.status==400
+        page.wait_for_function("() => document.querySelector('#clipNote').textContent.includes('identieke bestand')")
+        assert page.locator(missing+' [data-replace]').count()==1
+        click('#leaveClip','cancel')
+        note('different source rejected',status=wrong.status)
+        correct=relink(base/'api'/'uploads'/(keys['sourceId']+'.mp4'))
+        assert correct.ok and correct.json()['id']==keys['lost']
+        page.wait_for_selector('#clipSample video')
+        click('#leaveClip','close')
+        assert not page.locator(missing+' [data-replace]').count()
+        click(missing+' '+button('edit','lostDraft'),'edit recovered draft')
+        page.wait_for_function('id=>cvEditor.currentClip()?.id===id && cvEditor.video.readyState>=2',arg=keys['lostDraft'])
+        note('original linked and draft playing',same_source=True,original_draft=True)
     note('integrity checks',failures=failures)
     if strict:
         assert not failures,failures

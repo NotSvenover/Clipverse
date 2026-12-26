@@ -35,7 +35,7 @@
   const image=thumb?'<img loading="lazy" alt="" referrerpolicy="no-referrer" src="'+thumb+'">':'';
   const clips=count?'<button data-project-clips="'+id+'">'+count+' '+(count===1?'clip':'clips')+' bekijken</button>':'';
   const preview=!s.media?'<button data-linkpreview="'+id+'">Link bekijken</button>':s.missing?
-    '<button data-replace="'+id+'">Bestand zoeken</button>':'<button data-watchsource="'+id+'">Afspelen</button>';
+    '<button data-replace="'+id+'">'+(s.sha256?'Bestand zoeken':'Apart importeren')+'</button>':'<button data-watchsource="'+id+'">Afspelen</button>';
   return '<article>'+image+meta+'<div class="actions">'+preview+clips+'</div>'+
     (s.media&&!s.missing?'<div class="actions">'+directButtons(s.id)+'</div>':'')+
     '<details data-key="'+id+'"><summary>Meer opties</summary>'+
@@ -152,7 +152,15 @@
   if(pick)file.click();
  };
  window.relinkClipSource=id=>{
+  const src=source(id);
+  if(!src?.missing)return;
   window.addOwnClip();
+  if(!src.sha256){
+   $('#addHeading').textContent='Apart importeren';
+   note.textContent='Deze bron heeft geen controlegegevens. Een aparte import laat je bestaande montages ongewijzigd.';
+   return;
+  }
+  $('#addHeading').textContent='Bron koppelen';
   replacement=id;
   note.textContent='Kies het oorspronkelijke bestand om je montages opnieuw te openen.';
   file.click();

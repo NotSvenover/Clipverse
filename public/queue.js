@@ -181,8 +181,9 @@
   return 'Bezig';
  }
  function card(job,{esc,time,when,sources,clips,exported},now){
-  const id=esc(job.id),source=sources.get(job.sourceId),phase=bucket(job);
+  const id=esc(job.id),phase=bucket(job);
   const items=(job.clipIds||[]).map(key=>clips.get(key)).filter(Boolean);
+  const source=sources.get(items.length===1&&items[0].sourceId||job.sourceId);
   const item=items[0],name=(output(job)&&item?.title)||job.title||job.name||source?.name||job.stage||'Taak';
   const live=job.window;
   const span=Number.isFinite(live?.start)&&live.end>live.start?' · vanaf opname '+time(live.start)+' – '+time(live.end):'';
@@ -201,8 +202,11 @@
    const {elapsed}=timing(job,now);
    if(job.updated||job.created)info.push(when(job.updated||job.created));
    if(Number.isFinite(elapsed)&&job.started)info.push(time(elapsed)+' verstreken');
-   if(['failed','cancelled'].includes(job.status)&&job.type&&!['export','preview','montage'].includes(job.type)){
-    if(job.retryAvailable===false||source?.missing)notes.push('Bron niet beschikbaar. Controleer het bestand.');
+   if(source?.missing){
+    notes.push(source.sha256?'Bron ontbreekt. Kies het oorspronkelijke bestand.':'Bron ontbreekt. Zonder controlegegevens kun je alleen apart importeren.');
+    actions.push(btn('replace',source.id,source.sha256?'Bron koppelen':'Apart importeren'));
+   }else if(['failed','cancelled'].includes(job.status)&&job.type&&!['export','preview','montage'].includes(job.type)){
+    if(job.retryAvailable===false)notes.push('Bron niet beschikbaar. Controleer het bestand.');
     else actions.push(btn('retry',job.id,job.checkpoint?.offset>0?'Hervatten vanaf laatste blok':'Opnieuw proberen'));
    }
    if(job.status==='done'&&!output(job)&&!job.prepareOnly&&!job.clipIds?.length){
@@ -232,7 +236,7 @@
    if(job.type==='export'&&['failed','cancelled'].includes(job.status)&&source&&!source.missing)actions.push(btn('export',item.id,'Huidige versie exporteren',' data-revision="'+esc(item.revision)+'"'));
    if(current&&!['preview','montage'].includes(job.type))
     actions.push(btn('play-delivery',item.id,render&&!same?'Huidige versie bekijken':'Afspelen',reference));
-   actions.push(btn('edit',item.id,'Bewerken'));
+   if(!source?.missing)actions.push(btn('edit',item.id,'Bewerken'));
    if(current&&!['preview','montage'].includes(job.type)&&(!render||same))actions.push(btn('reveal',item.id,'Toon in map',reference));
    else if(job.type==='export'&&!current)actions.push(btn('delivery',item.id,same?'Bestandslocatie':'Locatie huidige versie',reference));
   }

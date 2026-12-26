@@ -2038,6 +2038,8 @@ app.patch('/api/clips/:id',(req,res)=>{
   denoise:typeof input.denoise==='boolean'?input.denoise:c.denoise===true,
   locks:require('./lib/versions').locksOf(input.locks??c.locks)};
  const moved=require('./lib/versions').clockChanged(c,next);
+ const protectedTrack=require('./public/versions').trackRestriction(c,input.stageTrack===null?{...next,stageTrack:null}:next,c,moved);
+ if(protectedTrack)return res.status(409).json({error:protectedTrack});
  if(moved||c.stageTrack&&(next.layout!=='track'||input.stageTrack===null)){delete next.tracking;delete next.stageTrack}
  if(input.stageTrack!=null&&next.layout==='track'&&!(moved&&JSON.stringify(input.stageTrack)===JSON.stringify(c.stageTrack))){
   const track=require('./lib/editor').stageTrack(input.stageTrack,durationOf({segments})/options.speed);

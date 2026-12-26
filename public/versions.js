@@ -26,7 +26,18 @@ function isProtected(doc,key){
  if(key==='preset'&&(locks.title||locks.captions))return true;
  return owners.has(key)&&locks[owners.get(key)]===true;
 }
-if(typeof module==='object'){module.exports={groups,isProtected};return}
+// Automatic paths live on the source record. A draft only needs to carry
+// the manual points, so compare its clock against the saved record as well.
+function trackRestriction(before,next,source=before,clockChanged=false){
+ if(!before?.locks?.camera||!next?.locks?.camera||!(before.stageTrack||source?.tracking))return;
+ const parts=doc=>doc.segments??[{start:doc.start,end:doc.end}];
+ const a=parts(before),b=parts(next);
+ if(clockChanged||(before.speed??1)!==(next.speed??1)||a.length!==b.length||
+    a.some((p,i)=>p.start!==b[i].start||p.end!==b[i].end)||
+    before.stageTrack&&(next.layout!=='track'||next.stageTrack===null))
+  return 'Deze wijziging wist de beschermde volgpunten. Ontgrendel eerst de camera bij Versies.';
+}
+if(typeof module==='object'){module.exports={groups,isProtected,trackRestriction};return}
 const editor=window.cvEditor,history=window.cvVersionEditor;
 const elements={all:'Hele montage',title:'Titel',captions:'Ondertiteling',camera:'Camera',gameplay:'Gameplay',
  layout:'Beeldindeling',timeline:'Tijdlijn',audio:'Geluid',inserts:'Tussenbeelden en effecten',output:'Uitvoer'};
@@ -75,16 +86,17 @@ let entry,page,preview,serial=0;
 const url=()=>'/api/clips/'+entry.id+'/versions';
 const active=()=>dialog.open&&entry===history.entry();
 const locked=()=>Boolean(entry?.doc?.locks?.[part.value]);
+const canRestore=()=>preview&&!preview.restriction&&!locked()&&Number(choice.value)!==entry.revision;
 function status(current){
  button.disabled=!current||!!current.conflict;
  button.title=current?.conflict?'Kies eerst je concept':'Vergelijken, beschermen en herstellen';
  if(dialog.open&&entry!==current)dialog.close();
 }
-window.cvVersions={status,isProtected};
+window.cvVersions={status,isProtected,trackRestriction};
 status(history.entry());
 function busy(value){
  for(const field of dialog.querySelectorAll('button:not(#versionClose),select,input'))field.disabled=value;
- if(!value)by('Restore').disabled=!preview||locked()||Number(choice.value)===entry.revision;
+ if(!value)by('Restore').disabled=!canRestore();
 }
 function controls(){
  const key=part.value,lock=by('Lock'),regenerate=by('Regenerate');
@@ -169,9 +181,9 @@ async function compare(){
   seek.min=Math.min(old.segments[0].start,live.segments[0].start);
   seek.max=Math.max(old.segments.at(-1).end,live.segments.at(-1).end);
   frame();
-  message.textContent=locked()?'Ontgrendel dit onderdeel om het terug te zetten.':
+  message.textContent=preview.restriction??(locked()?'Ontgrendel dit onderdeel om het terug te zetten.':
    preview.revision===entry.revision?'Dit is je eerste versie. Nieuwe wijzigingen worden automatisch bewaard.':
-   page.baseline.reason==='legacy'&&preview.revision===page.baseline.revision?'Eerdere wijzigingen uit de oude editor zijn niet beschikbaar.':'';
+   page.baseline.reason==='legacy'&&preview.revision===page.baseline.revision?'Eerdere wijzigingen uit de oude editor zijn niet beschikbaar.':'');
  }catch(problem){
   if(active()&&id===serial){
    preview=null;message.textContent=problem.message;
@@ -223,7 +235,7 @@ by('Regenerate').onclick=()=>{
  history.regenerate(part.value);
 };
 by('Restore').onclick=async()=>{
- if(!preview||locked()||!active())return;
+ if(!active()||!canRestore())return;
  if(part.value==='all'&&!confirm('Hele versie '+preview.revision+' herstellen, inclusief de bescherming van onderdelen? Je huidige montage blijft bewaard.'))return;
  busy(true);
  if(await history.restore(preview,part.value,entry,preview.base))dialog.close();

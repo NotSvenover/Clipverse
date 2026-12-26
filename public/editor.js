@@ -560,6 +560,10 @@ function commit(next,previous,operation={}){
  if(!current)return;
  const before=previous??current.doc;
  if(!operation.restoreRevision&&JSON.stringify(before)===JSON.stringify(next))return;
+ const protectedPath=!operation.restoreRevision&&window.cvVersions?.trackRestriction?.(before,next,currentClip());
+ if(protectedPath){
+  current.doc=before;current.message=protectedPath;paintEditor();return;
+ }
  if(!operation.restoreRevision&&before.stageTrack&&next.stageTrack&&
    (next.layout!=='track'||before.speed!==next.speed||JSON.stringify(before.segments)!==JSON.stringify(next.segments))){
   if(before.locks?.camera||!confirm('Deze wijziging zet handmatig volgen terug op automatisch. Je kunt dit ongedaan maken. Doorgaan?')){

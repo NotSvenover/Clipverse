@@ -732,6 +732,8 @@ async function analyze(job,source,options,signal){
       const arcs=options.language==='nl'?[]:narrative.scan(usable,length,{motion:visuals,audience,laughs:laughs||[],offset,levels,trace,
        openEnd:source.liveWindow?!source.liveWindow.final:offset+length<source.media.duration});
       const extra=(options.storyMix?require('./lib/interest').detect(usable,length,{motion:visuals,audience}):[])
+       .concat(!source.liveWindow&&!anchor&&options.asr&&options.selection==='auto'&&options.language!=='nl'&&options.range==='story'?
+        require('./lib/reported-story').scan(segments,{offset}):[])
        .concat(stories).map(p=>trace.propose(p)).concat(arcs)
        .filter(p=>{
         if(!inWindow(p))return false;
@@ -800,11 +802,20 @@ async function analyze(job,source,options,signal){
       }
       checkpoint.best=best;
       if(offset+length>=source.media.duration){
+       require('./lib/reported-story').plan(best,()=>{
+        const rows=[];
+        for(let pos=0;pos<=offset;pos+=stride){
+         const block=get(job.id+'-transcript-'+pos,'transcript');
+         if(block?.jobId===job.id&&block.sourceId===source.id)rows.push(...block.segments);
+        }
+        return rows;
+       });
        await renderHighlights(best,job,source,options,signal,[...new Set([...(source.transcriptWarnings||[]),...warnings])],limit);
        delete checkpoint.best;
       }
      }else {
       if(realtime)release();
+      if(!long)require('./lib/reported-story').plan(candidates,()=>chunk);
       await renderHighlights(narrative.preferComplete(candidates,sourceTrace),job,source,options,signal,warnings,limit,realtime);
      }
      if(!long)transcript.push(...chunk);
@@ -854,8 +865,10 @@ async function syncWords(captions,source,start,end,signal,warnings,refine,candid
   const origin=onset.readFrom(start,captions,candidate);
   const {data}=await media.run(['-ss',String(origin),'-i',source.file,'-t',String(end-origin),'-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
   const timed=await onset.clock({captions,start,origin,samples:media.audioFeatures(data).samples,signal,
-   align:candidate?.narrative&&!candidate.segments?.length?require('./lib/alignment').alignStory:undefined});
+   align:candidate?.narrative&&!candidate.segments?.length?(rows,samples,at,abort)=>
+    require('./lib/speech-names').match(rows,source.title,samples,at,abort,require('./lib/alignment').alignStory):undefined});
   const result=timed.rows;
+  if(result.some(c=>c.sourceSpelling))warnings.push('Naam gespeld volgens de brontitel en op spraak getimed. Controleer de spelling.');
   if(result.some(c=>c.spokenRepeat))warnings.push('Een herhaalde zin is herkend in de audio. Controleer de extra ondertitel.');
   const count=result.filter(c=>c.timing==='aligned').length;
   if(count<result.length)warnings.push('Niet alle woorden konden aan de audio worden gekoppeld. Controleer de geschatte tijden.');
@@ -866,6 +879,23 @@ async function syncWords(captions,source,start,end,signal,warnings,refine,candid
   warnings.push('Woordmodel niet beschikbaar. Controleer de geschatte tijden.');
   return captions;
  }
+}
+async function illustratedStory(clip,source,job,signal,previous,remaining){
+ const search=clip.narrative.search;
+ if(!source.media.audio||source.liveWindow||!search||search.start<clip.end||search.end>source.media.duration+.01||
+    search.end-search.start>26||search.end<=search.start||conflict(job,search))return;
+ event(job,'Spraakcontrole','Later beeld uit dezelfde bron vergelijken met het gesprek.');
+ const {data}=await media.run(['-ss',String(search.start),'-i',source.file,'-t',String(search.end-search.start),
+  '-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
+ const {samples}=media.audioFeatures(data);
+ const rows=await transcribe(samples,job,'en',[],false,signal);
+ const verified=await require('./lib/alignment').alignStory(rows,samples,0,signal);
+ const result=require('./lib/reported-story').insert(clip,search,verified);
+ if(!result||conflict(job,result))return;
+ const part=result.narrative.report.illustration;
+ if(previous.some(c=>c.sourceId===source.id&&breaks.overlap(c,part))||
+    remaining.some(c=>c.selectionId!==clip.selectionId&&breaks.overlap(c,part)))return;
+ return result;
 }
 async function renderHighlights(candidates,job,source,options,signal,warnings,limit,realtime=false){
  const trace=require('./lib/selection-trace').tracker(job);
@@ -1093,6 +1123,20 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     if(clip.sensitive||clip.unresolved){trace.reject(candidate,clip.sensitive?'sensitive':'unresolved');continue;}
     Object.assign(clip,{fastLive:true,...require('./lib/short-captions').claughCaptions,review:'pending'});
     if(clip.narrative?.preserveScreen)Object.assign(clip,require('./lib/short-video').screenLayout(clip,source.media));
+   }
+   if(clip.narrative?.report&&candidate.replyEvidence?.length<=90)clip.title=candidate.replyEvidence;
+   if(clip.narrative?.search){
+    try{
+     const extended=await illustratedStory(clip,source,job,signal,previous,accepted);
+     if(extended){
+      clip=extended;
+      event(job,'Montage','Bijpassend bronfragment toegevoegd. Het gesprek blijft aaneengesloten.');
+     }
+    }catch(error){
+     signal.throwIfAborted();
+     if(error.code==='CLIPVERSE_STORAGE')throw error;
+     clip.warnings.push('Extra beeld kon niet worden gecontroleerd. Het oorspronkelijke gesprek blijft intact.');
+    }
    }
    clip.analysisOrigin=analysisOrigin;
    require('./lib/scene-hook').apply(clip,{story:options.preset==='viral-streamer'});

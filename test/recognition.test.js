@@ -44,3 +44,28 @@ test('a brief acknowledgement before a concrete question is still watchable, but
  assert.ok(review('Great. Do we have other books?'));
  assert.ok(!review('This is a very long story. Do we have books?'));
 });
+
+test('a change of stance keeps the purchase decision and the direct reply, before the next item',()=>{
+ const choice={text:"I’m gonna pass on this one because it costs too much.",start:18,end:21.8};
+ const acceptance={text:'I understand.',start:21.9,end:22.3};
+ const next={text:'How much for the other ones?',start:22.3,end:23};
+ const [p]=picks([...rows.slice(0,9),choice,acceptance,next]);
+ assert.equal(p.captions.at(-1),acceptance);
+ assert.equal(p.replyEvidence,example[7]);
+ assert.equal(p.decisionEvidence,choice.text);
+ assert.equal(p.end,22.3);
+ const [q]=picks([...rows.slice(0,8),{...choice,start:16,end:20},{...next,start:20}]);
+ assert.equal(q.end,20);
+ for(const patch of [{manual:true},{chapterStart:true},{start:19.1},{end:24},
+  {text:'I’ll take it to the other side.'},{text:'I’ll take this because... wait. Next guest.'},
+  {text:'I’ll pass on this, but'},{text:'I’ll pass on this secret.'},{text:'I should think about a car.'}]){
+   const [r]=picks([...rows.slice(0,9),{...choice,...patch}]);
+   assert.equal(r.decisionEvidence,undefined,JSON.stringify(patch));
+   assert.equal(r.captions.at(-1),rows[8]);
+ }
+});
+test('a choice without a prior request cannot extend an unrelated encounter',()=>{
+ const [p]=picks([...rows.slice(3,8),{text:'I’ll take it!',start:16,end:17}]);
+ assert.equal(p.captions.at(-1),rows[7]);
+ assert.equal(p.decisionEvidence,undefined);
+});

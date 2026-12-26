@@ -178,7 +178,7 @@ function applyStudioState(snapshot){
     else if(pending.sourceId){location.hash='create';showSource(pending.sourceId);}
    }}
   if(pending&&['cancelled','failed'].includes(pending.status)){pendingImport=null;recoverLink(pending.url,pending.error||'Import gestopt.',pending.prepareOnly);}
-  $('#generate').disabled=$('#prepareLink').disabled=Boolean(pendingImport);
+  syncImportButtons();
   update('#importProgress',pending&&active(pending.status)?jobCard(pending):'');
   const compatible=Array.isArray(state.monitors);
   for(const key of ['monitors','downloads','jobs','sources','clips'])if(!Array.isArray(state[key]))state[key]=[];
@@ -286,7 +286,7 @@ $('#clearUrl').onclick=()=>{
 };
 $('#url').addEventListener('input',()=>{
  inputVersion++;pendingImport=null;
- $('#generate').disabled=$('#prepareLink').disabled=false;
+ syncImportButtons();
  $('#importProgress').replaceChildren();$('#downloadStatus').replaceChildren();
  $('#downloadUrl').disabled=false;$('#downloadUrl').textContent='Downloaden';
  if(!$('#prepare').hidden)sourceMode(false);
@@ -314,9 +314,22 @@ async function submit(event,work){
  const button=event.submitter; if(button)button.disabled=true;
  try{await work();await refresh();}catch(problem){error(problem);}finally{if(button)button.disabled=['generate','prepareLink'].includes(button.id)&&!!pendingImport;}
 }
-$('#linkForm').onsubmit=event=>submit(event,async()=>{
- if(pendingImport)return;
- const version=++inputVersion;
+// A status poll can arrive while the server is still assigning a job ID.
+// Both submit buttons share that request, but typing a new link supersedes it.
+let submittingLink;
+function syncImportButtons(){
+ $('#generate').disabled=$('#prepareLink').disabled=!!pendingImport||submittingLink===inputVersion;
+}
+$('#linkForm').onsubmit=event=>{
+ if(pendingImport||submittingLink===inputVersion){event.preventDefault();return;}
+ const version=submittingLink=++inputVersion;
+ syncImportButtons();
+ return submit(event,()=>startImport(event,version)).finally(()=>{
+  if(submittingLink===version)submittingLink=null;
+  syncImportButtons();
+ });
+};
+async function startImport(event,version){
  $('#downloadUrl').disabled=false;
  const url=$('#url').value;
  const prepareOnly=event.submitter?.id==='prepareLink';
@@ -334,12 +347,19 @@ $('#linkForm').onsubmit=event=>submit(event,async()=>{
  }
  $('#platformPreview').replaceChildren();
  $('#recognized').textContent='Video importeren…';
- const job=await post('/api/urls/generate',{...settings,url:meta.url,prepareOnly,authorized}).catch(e=>{if(version===inputVersion)throw e});
+ const job=await post('/api/urls/generate',{...settings,url:meta.url,prepareOnly,authorized}).catch(problem=>{
+  if(version!==inputVersion)return;
+  const status=problem.request?.status;
+  $('#recognized').textContent=status>=400&&status<500&&status!==408?
+   'Import niet gestart. Controleer de melding en probeer opnieuw.':
+   'Geen bevestiging van de import. Kijk eerst in de wachtrij voordat je opnieuw begint.';
+  throw problem;
+ });
  if(version!==inputVersion)return;
  $('#recognized').textContent=meta.platform+' · '+(meta.title||meta.url);
  $('#recovery').hidden=true;
  pendingImport=job.id;$('#prepare').hidden=true;$('#originVideo').pause();
-});
+}
 $('#liveForm').onsubmit=event=>submit(event,()=>window.liveChannels.start(options()));
 $('#import').onsubmit=event=>submit(event,async()=>{
  if($('#uploadStatus').textContent==='Importeren…')return;
@@ -387,7 +407,10 @@ document.addEventListener('click',async event=>{
  data.restart?()=>{const monitor=state.monitors.find(item=>item.id===data.restart);window.liveChannels.prefill(monitor.url,monitor.minutes,monitor.options);}:
  data.analyze?()=>{location.hash='create';pendingImport=null;showSource(data.analyze);}:
  data.order?()=>post('/api/jobs/'+data.job+'/order',{action:data.order}):
- data.cancel?()=>post('/api/jobs/'+data.cancel+'/cancel',{}):
+ data.cancel?async()=>{
+  await post('/api/jobs/'+data.cancel+'/cancel',{});
+  queueView.cancelRequested(data.cancel);
+ }:
  data.retry?async()=>{const job=await post('/api/jobs/'+data.retry+'/retry',{});if(job.type==='url')pendingImport=job.id;}:
  data.favorite?()=>post('/api/clips/'+data.favorite+'/favorite',{}):
  data.export?async()=>{

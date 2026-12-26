@@ -21,13 +21,14 @@
  function destination(clip){
   return clip.exportMissing?'Bestand zoeken':exported(clip)?'Bestandslocatie':'Exportinstellingen';
  }
- function infoButtons(clip){
+ function infoButtons(clip,pending){
   const id=esc(clip.id);
   const receipt=exported(clip)&&clip.export.delivery?.clipId===clip.id?clip.export.delivery:null;
   const location=receipt?.desktop==='verified'&&receipt.location?
    '<p class="cvPath" title="'+esc(receipt.filename)+'">Opgeslagen in '+esc(receipt.location)+'</p>':
    receipt?.desktop==='failed'?'<p class="cvIssue">Kopiëren is mislukt. De MP4 staat in Mijn clips.</p>':'';
-  return location+'<div class="cvDest">'+(exported(clip)?'<button data-reveal="'+id+'">Toon in map</button>':'')+
+  return location+'<div class="cvDest">'+(pending?'<button data-queue-task="'+esc(pending.id)+'">Bekijk voortgang →</button>':'')+
+    (exported(clip)?'<button data-reveal="'+id+'">Toon in map</button>':'')+
     '<button data-delivery="'+id+'">'+destination(clip)+'</button></div>';
  }
  function details(clip,src,pending){
@@ -68,7 +69,7 @@
     <div class="actions">
      ${ready?'<button data-library-check="'+id+'">Export controleren</button><a download href="'+esc(window.clipDelivery?.downloadUrl(clip)||clipUrl(clip,'download'))+'">Download MP4</a><button data-rate="'+id+'">Cijfers</button>':''}
      <button data-library-review="${id}">Clip beoordelen</button>
-     ${pending?'<a href="#queue">Bekijk voortgang →</a>':src&&!src.missing?'<button data-export="'+id+'" data-revision="'+esc(clip.revision)+'">'+(ready?'Opnieuw exporteren':'MP4 exporteren')+'</button>':''}
+     ${!pending&&src&&!src.missing?'<button data-export="'+id+'" data-revision="'+esc(clip.revision)+'">'+(ready?'Opnieuw exporteren':'MP4 exporteren')+'</button>':''}
      <button data-prepare="${id}">Plaatsing voorbereiden</button>
      <button data-trash="${id}">Naar prullenbak</button>
     </div>
@@ -99,7 +100,7 @@
      <button data-favorite="${id}" aria-label="Favoriet · ${label}" title="Favoriet" aria-pressed="${!!clip.favorite}">${clip.favorite?'★':'☆'}</button>
      <label><input type="checkbox" data-select="${id}" aria-label="Selecteer · ${label}"> Kies</label>
     </div>
-    ${infoButtons(clip)}
+    ${infoButtons(clip,pending)}
     ${details(clip,src,pending)}`}
    </article>`;
  }

@@ -180,7 +180,7 @@
   if(bucket(job)==='waiting')return job.queuePosition?'Plek '+job.queuePosition:'In de wacht';
   return 'Bezig';
  }
- function card(job,{esc,time,when,sources,clips,exported},now){
+ function card(job,{esc,time,when,sources,clips,exported,cancelling},now){
   const id=esc(job.id),phase=bucket(job);
   const items=(job.clipIds||[]).map(key=>clips.get(key)).filter(Boolean);
   const source=sources.get(items.length===1&&items[0].sourceId||job.sourceId);
@@ -191,7 +191,9 @@
   const {percent,info,notes}=active(job)?metrics(job,time,now):{info:[],notes:[]};
   const actions=[],details=[];
   const btn=(data,key,title,more='')=>'<button type="button" data-'+data+'="'+esc(key)+'"'+more+'>'+esc(title)+'</button>';
-  if(active(job)){
+  if(active(job)&&cancelling?.has(job.id)){
+   actions.push(btn('cancel',job.id,'Annulering aangevraagd…',' disabled'));
+  }else if(active(job)){
    if(job.type==='analyze'){
     actions.push(btn('job',job.id,job.pauseRequested?(job.waitingForWorker?'Hervatten':'Pauze intrekken'):'Pauze na dit blok',
      ' data-order="'+(job.pauseRequested?'resume':'pause')+'"'));
@@ -264,7 +266,8 @@
 
  function view({$,esc,time,when,update,exported,api}){
   let state,kind='all',limits={},stale,ageTimer,arrival,arrivalAt;
-  const context={esc,time,when,exported};
+  const cancelling=new Set();
+  const context={esc,time,when,exported,cancelling};
   const noticeBox=$('#queueNotice'),list=$('#allJobs');
   $('#error').after(noticeBox);
   const history=new Map();
@@ -302,6 +305,7 @@
   function accept(value){
    state=value;
    context.pending=new Map(state.jobs.filter(active).map(job=>[job.id,job]));
+   for(const id of cancelling)if(!context.pending.has(id))cancelling.delete(id);
    context.sources=new Map(state.sources.map(source=>[source.id,source]));
    context.clips=new Map(state.clips.map(clip=>[clip.id,clip]));
   }
@@ -329,15 +333,23 @@
   const locked=new Set();
   function controls(root){
    for(const button of root.querySelectorAll('.cvTask button[data-order],.cvTask button[data-cancel],.cvTask button[data-retry],.cvTask button[data-export]')){
-    button.disabled=Boolean(stale)||locked.has(button.closest('[data-task]').dataset.task);
+    const id=button.closest('[data-task]').dataset.task;
+    button.disabled=Boolean(stale)||locked.has(id)||cancelling.has(id);
+    if(cancelling.has(id)&&button.dataset.cancel)button.textContent='Annulering aangevraagd…';
    }
   }
   function lock(id,busy){
    if(!id)return true;
-   if(busy&&(stale||locked.has(id)))return false;
+   if(busy&&(stale||locked.has(id)||cancelling.has(id)))return false;
    if(busy)locked.add(id);else locked.delete(id);
    controls(document);
    return true;
+  }
+  // An accepted cancel request can precede the worker's terminal status.
+  function cancelRequested(id){
+   if(!context.pending?.has(id))return;
+   cancelling.add(id);
+   controls(document);
   }
   function chooseKind(next){
    kind=next;limits={};arrival=null;
@@ -374,7 +386,6 @@
      jobs.slice(0,limit).map(jobCard).join('')+more+'</section>');
    }
    const focus=document.activeElement,task=focus?.closest('[data-task]');
-   const index=task?[...task.querySelectorAll('button,a,summary')].indexOf(focus):-1;
    update('#allJobs',html.join('')||(waitingForSnapshot?'':'<div class="cvQueueEmpty"><h2>Nog geen taken</h2><p>Kies een video om een clip te maken.</p><a href="#home">Kies een video</a></div>'));
    controls(list);
    // The hash change and the first snapshot containing the job can arrive in either order.
@@ -390,9 +401,15 @@
    }
    if(!focus?.isConnected){
     const row=task&&[...list.querySelectorAll('[data-task]')].find(el=>el.dataset.task===task.dataset.task);
-    if(row&&focus===task){row.tabIndex=-1;row.focus({preventScroll:true});return;}
-    const target=row?.querySelectorAll('button,a,summary')[index]||[...list.querySelectorAll('[data-more]')].find(el=>el.dataset.more===focus?.dataset.more);
-    target?.focus({preventScroll:true});
+    if(row){
+     // Never move keyboard focus from Cancel to Retry or Export at the same index.
+     const same=[...row.querySelectorAll('button,a,summary')].find(el=>!el.disabled&&
+      el.tagName===focus.tagName&&el.href===focus.href&&JSON.stringify(el.dataset)===JSON.stringify(focus.dataset));
+     if(!same)row.tabIndex=-1;
+     (same||row).focus({preventScroll:true});
+    }else if(focus?.dataset.more){
+     [...list.querySelectorAll('[data-more]')].find(el=>el.dataset.more===focus.dataset.more)?.focus({preventScroll:true});
+    }
    }
   }
   function notice(snapshot){
@@ -424,6 +441,10 @@
    const button=event.target.closest('button');
    if(!button)return;
    const data=button.dataset;
+   if(data.queueTask){
+    const job=state.jobs.find(row=>row.id===data.queueTask);
+    if(job)openTask(job);
+   }
    if(data.more&&list.contains(button)){
     const phase=data.more;
     limits[phase]=(limits[phase]||(phase==='failed'?3:10))+20;draw();
@@ -435,7 +456,7 @@
    if(data.queueRound)window.clipLibrary.open({roundId:data.queueRound});
   });
   window.addEventListener('hashchange',draw);
-  return {accept,draw,tick,jobCard,notice,lock,openTask};
+  return {accept,draw,tick,jobCard,notice,lock,cancelRequested,openTask};
  }
  const queue={view,request,synchronizer,readState,delay,timing,progress,group,card,bucket,diagnostic};
  if(typeof module!=='undefined'&&module.exports)module.exports=queue;

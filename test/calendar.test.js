@@ -68,6 +68,31 @@ test('Studio calendar receipts serve the approved media only and keep local path
  assert.equal(partial.status,206);
  assert.equal(partial.headers.get('content-type'),'video/mp4');
  assert.equal(await partial.text(),'ftyp');
+ // A Studio-only post can be reviewed without pretending it is the
+ // current editable export. Never fall back to a title or a time alone.
+ const stored={...rows[0],status:'studio',videoId:'1234567890123456789',at:'2025-01-02T15:00:00+01:00'};
+ const sample={platform:'tiktok',video:stored.videoId,withoutExport:true,publishedAt:'2025-01-02T14:00:00Z'};
+ const write=arr=>fs.writeFileSync(file,JSON.stringify({rows:arr}));
+ write([stored]);
+ const find=()=>require('../lib/calendar').linkedCopies(DATA,root);
+ const checked=find()(sample);
+ assert.equal(checked.id,'a');
+ assert.deepEqual(Object.keys(checked).sort(),['id','proof']);
+ assert.equal(find()({...sample,withoutExport:false}),undefined);
+ assert.equal(find()({...sample,platform:'youtube'}),undefined);
+ assert.equal(find()({...sample,publishedAt:'2025-01-02T14:01:00Z'}),undefined);
+ const proof=()=>fetch(url+'/a/preview?proof='+checked.proof,{headers:{range:'bytes=4-7'}});
+ const played=await proof();
+ assert.equal(played.status,206);
+ assert.equal(await played.text(),'ftyp');
+ write([stored,{...stored,id:'b'}]);
+ assert.equal(find()(sample),undefined);
+ assert.equal((await proof()).status,404);
+ write([{...stored,videoId:'1234567890123456790'}]);
+ assert.equal((await proof()).status,404);
+ write([{...stored,localCopy:{...localCopy,sha256:'0'.repeat(64)}}]);
+ assert.equal((await proof()).status,404);
+ fs.writeFileSync(file,snapshot);
  const normal=await preview('a');
  assert.equal(normal.status,200);assert.deepEqual(Buffer.from(await normal.arrayBuffer()),bytes);
  assert.equal((await preview('a','bytes=400-500')).status,416);

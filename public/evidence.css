@@ -151,7 +151,10 @@
  #insights .evColumns:has(.evNext):not(:has(.evPlot)) .evGoals{column-gap:18px}
 }
 
+.cvEvidence .evReplay { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px }
+.cvEvidence .evReplay button { min-height:44px }
 .cvEvidence .evIncident { margin:16px 0; border:1px solid #69513f; padding:16px; border-radius:16px; background:#2c2424 }
+@media(max-width:480px){#insights .evDepth{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}.cvEvidence .evReplay button{flex:1 0 100%}}
 .cvEvidence .evIncidentHead { display:flex; align-items:baseline; gap:4px 12px; justify-content:space-between; color:#ffd19e; flex-wrap:wrap }
 .cvEvidence .evIncidentHead time,.cvEvidence .evIncident small { font-size:.86rem; line-height:1.45; color:#ead3c9 }
 .cvEvidence .evIncident small { display:block; margin-top:8px }

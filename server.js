@@ -85,7 +85,7 @@ app.use((req,res,next)=>{const origin=req.get('origin'); if(origin&&!(testRun&&/
 app.use(express.json({limit:'2mb'}));
 const versions=require('./lib/versions').register(app,{db,get});
 const evidence=require('./lib/evidence');
-evidence.register(app,{get,save,all,DATA});
+evidence.register(app,{get,save,all,DATA,desktopRoot});
 require('./lib/blind-review').register(app,{get,save,all,DATA});
 require('./lib/preflight').register(app,{get,save,all,DATA,media});
 require('./lib/remake').register(app,{get,save,all,enqueue,localLines,inspectSourceTracks});

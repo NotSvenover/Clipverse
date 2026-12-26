@@ -116,6 +116,13 @@ test('Goedkeuring, gewijzigde export, herstart, dubbele verzending en gedeelteli
  assert.ok((await send('confirm',{ticket,confirm:true})).error);assert.equal(uploads,0);
  ticket=await prepare();await send('confirm',{ticket,confirm:true});
  assert.ok((await send('confirm',{ticket,confirm:true})).error);
+ // Confirmation acknowledges a queued transfer. Wait for both fake
+ // providers to persist their result before simulating a clean restart.
+ // An earlier restart correctly reports an interrupted transfer.
+ const deadline=Date.now()+5000;
+ while(all('submission').some(job=>job.running)&&Date.now()<deadline)
+  await require('node:timers/promises').setTimeout(10);
+ assert.deepEqual(all('submission').filter(job=>job.running),[]);
  send=await connect();
  const rows=await send('history');assert.equal(rows.length,2);
  assert.match(rows.find(x=>x.platform==='youtube').status,/processing/);

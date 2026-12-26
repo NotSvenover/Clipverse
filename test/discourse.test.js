@@ -58,3 +58,13 @@ test('confirmed ASR reset travels on either neighbour without original text',()=
   assert.deepEqual(guard([{start:0,end:9}],boundaries(rows)),[]);
  }
 });
+
+test('a trailer cannot borrow the payoff of the first scene after a channel introduction',()=>{
+ const rows=[row(0,'Who gets to pick first?'),row(2,'Find out which team wins.'),
+  row(4,'Welcome back everyone.'),row(6,'Today we are doing a race.'),row(8,'The red car wins.')];
+ assert.deepEqual(boundaries(rows),[{left:4,right:4,reason:'topic_change'}]);
+ assert.equal(guard([{start:0,end:10}],boundaries(rows)).length,0);
+ assert.equal(guard([{start:3.88,end:10}],boundaries(rows)).length,1);
+ assert.deepEqual(boundaries([rows[0],row(2,'Welcome back, I missed you.'),row(4,'I won the race!')]),[]);
+ assert.deepEqual(boundaries([row(0,'Did you miss me?'),row(2,'He said welcome back.'),row(4,'Another great video.')]),[]);
+});

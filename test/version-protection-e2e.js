@@ -107,6 +107,8 @@ async function worker(phase){
     captions:[{manual:true,text:'Which door?',start:.5,end:1.9,words:[
      {text:'Which',start:.5,end:1.1},{text:'door?',start:1.1,end:1.9}]}],
     locks:{camera:true,gameplay:true,captions:true,timeline:true,audio:true}},'PATCH');
+   const refusedRatio=await request(route,{...snapshot(edit),revision:edit.revision,outputRatio:'16:9'},'PATCH',409);
+   assert.match(refusedRatio.error,/camera/);
    for(const element of ['layout','output']){
     const preview=await get(route+'/versions/2?element='+element);
     assert.match(preview.restriction,/camera/);

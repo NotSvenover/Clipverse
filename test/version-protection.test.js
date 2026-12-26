@@ -21,6 +21,29 @@ test('ordinary editor drafts respect automatic and manual tracking until explici
 const rejected=(clip,stored,part,word)=>assert.throws(()=>restore(clip,stored,part),
  error=>error.status===409&&error.message.includes(word));
 
+test('profiles and ordinary saves cannot disable locked framing through the aspect ratio',()=>{
+ const {trackRestriction}=require('../public/versions');
+ const {preset}=require('../public/title-controls');
+ for(const part of ['camera','gameplay','layout']){
+  for(const source of [{layout:'camera'},{layout:'fit',frameLayers:{layout:'fit'}}]){
+   const doc={...source,outputRatio:'9:16',locks:{[part]:true}};
+   for(const settings of [{outputRatio:'original',layout:'fit'},{layout:'fit',outputRatio:'16:9'}]){
+    const result=structuredClone(doc);
+    preset(result,{...settings,contrast:1.04});
+    assert.deepEqual(result,{...doc,contrast:1.04});
+    assert.match(trackRestriction(doc,{...doc,...settings}),/Ontgrendel/);
+    assert.equal(trackRestriction(doc,{...doc,...settings,locks:{}}),undefined);
+   }
+   const wide={...doc,outputRatio:'16:9'};
+   assert.match(trackRestriction(wide,doc),/Ontgrendel/);
+   assert.equal(trackRestriction(wide,{...wide,outputRatio:'4:5'}),undefined);
+  }
+ }
+ const plain={layout:'fit',locks:{camera:true}};
+ preset(plain,{outputRatio:'4:5'});
+ assert.equal(plain.outputRatio,'4:5');
+});
+
 test('a different clock cannot delete a protected track during a timeline-only restore',()=>{
  const previous={...tracked,start:0};
  const before=snapshot(tracked);

@@ -18,9 +18,16 @@ const groups={
  review:['review']
 };
 const owners=new Map(Object.entries(groups).flatMap(([group,keys])=>keys.map(key=>[key,group])));
+// A non-portrait export replaces the whole frame with a fit. Custom layers
+// can also be active on a fit layout, including a hand-positioned facecam.
+function framed(doc){return doc.layout!=='fit'||doc.frameLayers?.layout==='fit'}
+function switchesFrame(before,next){
+ return framed(before)&&((before.outputRatio??'9:16')==='9:16')!==((next.outputRatio??'9:16')==='9:16');
+}
 function isProtected(doc,key){
  const locks=doc?.locks;
  if(!locks)return false;
+ if(key==='outputRatio'&&framed(doc)&&(locks.layout||locks.camera||locks.gameplay))return true;
  if(key==='layers')return !!(locks.inserts||locks.audio);
  if(['layout','frameLayers','gameTop'].includes(key))return !!(locks.layout||locks.camera||locks.gameplay);
  if(key==='preset'&&(locks.title||locks.captions))return true;
@@ -29,6 +36,10 @@ function isProtected(doc,key){
 // Automatic paths live on the source record. A draft only needs to carry
 // the manual points, so compare its clock against the saved record as well.
 function trackRestriction(before,next,source=before,clockChanged=false){
+ if(before?.locks&&next?.locks&&switchesFrame(before,next)){
+  const protectedPart=['camera','gameplay','layout'].find(part=>before.locks[part]&&next.locks[part]);
+  if(protectedPart)return 'Dit formaat wijzigt de beschermde '+(protectedPart==='layout'?'beeldindeling':protectedPart)+'. Ontgrendel dit onderdeel eerst bij Versies.';
+ }
  if(!before?.locks?.camera||!next?.locks?.camera||!(before.stageTrack||source?.tracking))return;
  const parts=doc=>doc.segments??[{start:doc.start,end:doc.end}];
  const a=parts(before),b=parts(next);
@@ -37,7 +48,7 @@ function trackRestriction(before,next,source=before,clockChanged=false){
     before.stageTrack&&(next.layout!=='track'||next.stageTrack===null))
   return 'Deze wijziging wist de beschermde volgpunten. Ontgrendel eerst de camera bij Versies.';
 }
-if(typeof module==='object'){module.exports={groups,isProtected,trackRestriction};return}
+if(typeof module==='object'){module.exports={groups,isProtected,trackRestriction,switchesFrame};return}
 const editor=window.cvEditor,history=window.cvVersionEditor;
 const elements={all:'Hele montage',title:'Titel',captions:'Ondertiteling',camera:'Camera',gameplay:'Gameplay',
  layout:'Beeldindeling',timeline:'Tijdlijn',audio:'Geluid',inserts:'Tussenbeelden en effecten',output:'Uitvoer'};

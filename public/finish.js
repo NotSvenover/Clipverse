@@ -158,10 +158,13 @@
    const ratio=p.samples[0]?.aspect;
    if(!ratio||!p.samples.every(s=>s.aspect===ratio)){msg.textContent='Geen gedeeld standaardformaat. Schakel formaatmatching uit.';return}
    settings.outputRatio=ratio;
-   if(ratio!=='9:16')settings.layout='fit';
+   if(ratio!=='9:16'&&!window.cvVersions?.isProtected(e.activeDraft(),'outputRatio'))settings.layout='fit';
   }
   for(const k of ['brightness','contrast','saturation'])settings[k]=defaults[k]+((settings[k]??defaults[k])-defaults[k])*by('strength').value/100;
-  e.editDoc(d=>cvTitles.preset(d,settings));msg.textContent='Profiel toegepast op het concept.';
+  const draft=e.activeDraft();if(!draft)return;
+  const keepRatio=settings.outputRatio&&settings.outputRatio!==draft.outputRatio&&window.cvVersions?.isProtected(draft,'outputRatio');
+  e.editDoc(d=>cvTitles.preset(d,settings));
+  msg.textContent=keepRatio?'De beeldverhouding blijft gelijk vanwege je bescherming bij Versies.':'Profiel toegepast op het concept.';
  };
  by('suggest').onclick=()=>{
   const q=by('command').value.trim().toLowerCase(),draft=e.activeDraft(),d=structuredClone(draft);

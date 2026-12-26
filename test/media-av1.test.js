@@ -15,6 +15,23 @@ const valid={file,start:0,length:2,width:96,height:96,info:{
  streams:{video:0,videoCount:1,audioCount:1,subtitleCount:0,attachedPictures:0}
 }};
 const av1Video='av1 (Main) (av01 / 0x31307661), yuv420p(tv, bt709, progressive), 1920x1080';
+test('use the decoded scan flag only for an unambiguous AV1 Main input and output pair',()=>{
+ const video=av1Video.replace(', progressive','');
+ const mapping='  Stream #0:0 -> #0:0 (av1 (libaom-av1) -> wrapped_avframe (native))\r\n'+
+  '  Stream #0:1 -> #0:1 (opus (native) -> pcm_s16le (native))\r\n'+
+  '  Stream #0:0(und): Video: wrapped_avframe, yuv420p(tv, bt709, progressive), 1920x1080';
+ assert.ok(av1.supportedTrack(video,video,mapping));
+ assert.ok(av1.supportedTrack(video,video,mapping.replace('(und)','')));
+ for(const incomplete of ['',mapping.replace('progressive','tff'),mapping.replace('0:0(und)','0:1(und)'),
+  mapping.replace('bt709','bt2020'),mapping.replace('0:0 ->','0:1 ->'),mapping.replace('libaom-av1','x').replace('(av1 ','(h264 ')]){
+  assert.equal(av1.supportedTrack(video,video,incomplete),false);
+ }
+ for(const altered of ['h264 (High)',video.replace('bt709','bt709, top first'),video.replace('420p','420p10le'),
+  video.replace('bt709','bt2020'),video.replace('tv, bt709','pc, bt709')]){
+  assert.equal(av1.supportedTrack(altered,altered,mapping),false);
+ }
+ assert.equal(av1.supportedTrack(video,video+'\n displaymatrix: rotation of 90 degrees',mapping),false);
+});
 async function fixture(t){
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'clipverse-cpu-av1-'));
  const aux=path.join(dir,'sample.raw');

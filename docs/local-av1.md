@@ -20,6 +20,8 @@ De app controleert grootte, regulier bestand, werkelijk pad, SHA-256 en bestands
 
 Als libdav1d faalt of een van de twee beeldstromen onvolledig is, verwijdert de analyse haar gedeeltelijke tijdelijke grijsbestand en probeert ze de ingebouwde decoder één keer. Bij stoppen of een opslagfout volgt geen nieuwe poging. Livebeelden, geluid, scènes op vijf beelden per seconde, browserkopieën, downloads en exports behouden hun eigen decoderpad.
 
+Bij sommige MP4-bestanden meldt de invoerregel alleen het kleurbereik en BT.709. Als de scanmodus daar ontbreekt, controleert Clipverse de progressieve vlag op het gedecodeerde beeld van dezelfde onbewerkte proef. Zowel de toewijzing van invoer 0 naar uitvoer 0 als de exacte pixelindeling moeten overeenkomen. Andere of ontbrekende gegevens leiden tot de standaarddecoder.
+
 ## Herkomst en licentie
 
 De beoordeelde Windows x64-uitgave is FFmpeg `n7.1-15-g9fbbd924f2-20241021`, 81.734.496 bytes. De gecontroleerde SHA-256 is `44de507a99559d2b0015682fa6281b4a8412dd43ac5670ebd9b3d9c351e0d978`. De Windows-controle gaf `Valid` voor de Authenticode-handtekening van Medal B.V., certificaatvingerafdruk `1AC35A886D1D5207062B711246292136EB45593E`, met een DigiCert-tijdstempel. Tijdens de lokale proef waren buiten Windows alleen de executable zelf en geen extra codec-DLL's geladen. Dit is een lokale controle van die specifieke uitgave. De runtime voert geen online certificaatcontrole uit. Zie [Get-AuthenticodeSignature van Microsoft](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature).

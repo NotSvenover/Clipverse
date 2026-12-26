@@ -36,6 +36,29 @@
 #edit #timelineTracks #cvLayerTrack button {position:absolute;min-height:26px;height:26px;min-width:3px;padding:2px 6px;cursor:grab;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2;background:#443774;border:1px solid #8874ca;color:white;border-radius:5px}
 #edit #timelineTracks #cvLayerTrack button[data-kind=sound] {background:#235257;border-color:#50958b}
 #cvLayerTrack button[data-enabled=false] {opacity:.55}
+#edit #cvAudioTrial:not([hidden]) {
+ display:grid;gap:10px;padding:12px;border:1px solid #393744;border-radius:14px;background:#1a1922;
+ grid-template-columns:minmax(0,1fr);container-type:inline-size
+}
+#edit #cvAudioTrial.listening {border-color:#9c85fc;background:#211e30}
+#edit #cvAudioTrial>div:first-child {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px}
+#edit #cvAudioTrial small {margin:0;color:#c1bfd0;line-height:1.4;font-size:13px;overflow-wrap:anywhere}
+#edit #wb-audio #cvAudioTrial button {min-width:0;max-width:100%;min-height:44px;padding:8px;white-space:normal;overflow-wrap:anywhere}
+#cvAudioChoices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#cvAudioChoices button {display:grid;align-content:center;gap:4px;text-align:left}
+#cvAudioChoices button:last-child {display:block;text-align:center;grid-column:1/-1}
+#cvAudioChoices button strong {color:#bdaeff;font-size:17px}
+#cvAudioChoices button span {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#edit #wb-audio #cvAudioChoices button[aria-pressed=true] {border-color:#bba2ff;background:#392d5b;color:white}
+#edit #cvAudioChoices button[aria-pressed=true] strong,#edit #cvAudioTrial.listening [role=status] {color:#e1d7ff}
+#edit #wbStep[data-trial]::after {
+ content:attr(data-trial);display:inline-block;margin-left:10px;padding:5px 8px;
+ color:#e4dcff;background:#372750;border-radius:8px;vertical-align:middle;font-size:13px;letter-spacing:normal
+}
+@container (max-width:220px) {
+ #edit #cvAudioTrial>div:first-child>button {width:100%}
+ #edit #cvAudioTrial small {font-size:12px}
+}
 #edit #timelineTracks #cvLayerTrack button[aria-pressed=true] {border-color:#f1ddff;box-shadow:inset 0 0 0 1px #f1ddff}
 @container (max-width:240px) {
  :is(#cvLayers,#cvLayerSource) :is(.layerBar,.layerPair) {grid-template-columns:minmax(0,1fr)}

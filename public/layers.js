@@ -77,6 +77,7 @@
   '<option value="sound">Geluid</option><option value="effect">Beeldeffect</option>',
   '<option value="transition">Overgang</option></select></label>',
   '<button type="button" id="cvLayerAdd">Toevoegen</button></div>',
+  '<button type="button" id="cvLayerHear" hidden>Geluid vergelijken</button>',
   '<fieldset id="cvLayerPicker" hidden>',
   '<legend>Kies eigen materiaal</legend><label>Lokale bibliotheek<select id="cvLayerLibrary"></select></label>',
   '<label>Of kies een bestand<input type="file" id="cvLayerFile"></label>',
@@ -533,6 +534,7 @@
   if(currentId!==clip.id){
    currentId=clip.id;selection=null;signature=null;preview=null;drag=null;closePicker();stop(true);message('');
   }
+  if(trial&&doc!==trial.doc)endTrial(false);
   const layers=doc.layers||[],total=duration(doc),row=selectedLayer(doc)??(sourcePanel?layers[0]:null);
   selection=row?.id??null;
   const auto=clip.cutaway?window.cvReaction.inspect({...doc,peak:clip.peak,cutaway:clip.cutaway}):{};
@@ -540,6 +542,7 @@
    doc.cutawayStart,doc.cutawayLimit,doc.hideGroupShot,auto]);
   if(signature===key)return;
   signature=key;
+  const soundNames=listenPanel&&listSounds(doc);
   for(const button of lane.children)button.setAttribute('aria-pressed',String(button.dataset.id===selection));
   const rows=by('Rows'),active=document.activeElement;
   const focused=active?.dataset?.layerField;
@@ -560,7 +563,7 @@
    sourceButton.setAttribute('aria-pressed',String(!selection));
   }
   for(const item of layers){
-   const title=(item.kind==='text'?item.text:kinds[item.kind])+(item.enabled?'':' · uit');
+   const title=(item.kind==='text'?item.text:soundNames?.get(item.id)||kinds[item.kind])+(item.enabled?'':' · uit');
    const button=action(title,()=>select(item.id,true),rows);
    button.dataset.layerId=item.id;
    button.setAttribute('aria-pressed',String(selection===item.id));
@@ -589,6 +592,106 @@
  outline.id='cvLayerOutline';outline.hidden=true;outline.setAttribute('aria-hidden','true');
  let hits=[];
  const monitor=()=>+master.value;
+ // Auditioning is local transport state. It never writes to the draft,
+ // changes a seek position or starts a second set of decoders.
+ let trial=null,listenPanel;
+ const hear=by('Hear');
+ hear.onclick=()=>window.cvWorkbench?.select('audio');
+ function showTrial(){
+  const {panel,choices,back,status,step}=listenPanel;
+  panel.classList.toggle('listening',!!trial);
+  back.disabled=!trial;
+  for(const button of choices.children){
+   button.disabled=stage.dataset.mode!=='edit';
+   button.setAttribute('aria-pressed',String(!!trial&&button.dataset.track===trial.id));
+  }
+  if(trial)step.dataset.trial='Luisterproef · '+trial.name;
+  else{delete step.dataset.trial;status.textContent=stage.dataset.mode==='edit'?'Normale mix':'Kies ‘Bewerkt’ om te vergelijken.';}
+ }
+ function silenceExtras(){
+  // Silence the previous selection before touching the new one. Order in
+  // the timeline must never produce a burst of two alternatives together.
+  for(const [id,p] of players)if(id!=='@source'&&id!==trial?.id){
+   p.muted=true;
+   p.volume=0;
+  }
+ }
+ function endTrial(redraw=true){
+  if(!trial)return;
+  trial=null;
+  silenceExtras();
+  showTrial();
+  if(redraw)editor.drawFrame();
+ }
+ const trialTime=seconds=>String(Math.round(seconds*100)/100).replace('.',',');
+ function chooseSound(row,name,title){
+  if(listenPanel.host.hidden||stage.dataset.mode!=='edit')return;
+  trial={doc:editor.activeDraft(),id:row?.id||'',row,name,title};
+  silenceExtras();
+  showTrial();
+  editor.drawFrame();
+ }
+ function listenStatus(elapsed,relevant){
+  const {status}=listenPanel,{row,name,title}=trial;
+  const player=players.get(trial.id);
+  const source=editor.srcInfo()?.audio&&(video.volume>0&&!video.muted||players.get('@source')?.volume>0);
+  let note=source?'Alleen brongeluid':'Geen hoorbaar brongeluid';
+  if(!monitor())note='Zet het afspeelvolume hoger.';
+  else if(!relevant)note='Buiten de montage.';
+  else if(row){
+   const offset=round(elapsed-row.at);
+   if(offset<0)note=name+' begint op '+trialTime(row.at)+' s.';
+   else if(offset>=row.duration)note=name+' is afgelopen.';
+   else if(player?.error||player?.dataset.blocked)note='Spoor '+name+' kan niet worden afgespeeld.';
+   else if(!player||player.readyState<2)note='Spoor '+name+' laden…';
+   else note=(source?'Bron + spoor ':'Spoor ')+name+' · '+title;
+  }
+  if(status.textContent!==note)status.textContent=note;
+ }
+ function listSounds(doc){
+  const {panel,choices,help}=listenPanel,total=duration(doc);
+  const rows=(doc.layers||[]).filter(r=>r.kind==='sound'&&r.enabled&&r.volume>0&&r.at<total);
+  panel.hidden=hear.hidden=rows.length<2;
+  choices.replaceChildren();
+  if(panel.hidden)return;
+  const mixed=rows.filter(r=>!r.mute).length;
+  help.textContent='Wissel tijdens het afspelen. Je export blijft gelijk.'+
+   (mixed>1?' In je montage staan '+mixed+' geluidssporen aan.':'');
+  const names=new Map();
+  for(const [i,row] of rows.entries()){
+   const name=String.fromCharCode(65+i);
+   names.set(row.id,'Geluid '+name);
+   const title=assetFor(row)?.name||row.credit||'Spoor '+name;
+   const button=action(null,()=>chooseSound(row,name,title),choices);
+   button.dataset.track=row.id;
+   node('strong',name,button);
+   node('span',title,button).title=title;
+   node('small',row.mute?'Gedempt in mix':trialTime(row.at)+'–'+trialTime(Math.min(total,row.at+row.duration))+' s',button);
+  }
+  action('Alleen bron',()=>chooseSound(null,'Bron'),choices).dataset.track='';
+  showTrial();
+  return names;
+ }
+ function setupListening(host){
+  const panel=node('section');panel.id='cvAudioTrial';panel.hidden=true;
+  const heading=node('div',null,panel);
+  node('strong','Luisterproef',heading);
+  const back=action('Terug naar mix',()=>endTrial(),heading);
+  const help=node('small',null,panel),choices=node('div',null,panel);
+  choices.id='cvAudioChoices';choices.setAttribute('role','group');choices.setAttribute('aria-label','Geluid vergelijken');
+  const status=node('small',null,panel);status.setAttribute('role','status');
+  host.prepend(panel);
+  listenPanel={host,panel,choices,status,help,back,step:document.querySelector('#wbStep')};
+  const reset=()=>endTrial();
+  new MutationObserver(()=>{if(host.hidden)reset();}).observe(host,{attributes:true,attributeFilter:['hidden']});
+  host.addEventListener('input',reset,true);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&trial&&!e.defaultPrevented){e.preventDefault();reset();}});
+  for(const event of ['emptied','loadstart'])video.addEventListener(event,reset);
+  for(const id of ['studioProof','studioExport','openVersions','toggleClips'])
+   document.getElementById(id)?.addEventListener('click',reset,true);
+  const output=document.getElementById('studioExport');
+  if(output)new MutationObserver(()=>{if(output.disabled)reset();}).observe(output,{attributes:true,attributeFilter:['disabled']});
+ }
  function release(id,bank=players){
   const player=bank.get(id);if(!player)return;
   bank.delete(id);
@@ -604,6 +707,7 @@
  }
  versions?.addEventListener('close',clearComparison);
  function stop(clear=false){
+  endTrial(false);
   for(const [id,p] of players)clear?release(id):p.pause();
   outline.hidden=true;hits=[];
   if(clear){video.volume=monitor();clearComparison();}
@@ -630,7 +734,11 @@
     // fallback, including recordings with cover art or extra audio tracks.
     playSource(player,asset,{set textContent(text){if(active()&&!comparison)message(text)}});
    }else{
-    player.onerror=()=>{if(active())message('Dit bestand speelt hier niet af. Controleer het bestand en probeer de controlepreview.');};
+    player.onerror=()=>{
+     if(!active()||comparison)return;
+     if(trial?.id===id)listenStatus(clock(trial.doc),true);
+     else message('Dit bestand speelt hier niet af. Controleer het bestand en probeer de controlepreview.');
+    };
     player.src=url;
    }
   }
@@ -648,7 +756,8 @@
    if(player.paused&&!player.dataset.blocked)player.play().catch(error=>{
     if(error.name==='AbortError'||players.get(id)!==player)return;
     player.dataset.blocked='true';
-    message('De browser blokkeert een extra spoor. Gebruik de controlepreview.');
+    if(trial?.id===id)listenStatus(clock(trial.doc),true);
+    else message('De browser blokkeert een extra spoor. Gebruik de controlepreview.');
    });
   }
   return player;
@@ -657,6 +766,7 @@
   const total=duration(doc),rate=video.playbackRate/(doc.speed||1),scale=monitor();
   const used=new Set();
   if(!comparison){hits=[];outline.hidden=true;}
+  if(!comparison&&trial&&(trial.doc!==editor.activeDraft()||listenPanel.host.hidden))endTrial(false);
   const original=preview&&!preview.id?{...editingRow(doc,null),...preview.changes}:doc.sourceAudio;
   if(!comparison&&relevant&&original&&editor.srcInfo()?.audio){
    const shift=original.offset||0,from=Math.max(0,shift);
@@ -686,13 +796,18 @@
     ctx.globalAlpha=opacity(row,elapsed);ctx.fillRect(0,0,w,h);ctx.restore();continue;
    }
    const sound=row.kind==='sound';
-   if(t<-.5||comparison&&(t<0||sound)||sound&&(row.mute||!row.volume))continue;
+   // Keep in-range alternatives on the existing clock, silently. A muted
+   // layer is heard only if explicitly selected for this audition.
+   const chosen=trial?.id===row.id;
+   const warm=trial&&players.has(row.id);
+   if(t<-.5||comparison&&(t<0||sound)||sound&&(!row.volume||row.mute&&!chosen&&!warm))continue;
    const path=row.kind==='replay'?video.getAttribute('src'):sound?'/api/cinematic/music/'+encodeURIComponent(row.assetId):
     '/api/sources/'+encodeURIComponent(row.assetId)+'/video';
    if(!path)continue;
    const alpha=gain(row,elapsed);
    used.add(row.id);
-   const p=play(row.id,path,sound?'audio':'video',sourceTime(row,t),clamp(rate*rateOf(row),.0625,16),comparison||row.mute?0:scale*row.volume*alpha,!comparison&&t>=0,comparison,
+   const quiet=comparison||(trial?!sound||!chosen:row.mute);
+   const p=play(row.id,path,sound?'audio':'video',sourceTime(row,t),clamp(rate*rateOf(row),.0625,16),quiet?0:scale*row.volume*alpha,!comparison&&t>=0,comparison,
     row.kind==='insert'?videoAsset(row.assetId):null);
    if(t<0||sound||p.readyState<2||!p.videoWidth)continue;
    const frame=previewBox(row,w,h,p.videoWidth,p.videoHeight,window.cvPreviewLayout?.raster(doc,editor.srcInfo()));
@@ -706,6 +821,7 @@
   }
   const bank=comparison?historyPlayers:players;
   for(const id of bank.keys())if(!used.has(id))release(id,bank);
+  if(!comparison&&trial)listenStatus(elapsed,relevant);
  }
  function drawText(ctx,doc,elapsed,comparison){
   const w=ctx.canvas.width,h=ctx.canvas.height,total=duration(doc);
@@ -794,12 +910,16 @@
  video.addEventListener('play',()=>{for(const element of players.values())delete element.dataset.blocked;});
  master.addEventListener('input',()=>editor.drawFrame());
  root.addEventListener('toggle',()=>editor.drawFrame());
- new MutationObserver(()=>{if(stage.dataset.mode!=='edit')stop(true);}).observe(stage,{attributes:true,attributeFilter:['data-mode']});
+ new MutationObserver(()=>{
+  if(stage.dataset.mode!=='edit')stop(true);
+  if(listenPanel)showTrial();
+ }).observe(stage,{attributes:true,attributeFilter:['data-mode']});
  window.addEventListener('cv-editor-paint',render);
  window.addEventListener('DOMContentLoaded',()=>{
   const audio=document.querySelector('#wb-audio');
   if(!audio||!document.querySelector('#wb-layers'))return;
   sourcePanel=node('div');sourcePanel.id='cvLayerSource';audio.prepend(sourcePanel);
+  setupListening(audio);
   shortcut.remove();
   signature=null;render();
  },{once:true});

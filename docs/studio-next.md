@@ -55,3 +55,11 @@ Use Node 24 and the locked dependencies. Run `npm test` from a clean checkout wi
 - `python test/versions-e2e.py`, `python test/comparison-e2e.py`, `python test/live-review-e2e.py` and `python test/montage-e2e.py` exercise separate workflows.
 
 Tests with synthetic sources and controlled failures are repeatable. They do not measure novice comprehension, Internet reliability, platform eligibility, actual audience demand or clip quality on unseen streams.
+
+## Audition local sound alternatives
+
+In **Geluid**, add at least two enabled sound layers with a positive gain and a start inside the cut. In **Luisterproef**, A and B follow the positions of those layers. The file names, offsets and mute indicators distinguish the choices. Select a sound during playback to hear that layer together with the source at its current level and offset. **Alleen bron** silences all additional tracks, including sound from inserts and replays. A muted alternative can be heard temporarily. A disabled layer stays off. Outside a track’s interval the status tells you when it starts or that it has finished.
+
+Use **Terug naar mix** or Escape to return. Leaving Geluid, changing the edit, checking a render, switching clips and exporting end the audition. The selection never changes the saved mix. To keep one choice, mute the unwanted layers in **Lagen** and check the rendered audio.
+
+Run `python test/compare-audio-e2e.py` in the same environment as the version tests. It checks generated tones during A/B playback and in a decoded export, plus narrow screens, a missing file, a time-shifted source, a muted choice, reload and draft write requests.

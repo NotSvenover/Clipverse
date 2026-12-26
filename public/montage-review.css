@@ -1,0 +1,52 @@
+#edit #montageReview{font-weight:680;min-height:48px;color:#dfd3ff;border:1px solid #6f5b97;background:#302744;width:100%;margin-bottom:6px}
+#edit #montageReview:hover{background:#40335d}
+dialog.mcDialog{width:min(920px,95vw);max-width:95vw;max-height:94dvh;padding:0;overflow:auto;background:#14141c;color:#f4f3fc;border:1px solid #3a384b;border-radius:22px;box-shadow:0 40px 130px #000a}
+dialog.mcDialog::backdrop{background:#05040bd6}
+.mcDialog header.mcHeader,.mcDialog .mcListTitle,.mcDialog .mcStatus{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mcDialog header.mcHeader{position:sticky;top:0;z-index:2;margin:0;background:#181820;padding:14px 22px;border-bottom:1px solid #302f40}
+.mcDialog h2,.mcDialog h3{margin:0;letter-spacing:-.03em;line-height:1.2}
+.mcDialog h2{font-size:clamp(20px,3vw,25px)}
+.mcDialog h3{font-size:20px}
+.mcDialog button,.mcDialog .mcZip,.mcDialog summary{min-height:44px;font-size:15px;line-height:1.28;cursor:pointer}
+.mcDialog .mcClose{padding-inline:19px}
+.mcDialog .mcBody{padding:20px 22px}
+.mcDialog .mcPending{display:grid;gap:18px;padding:clamp(18px,4vw,48px)}
+.mcDialog .mcPending button{justify-self:start}
+.mcDialog .mcEarly{padding:18px 22px;gap:12px}
+.mcDialog .mcEarly .mcVideo{height:min(46dvh,460px)}
+.mcDialog .mcEarly .mcCopy{font-size:14px}
+.mcDialog progress{width:100%;accent-color:#b9a2ff;height:12px}
+.mcDialog .mcReady{display:grid;grid-template-columns:1.25fr 1fr;gap:clamp(20px,3vw,34px)}
+.mcDialog .mcDisplay,.mcDialog .mcList{min-width:0}
+.mcDialog .mcList{position:static;width:auto;display:flex;flex-direction:column;gap:14px;background:none;border:0;padding:12px 0;overflow:visible}
+.mcDialog .mcPlayer{background:#06060b;border-radius:12px;overflow:hidden}
+.mcDialog .mcVideo{display:block;width:100%;height:min(58dvh,590px);object-fit:contain;max-height:none;aspect-ratio:auto}
+.mcDialog .mcTabs{display:flex;gap:4px;padding:4px;border-radius:14px;background:#0d0e15;margin-bottom:12px}
+.mcDialog .mcTabs button{flex:1;background:none;color:#c1bdcf;border-color:transparent;padding:5px}
+.mcDialog .mcTabs button[aria-pressed=true]{background:#352b4e;color:#e5ddff;border-color:#665288}
+.mcDialog .mcTabs button:hover,.mcDialog .mcMark:hover{background:#282636;color:white}
+.mcDialog p{margin:0;color:#c0bdcf;font-size:15px;line-height:1.48}
+.mcDialog .mcNote{margin-top:11px;font-size:14px}
+.mcDialog .mcMarks{display:grid;gap:7px;overflow:auto;max-height:35dvh}
+.mcDialog .mcMark{display:flex;align-items:center;gap:12px;background:#20212a;border:1px solid #323340;text-align:left;padding:14px;font-weight:600;min-height:52px;color:#f5f4fb}
+.mcDialog .mcMark[aria-pressed=true]{border-color:#bca2ff;background:#302946}
+.mcDialog .mcDot{flex:0 0 9px;width:9px;height:9px;border-radius:50%;background:#c1a8ff}
+.mcDialog [data-kind=scene] .mcDot{background:#7dd6fe}
+.mcDialog [data-kind=pause] .mcDot{background:#ffcf74}
+.mcDialog [data-kind=cut] .mcDot{background:#66dfb9}
+.mcDialog .mcTime{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:500;font-size:15px;color:#cec9dd}
+.mcDialog .mcSeek{min-height:49px}
+.mcDialog .mcMore{border-top:1px solid #353344;padding-top:6px}
+.mcDialog .mcMore summary{padding:12px 0;color:#d4cbeb}
+.mcDialog .mcZip{color:#c6a9ff;text-decoration:underline;display:inline-flex;align-items:center;text-underline-offset:3px}
+.mcDialog .mcMessage:empty{display:none}
+.mcDialog .mcMessage{color:#ffdc95}
+@media(max-width:720px){
+ .mcDialog .mcReady{grid-template-columns:1fr;gap:10px}
+ .mcDialog .mcVideo{height:min(52dvh,132vw)}
+ .mcDialog header.mcHeader,.mcDialog .mcBody{padding:12px}
+ .mcDialog .mcList{gap:10px}
+ .mcDialog .mcTabs button{font-size:14px;padding-inline:1px;min-width:0}
+ .mcDialog .mcMarks{max-height:42dvh}
+ .mcDialog .mcNote{font-size:13px}
+}

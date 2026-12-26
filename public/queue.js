@@ -2,7 +2,7 @@
  'use strict';
  const endpoint='/api/state';
  const active=job=>['queued','running'].includes(job.status);
- const output=job=>['export','preview','watermark','cinematic'].includes(job.type);
+ const output=job=>['export','preview','watermark','cinematic','montage'].includes(job.type);
  const seconds=(end,start)=>Math.max(0,Math.floor((end-Date.parse(start))/1000));
  const routes=new Set(('state jobs clips sources monitors settings live-five live-review downloads urls radar cancel order retry export preview analyze draft generate inspect recognize stop start feedback five favorite restore trash rename duplicate mine visibility cinematic watermark hardware reference check discovery import comedy-batch').split(' '));
  function safeRoute(url){
@@ -163,7 +163,7 @@
   return {percent,info,notes};
  }
 
- const kindName={url:'Video importeren',analyze:'Analyse',live:'Opname analyseren',export:'MP4-export',preview:'Voorbeeld',cinematic:'Cinematic',watermark:'Watermerk'};
+ const kindName={url:'Video importeren',analyze:'Analyse',live:'Opname analyseren',export:'MP4-export',preview:'Voorbeeld',montage:'Montagecontrole',cinematic:'Cinematic',watermark:'Watermerk'};
  const groupName={running:'Nu bezig',waiting:'Wachten',paused:'Gepauzeerd',failed:'Controleren',finished:'Afgerond'};
  const terminal={done:'Gereed',failed:'Mislukt',cancelled:'Geannuleerd',interrupted:'Onderbroken',stopped:'Gestopt'};
  function label(job){
@@ -189,12 +189,12 @@
      ' data-order="'+(job.pauseRequested?'resume':'pause')+'"'));
     if(!job.pauseRequested)details.push(btn('job',job.id,'Volgend blok vooraan',' data-order="first"'),btn('job',job.id,'Achteraan',' data-order="last"'));
    }
-   if(['url','analyze','export','preview','cinematic','watermark'].includes(job.type))actions.push(btn('cancel',job.id,'Annuleren'));
+   if(['url','analyze','export','preview','cinematic','watermark','montage'].includes(job.type))actions.push(btn('cancel',job.id,'Annuleren'));
   }else{
    const {elapsed}=timing(job,now);
    if(job.updated||job.created)info.push(when(job.updated||job.created));
    if(Number.isFinite(elapsed)&&job.started)info.push(time(elapsed)+' verstreken');
-   if(['failed','cancelled'].includes(job.status)&&job.type&&!['export','preview'].includes(job.type)){
+   if(['failed','cancelled'].includes(job.status)&&job.type&&!['export','preview','montage'].includes(job.type)){
     if(job.retryAvailable===false||source?.missing)notes.push('Bron niet beschikbaar. Controleer het bestand.');
     else actions.push(btn('retry',job.id,job.checkpoint?.offset>0?'Hervatten vanaf laatste blok':'Opnieuw proberen'));
    }
@@ -213,9 +213,9 @@
    if(job.type==='export'&&job.status==='done')info.push(current?'MP4 beschikbaar':item.exportMissing?'MP4 ontbreekt':'Montage gewijzigd');
    if(job.type==='preview'&&job.status==='done')info.push(item.preview?.revision===item.revision?'Voorbeeld gereed':'Voorbeeld verouderd');
    if(job.type==='export'&&['failed','cancelled'].includes(job.status)&&source&&!source.missing)actions.push(btn('export',item.id,'Huidige versie exporteren',' data-revision="'+esc(item.revision)+'"'));
-   if(current&&job.type!=='preview')actions.push(btn('play-delivery',item.id,'Afspelen'));
+   if(current&&!['preview','montage'].includes(job.type))actions.push(btn('play-delivery',item.id,'Afspelen'));
    actions.push(btn('edit',item.id,'Bewerken'));
-   if(current&&job.type!=='preview')actions.push(btn('reveal',item.id,'Toon in map'));
+   if(current&&!['preview','montage'].includes(job.type))actions.push(btn('reveal',item.id,'Toon in map'));
    else if(job.type==='export')actions.push(btn('delivery',item.id,'Bestandslocatie'));
   }
   if(job.roundId)actions.push(btn('queue-round',job.roundId,'Bekijk ronde'));

@@ -396,10 +396,10 @@ function status(){
  $('#reloadDraft').hidden=!current?.conflict;
  const request=current?.requestedRender;
  const job=current&&state?.jobs?.find(j=>request?j.id===request.id:
-  ['export','preview'].includes(j.type)&&j.clipIds?.includes(current.id)&&['queued','running'].includes(j.status));
+  ['export','preview','montage'].includes(j.type)&&j.clipIds?.includes(current.id)&&['queued','running'].includes(j.status));
  const busy=job&&['queued','running'].includes(job.status);
  const disabled=!current||Boolean(current.conflict||request||busy||current.submitting)||!currentClip();
- const label=(request?.kind||job?.type)==='preview'?'Rendercontrole':'Export';
+ const label=({preview:'Rendercontrole',montage:'Montagecontrole'})[request?.kind||job?.type]||'Export';
  const progress=job?.status==='queued'?'In wachtrij…':'Bezig…';
  $('#studioExport').textContent=busy&&job.type==='export'?progress:current?.submitting?'Even wachten…':readyDownload()?'Download MP4':'Exporteer MP4';
  if(busy&&!current.conflict&&!current.dirty)$('#saveState').textContent=label+(job.status==='queued'?' wacht op een vrije plek in de wachtrij.':' wordt gemaakt…');
@@ -1312,7 +1312,7 @@ async function prepareExport(id,shown){
  if(!latest()||latest().revision!==revision||entry?.dirty||entry?.pending||entry?.conflict)throw Error(stale);
  return {revision};
 }
-window.cvEditor={cutAction,activeDraft,currentClip,srcInfo,editDoc,commit,restoreHistory,paintEditor,renderStudio,prepareExport,saveDraft:()=>current&&saveDraft(current),drawFrame,seek,video,canvas};
+window.cvEditor={matches:(id,v)=>current?.id===id&&current.revision===v&&!current.conflict&&!current.dirty&&!current.pending&&currentClip()?.revision===v,cutAction,activeDraft,currentClip,srcInfo,editDoc,commit,restoreHistory,paintEditor,renderStudio,prepareExport,saveDraft:()=>current&&saveDraft(current),drawFrame,seek,video,canvas};
 function updatePosition(){
  const t=player().currentTime||0;
  const at=sourcePosition();
@@ -1547,7 +1547,7 @@ $('#redoEdit').onclick=()=>restoreHistory('redo');
 $('#splitEdit').onclick=splitEdit;
 $('#removeEdit').onclick=removeEdit;
 document.addEventListener('keydown',event=>{
- if(location.hash!=='#edit'||!current||event.target.closest('input,textarea,select,[contenteditable]')||event.defaultPrevented)return;
+ if(location.hash!=='#edit'||!current||event.target.closest('dialog,input,textarea,select,[contenteditable]')||event.defaultPrevented)return;
  const key=event.key.toLowerCase(),modifier=event.ctrlKey||event.metaKey;
  const action=modifier&&key==='z'?()=>restoreHistory(event.shiftKey?'redo':'undo'):
  modifier&&key==='y'?()=>restoreHistory('redo'):modifier?null:

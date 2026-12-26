@@ -1650,6 +1650,7 @@ app.post('/api/jobs/:id/retry',(req,res)=>{
  if(job.type==='watermark'&&source){
   startWatermark(job,source);return res.status(202).json(job);
  }
+ if(job.type==='montage')return res.status(400).json({error:'Start de montagecontrole opnieuw in de editor.'});
  if(!source || ['export','preview'].includes(job.type))return res.status(400).json({error:'Gebruik Opnieuw renderen bij de clip.'});
  job.status='queued';delete job.error;save('job',job);
  schedule(job,signal=>job.type==='live'?processLiveJob(job,source,signal):afterImport(job,source,signal),false);
@@ -2029,7 +2030,7 @@ function requestRender(preview){
  return (req,res)=>{
   const c=get(req.params.id,'clip');if(!c||c.trashedAt)return res.sendStatus(404);
   if(req.body?.revision!==undefined&&req.body.revision!==c.revision)return res.status(409).json({error:'Laad de huidige revisie voor renderen.'});
-  if(all('job').some(job=>['export','preview'].includes(job.type)&&job.clipIds.includes(c.id)&&['queued','running'].includes(job.status)))return res.status(409).json({error:'Er loopt al een render voor deze clip.'});
+  if(all('job').some(job=>['export','preview','montage'].includes(job.type)&&job.clipIds.includes(c.id)&&['queued','running'].includes(job.status)))return res.status(409).json({error:'Er loopt al een render of controle voor deze clip.'});
   const applyClaugh=req.body?.applyClaugh===true;
   if(applyClaugh&&c.locks?.title)return res.status(409).json({error:'Ontgrendel eerst de titel bij Versies.'});
   if(applyClaugh&&(preview||req.body.recompose||req.body.revision!==c.revision||c.titleStyle!=='vault'||c.export?.revision!==c.revision))return res.status(400).json({error:'Kies een actuele export met een bewerkbare CLAUGH-titel.'});
@@ -2060,6 +2061,7 @@ function requestRender(preview){
  };
 }
 app.post('/api/clips/:id/export',requestRender(false));
+const montageReview=require('./lib/creative-review').register(app,{DATA,get,disk,newJob,schedule,controllers,event,exportClip});
 app.post('/api/clips/:id/preview',requestRender(true));
 app.get('/api/clips/:id/proof',(req,res)=>{
  const c=get(req.params.id,'clip');
@@ -2246,6 +2248,7 @@ function purgeClips(ids,mine=null){
    throw error;
   }
   if(mine?.source)liveRetention.release(mine.id);
+  void montageReview.sweep({purge:clips.map(c=>c.id)}).catch(()=>{});
   for(const {dest} of moved)fs.rmSync(dest,{force:true});
  }finally{
   if(!fs.readdirSync(stage).length)fs.rmdirSync(stage);
@@ -2528,6 +2531,7 @@ function recover(updating=false){
 }
 async function recoverState(updating){
  if(!updating){
+  await montageReview.sweep({starting:true}).catch(()=>{});
   for(const entry of await fsp.readdir(rolling,{withFileTypes:true})){
    if(entry.isDirectory()&&/^hls-[a-zA-Z0-9]+$/.test(entry.name))await removeScratch(rolling,path.join(rolling,entry.name));
   }
@@ -2546,7 +2550,9 @@ async function recoverState(updating){
    const archive=path.join(DATA,'uploads',source.id+'.mp4');
    if(fs.existsSync(archive)){source.file=archive;delete source.temporary;save('source',source);}
   }
-  if(source && job.type==='watermark' && fs.existsSync(source.file)){
+  if(source && job.type==='montage' && fs.existsSync(source.file)){
+   job.status='queued';save('job',job);montageReview.start(job);
+  }else if(source && job.type==='watermark' && fs.existsSync(source.file)){
    startWatermark(job,source);
   }else if(source && job.type==='cinematic' && fs.existsSync(source.file)){
    startCinematic(job,source);

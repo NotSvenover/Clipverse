@@ -2,6 +2,11 @@
 (()=>{
  'use strict';
  const limits={layers:24,inputs:8};
+ // The layer occupies finished seconds. Its source clock runs independently.
+ const speeds=[.5,.75,1,1.25,1.5,2];
+ const rateOf=row=>row.kind==='replay'&&speeds.includes(row.rate)?row.rate:1;
+ const sourceTime=(row,elapsed)=>round(row.seek+Math.max(0,elapsed)*rateOf(row));
+ const sourceLength=row=>round(row.duration*rateOf(row));
  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
  const round=n=>+n.toFixed(5);
  function span(row,total){
@@ -53,7 +58,7 @@
   return result;
  }
  if(typeof module!=='undefined'&&module.exports){
-  module.exports={limits,box,previewBox,span,gain,opacity,bars};
+  module.exports={limits,speeds,sourceTime,sourceLength,box,previewBox,span,gain,opacity,bars};
   return;
  }
  const editor=window.cvEditor;
@@ -166,7 +171,7 @@
   lane.style.height=30*(1+Math.max(-1,...parts.map(item=>item.lane)))+'px';
   for(const part of parts){
    const {row,start,end}=part;
-   const label=kinds[row.kind]+' · '+row.at.toFixed(2)+' s';
+   const label=kinds[row.kind]+(rateOf(row)!==1?' '+row.rate+'×':'')+' · '+row.at.toFixed(2)+' s';
    const button=action(label,()=>{select(row.id);editor.seek(start);reveal();},lane);
    button.dataset.id=row.id;button.dataset.kind=row.kind;button.dataset.start=start;
    button.dataset.enabled=String(row.enabled);
@@ -372,7 +377,7 @@
      preview=null;editor.drawFrame();return;
     }
     const value=round(+input.value/percent),asset=row&&assetFor(row);
-    if(asset&&['duration','seek'].includes(key)&&value+row[key==='seek'?'duration':'seek']>asset.duration+.002){
+    if(asset&&['duration','seek'].includes(key)&&sourceTime({...row,[key]:value},key==='duration'?value:row.duration)>asset.duration+.002){
      input.value=data[key];message('Het bestand duurt '+asset.duration.toFixed(2)+' s. Verkort de laag of kies een eerder begin.');return;
     }
     change({[key]:value},id);
@@ -446,6 +451,21 @@
      action('Bestand vervangen',()=>pick(row.kind,row.id).catch(e=>message(e.message)),fields);
     }
     number(fields,'seek','Vanaf bron (s)',0,604800);
+    if(row.kind==='replay'){
+     const choice=node('label','Snelheid herhaling',fields),speed=node('select',null,choice);
+     speed.dataset.layerField='rate';
+     for(const value of speeds)speed.add(new Option(value===1?'Normaal':String(value).replace('.',',')+'×',value));
+     speed.value=String(rateOf(row));
+     speed.onchange=()=>{
+      const next={...row,rate:Number(speed.value)};
+      if(sourceTime(next,next.duration)>assetFor(row).duration+.002){
+       speed.value=String(rateOf(row));
+       message('Het fragment eindigt te vroeg. Kies een eerder begin of maak de herhaling korter.');return;
+      }
+      change({rate:next.rate},id);
+     };
+     node('small',sourceLength(row).toLocaleString('nl-NL',{maximumFractionDigits:3})+' s uit de bron. De montageduur blijft gelijk.',fields);
+    }
     if(row.kind!=='sound'){
      node('small','Sleep het beeld in de preview. Sleep de hoek om te schalen.',fields);
      number(fields,'size','Grootte',.1,1,true);
@@ -661,7 +681,7 @@
    if(!path)continue;
    const alpha=gain(row,elapsed);
    used.add(row.id);
-   const p=play(row.id,path,sound?'audio':'video',row.seek+Math.max(0,t),rate,comparison||row.mute?0:scale*row.volume*alpha,!comparison&&t>=0,comparison,
+   const p=play(row.id,path,sound?'audio':'video',sourceTime(row,t),clamp(rate*rateOf(row),.0625,16),comparison||row.mute?0:scale*row.volume*alpha,!comparison&&t>=0,comparison,
     row.kind==='insert'?videoAsset(row.assetId):null);
    if(t<0||sound||p.readyState<2||!p.videoWidth)continue;
    const frame=previewBox(row,w,h,p.videoWidth,p.videoHeight,window.cvPreviewLayout?.raster(doc,editor.srcInfo()));

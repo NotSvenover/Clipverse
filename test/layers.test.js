@@ -2,7 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {options,compose,usesSource,legacyTiming}=require('../lib/layers');
 const {studioOptions}=require('../lib/editor');
-const {span,gain,box,opacity,bars,limits}=require('../public/layers');
+const {span,gain,box,opacity,bars,limits,sourceTime,sourceLength}=require('../public/layers');
 const {styleSettings}=require('../public/finish');
 const replay={kind:'replay',id:'replay1',at:.25,duration:.5,seek:0};
 const sound={kind:'sound',id:'bed1',assetId:'audio1',cleared:true,credit:' My audio ',at:.1,duration:.3};
@@ -53,6 +53,41 @@ test('style profiles cannot move media, rights, locks or editorial timing to ano
 function compile(c,get,extra=[],formats=[],warnings=[]){
  return compose({...clip,...c},info,filter,extra,formats,get,warnings);
 }
+test('only replays have an independent source clock, with no change to legacy layer timing',()=>{
+ const legacy=options({layers:[replay]}).layers[0];
+ assert.ok(!Object.hasOwn(legacy,'rate'));
+ assert.equal(sourceTime(legacy,.4),.4);
+ for(const rate of [.5,.75,1,1.25,1.5,2]){
+  const [row]=options({layers:[{...replay,rate,seek:.6}]}).layers;
+  assert.equal(row.rate,rate);
+  assert.equal(sourceTime(row,-.1),.6);
+  assert.equal(sourceTime(row,.4),+(.6+.4*rate).toFixed(5));
+  assert.equal(sourceLength(row),.5*rate);
+  assert.deepEqual(bars({layers:[row],speed:2,segments:[{start:10,end:12}]},10,12)
+   .map(p=>[p.start,p.end]),[[10.5,11.5]]);
+ }
+ for(const rate of [0,-1,.3,2.1,NaN,Infinity,'0.5',null])
+  assert.throws(()=>options({layers:[{...replay,rate}]}),/snelheid/);
+ for(const kind of ['sound','insert']){
+  const row={...sound,kind,seek:.1,rate:.5};
+  assert.equal(sourceTime(row,.2),.3);
+  assert.equal(sourceLength(row),.3);
+  assert.deepEqual(options({layers:[row]}),options({layers:[{...sound,kind,seek:.1}]}));
+ }
+});
+test('replay validation measures consumed source time while audio and video end on the output clock',()=>{
+ const extra=[];
+ const slow={...replay,seek:3.75,rate:.5,mute:false};
+ const graph=compile({layers:[slow]},()=>source,extra)('anull')[1];
+ assert.deepEqual(extra.slice(0,4),['-ss','3.75','-t','0.25']);
+ assert.match(graph,/atempo=0\.5,atrim=duration=0\.5/);
+ assert.match(graph,/gte\(t,0\.25\).*lt\(t,0\.75\)/);
+ assert.throws(()=>compile({layers:[{...slow,seek:3.76}]},()=>source),/te kort/);
+ assert.throws(()=>compile({layers:[{...slow,seek:3.1,rate:2}]},()=>source),/te kort/);
+ const fast=[];
+ compile({layers:[{...slow,seek:3,rate:2}]},()=>source,fast);
+ assert.deepEqual(fast.slice(0,4),['-ss','3','-t','1']);
+});
 test('legacy drafts keep their default audio path, new layers persist, reset and clone independently',()=>{
  assert.deepEqual(options({},{}),{});
  assert.deepEqual(compile({},null)('anull'),[...filter,'-af','anull']);

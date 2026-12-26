@@ -1,4 +1,4 @@
-"""One timed annotation on two reordered shots. Isolated browser, API and real render."""
+"""Timed annotation and independent replay speed across two reordered shots."""
 import importlib.util
 import subprocess
 import time
@@ -44,6 +44,68 @@ def render(page, clip):
             assert len(red)>280
             print("Rendered colored pixels", offset, len(red))
             yield min(x for x, _ in red), min(y for _, y in red), max(x for x, _ in red), max(y for _, y in red)
+
+
+def replay_speed(page, clip, annotation):
+    page.set_viewport_size({"width": 1420, "height": 940})
+    page.evaluate("() => cvEditor.seek(5)")
+    page.wait_for_function("() => !cvEditor.video.seeking && cvEditor.video.currentTime===5")
+    fx.reveal(page, 'layers', '#cvLayerKind').select_option('replay')
+    page.click('#cvLayerAdd')
+    fx.saved(page, 8)
+    rate = page.locator('#cvLayerEdit [data-layer-field=rate]')
+    seek = page.locator('#cvLayerEdit [data-layer-field=seek]')
+    assert rate.input_value() == '1'
+    rate.select_option('0.5')
+    fx.saved(page, 9)
+    # 1.2 output seconds consume 0.6 seconds of the seven-second recording.
+    seek.fill('6.35')
+    seek.blur()
+    fx.saved(page, 10)
+    rate.select_option('2')
+    assert rate.input_value() == '0.5'
+    assert 'te vroeg' in page.locator('#cvLayerMessage').text_content()
+    seek.fill('6.8')
+    seek.blur()
+    assert seek.input_value() == '6.35'
+    assert 'Verkort' in page.locator('#cvLayerMessage').text_content()
+    assert page.evaluate('() => !cvVersionEditor.entry().dirty && !cvVersionEditor.entry().pending')
+    seek.fill('0.6')
+    seek.blur()
+    fx.saved(page, 11)
+    rows = fx.server_clip(page.context, clip)['layers']
+    replay = rows[1]
+    assert rows[0] == annotation and 'rate' not in annotation
+    assert (replay['at'], replay['duration'], replay['rate'], replay['seek']) == (.5, 1.2, .5, .6), replay
+    page.reload(wait_until='networkidle')
+    fx.loaded(page, clip)
+    fx.reveal(page, 'layers', f'#cvLayerRows [data-layer-id="{replay["id"]}"]').click()
+    assert rate.input_value() == '0.5' and seek.input_value() == '0.6'
+    assert page.evaluate('() => cvEditor.activeDraft().layers') == rows
+    assert page.locator('#cvLayerTrack [data-kind=replay]').count() == 2
+    # Source time 1.4 in the second shot is 1.2 on the 2x montage clock.
+    # The picture must read 0.6 + (1.2 - 0.5) * 0.5 = 0.95 in the original.
+    page.evaluate('() => cvEditor.seek(1.4)')
+    page.wait_for_function('() => !cvEditor.video.seeking && cvEditor.video.currentTime===1.4')
+    player = page.wait_for_function("""() => {
+        const ctx=cvEditor.canvas.getContext('2d'), draw=ctx.drawImage;
+        let replay;
+        ctx.drawImage=function(image,...args){
+            if(image instanceof HTMLVideoElement && image!==cvEditor.video)replay=image;
+            return draw.call(this,image,...args);
+        };
+        try{cvEditor.drawFrame()}finally{delete ctx.drawImage}
+        return replay && !replay.seeking && replay;
+    }""")
+    assert abs(player.evaluate('el => el.currentTime') - .95) < .02
+    rates = player.evaluate("""async el => {
+        const video=cvEditor.video;
+        await video.play();
+        try{cvEditor.drawFrame();return [video.playbackRate,el.playbackRate]}
+        finally{video.pause();cvEditor.drawFrame()}
+    }""")
+    assert rates == [2, .5], rates
+    print('Replay persisted, rejected overruns and followed the independent 0.5x source clock.')
 
 
 def exercise(page, clip):
@@ -96,6 +158,7 @@ def exercise(page, clip):
         assert page.evaluate('()=> document.documentElement.scrollWidth <= innerWidth+1')
         assert page.locator('[data-layer-field=text]').input_value()=='$12,000'
     print('Annotation, history, reorder timing and mobile layout passed.')
+    replay_speed(page, clip, row)
 
 
 if __name__ == "__main__":

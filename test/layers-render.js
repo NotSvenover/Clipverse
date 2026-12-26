@@ -76,6 +76,17 @@ test('real local MP4, silent and audible sources, short sound, trimmed sped-up s
  const levels=await samples(output(adjusted.output));
  assert.ok(levels(.04)<10&&levels(.6)>500&&levels(.6)<1300);
  assert.ok(levels(.21)<levels(.6)*.4&&levels(1.53)<levels(.6)*.5);
+ // At 0.5x the source crosses red to blue at 1.04 + (1 - 0.6) / 0.5 = 1.84.
+ // The base is already blue, so check the independently stretched audio too.
+ const slow=await media.render(source.file,{...clip,revision:7,segments:undefined,inputMedia:source.media,
+  end:2.68,speed:1,sourceAudio:{mute:true},
+  layers:[{...layers[1],at:1.04,seek:.6,duration:1.24,rate:.5,mute:false}]},root,null,null,get);
+ const slowFile=output(slow.output),slowPixel=await pixels(slowFile),slowLevel=await samples(slowFile);
+ assert.ok(Math.abs((await media.probe(slowFile)).duration-2.68)<.1);
+ for(const [t,channel] of [[1,2],[1.12,0],[1.68,0],[1.96,2],[2.4,2]])
+  assert.ok(slowPixel(t)[channel]>200,'replay pixel at '+t+': '+slowPixel(t));
+ for(const t of [.6,.96,2.36,2.56])assert.ok(slowLevel(t)<10,'unexpected base sound at '+t);
+ for(const t of [1.12,1.68,2.12])assert.ok(slowLevel(t)>600,'missing replay audio at '+t);
  // Check the grade and insert against the live preview's coordinates. The
  // wide canvas contains the entire recording, with a black area on each side.
  const grade={brightness:.05,contrast:1.15,saturation:.5};

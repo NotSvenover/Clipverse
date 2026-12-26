@@ -402,8 +402,7 @@ document.addEventListener('click',async event=>{
  try{await action();await refresh();}catch(problem){error(problem);}finally{button.disabled=false;queueView.lock(task,false);}
 });
 $('#downloadAll').onclick=()=>{
- const ids=window.clipLibrary.downloadIds();
- if(ids.length)location.href='/api/downloads?ids='+encodeURIComponent(ids.join(','));
+ try{window.clipLibrary.download(window.clipLibrary.downloadIds())}catch(problem){error(problem)}
 };
 $('#resourceForm').onsubmit=event=>submit(event,async()=>{
  const fields=event.target.elements;

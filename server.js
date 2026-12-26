@@ -2599,25 +2599,11 @@ app.post('/api/watermark/renders/:id/project',(req,res)=>{
  save('source',item);
  res.status(201).json({id:item.id});
 });
-app.get('/api/downloads',(req,res)=>{
- const ids=String(req.query.ids||'').split(',');
- if(!ids.length||ids.length>250||ids.some(id=>!/^[a-f0-9-]{36}$/.test(id)))return res.status(400).json({error:'Kies maximaal 250 clips.'});
- const files=[...new Set(ids)].map(id=>get(id,'clip')).filter(clip=>clip?.export&&!clip.trashedAt&&clip.export.revision===clip.revision);
- if(!files.length)return res.sendStatus(404);
- const {ZipArchive}=require('archiver');
- const zip=new ZipArchive({zlib:{level:0}});
- res.attachment('clipverse-clips.zip');
- res.on('close',()=>zip.abort());
- res.on('finish',()=>recordDownload(files.map(clip=>clip.id)));
- zip.on('error',error=>res.destroy(error));
- zip.pipe(res);
- for(const clip of files)zip.file(path.join(DATA,'exports',clip.export.file),{name:clip.export.file});
- void zip.finalize().catch(error=>res.destroy(error));
-});
+require('./lib/selection-download').register(app,{DATA,get,recordDownload});
 app.get('/api/clips/:id/:asset',(req,res)=>{
  const c=get(req.params.id,'clip'),{asset}=req.params;
  if(!c?.export||c.trashedAt||!['thumbnail','video','download','last-export'].includes(asset))return res.sendStatus(404);
- if(req.query.artifact!==undefined&&(req.query.artifact!==c.export.artifact||req.query.v!==String(c.export.revision)))
+ if(req.query.artifact!==undefined&&(req.query.artifact!==(c.export.artifact??'')||req.query.v!==String(c.export.revision)))
   return res.status(409).send('Deze export is vervangen.');
  if(!['thumbnail','last-export'].includes(asset)&&c.export.revision!==c.revision)
   return res.status(409).send('Export behoort bij eerdere revisie.');

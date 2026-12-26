@@ -29,7 +29,7 @@
   return b;
  }
  const heading=$('#edit .studioHeader'),actions=heading.querySelector('.actions');
- const exit=tag('a','wbReturn');exit.href='#library';
+ const exit=tag('a','wbReturn');exit.href='#library';exit.dataset.libraryReturn='true';
  iconButton(exit,'M10 5 3 12l7 7 M3 12h18','Mijn clips');
  heading.prepend(exit);
  const title=$('#studioTitle');

@@ -1829,10 +1829,7 @@ document.addEventListener('change',event=>{
  }else if(event.target.dataset.select)refreshBrowser();
 });
 function downloadClips(ids){
- const ready=ids.filter(id=>state.clips.some(c=>c.id===id&&exported(c)));
- if(!ready.length)throw Error('Geen actuele exports in deze selectie.');
- if(ready.length>250)throw Error('Selecteer maximaal 250 exports.');
- location.href='/api/downloads?ids='+encodeURIComponent(ready.join(','));
+ window.clipLibrary.download(ids);
 }
 async function trashClips(ids){
  for(const id of ids){

@@ -19,6 +19,51 @@
  let view='clips',limit=page,scope={},roundJobs=new Map(),roundClips=new Map(),latest;
  const aliases=['#mine','#projects'];
  const isLibrary=()=>location.hash==='#library'||aliases.includes(location.hash);
+ const sessionKey='clipverse.library.return.v1';
+ const fields=()=>document.querySelectorAll('#clipSearch,#collectionFilters input,#collectionFilters select,#mineSearch,#mineSort,#mineAvailability,#projectFilters input,#projectFilters select');
+ const fieldKey=el=>el.id||(el.closest('#projectFilters')?'project:':'clip:')+el.name;
+ let anchor,restoreFocus,savedView;
+ // Only restore the view for a reload of this tab. The main navigation and
+ // incoming tasks explicitly open a new collection and must win over it.
+ try{
+  const saved=sessionStorage.getItem(sessionKey);
+  sessionStorage.removeItem(sessionKey);
+  if(saved&&['#library','#edit'].includes(location.hash))savedView=JSON.parse(saved);
+ }catch{}
+ window.addEventListener('pagehide',()=>{
+  if(!state||!(isLibrary()||location.hash==='#edit'&&(anchor||savedView?.anchor)))return;
+  const {sourceId,jobId,ids}=scope;
+  const snapshot=savedView??{view,limit,anchor,sourceId,jobId,ids:ids?[...ids]:null,roundId:round.value,
+   selected:[...selected],expanded:!$('#collectionFilters').hidden,
+   fields:Object.fromEntries([...fields()].map(el=>[fieldKey(el),el.value]))};
+  try{sessionStorage.setItem(sessionKey,JSON.stringify(snapshot))}catch{}
+ });
+ document.addEventListener('click',event=>{
+  if(isLibrary()){
+   const card=event.target.closest('#clips [data-clip]');
+   if(card)anchor=card.dataset.clip;
+  }
+ },true);
+ function restoreView(){
+  const saved=savedView;
+  savedView=null;
+  if(!saved||!['clips','drafts','exports','favorites','sources','trash'].includes(saved.view))return sync();
+  const {sourceId,jobId,roundId,ids}=saved;
+  scope={sourceId,jobId,roundId,ids:Array.isArray(ids)?new Set(ids):null};
+  view=saved.view;
+  if(Number.isSafeInteger(saved.limit)&&saved.limit>=page)limit=saved.limit;
+  anchor=saved.anchor;restoreFocus=anchor;
+  const checked=new Set(Array.isArray(saved.selected)?saved.selected:[]);
+  for(const clip of state.clips)if(checked.has(clip.id))selected.add(clip.id);
+  // Dynamic options for sources, rounds and labels are populated by sync().
+  sync();
+  for(const el of fields()){
+   const value=saved.fields?.[fieldKey(el)];
+   if(typeof value==='string'&&(!el.options||[...el.options].some(o=>o.value===value)))el.value=value;
+  }
+  $('#collectionFilters').hidden=!saved.expanded;
+  $('#moreFilters').setAttribute('aria-expanded',String(!!saved.expanded));
+ }
  function belongs(c){
   if(scope.ids&&!scope.ids.has(c.id))return false;
   if(scope.jobId&&scope.jobId!==c.analysisJobId&&!scope.jobIds?.has(c.id))return false;
@@ -124,6 +169,8 @@
   const ready=state.clips.filter(c=>belongs(c)&&exported(c)).length;
   $('#roundCount').textContent=round.value||scope.jobId?ready+' klaar · '+picked.length+' gekozen'+(pending?' · '+pending+(pending===1?' opname bezig':' opnames bezig'):'')+(failed?' · '+failed+' mislukt of onderbroken, zie Wachtrij':''):'';
   $('#clipCount').textContent=clips.length+' van '+state.clips.length+' clips'+(picked.length?' · '+picked.length+' geselecteerd':'');
+  const outside=selected.size-picked.length;
+  if(outside>0)$('#clipCount').textContent+=' · '+outside+' gekozen buiten deze weergave';
   $('#libraryTools').hidden=!picked.length;
   $('#chooseAll').disabled=!clips.length;
   $('#chooseAll').textContent=picked.length&&picked.length===clips.length?'Deselecteer alles':'Selecteer alles ('+clips.length+')';
@@ -133,9 +180,11 @@
   $('#bulkStars').disabled=busy||!picked.length;
   $('#bulkStars').textContent=picked.length&&picked.every(c=>c.favorite)?'Uit favorieten halen':'Selectie favoriet maken';
   const n=(picked.length?picked:clips).filter(exported).length;
-  $('#downloadAll').textContent=(picked.length?'Download selectie':'Download MP4’s')+' ('+n+')';
+  const drafts=picked.length?picked.length-n:0;
+  $('#downloadAll').textContent='Download '+(outside>0?'zichtbare ':'')+(picked.length?'selectie':'MP4’s')+' ('+n+')';
+  if(drafts)$('#downloadAll').textContent='Exporteer eerst '+drafts+(drafts===1?' concept':' concepten');
   if(n>250)$('#downloadAll').textContent='Kies maximaal 250 MP4’s';
-  $('#downloadAll').disabled=!n||n>250;
+  $('#downloadAll').disabled=!n||n>250||drafts>0;
   document.querySelectorAll('[data-select]').forEach(box=>box.checked=selected.has(box.dataset.select));
  }
  function recent(){
@@ -151,7 +200,8 @@
    if(!$('#insights').hidden)stats(state.clips);
    return;
   }
-  sync();
+  if(savedView)restoreView();
+  else sync();
   for(const button of document.querySelectorAll('[data-library-view]'))button.setAttribute('aria-pressed',String(button.dataset.libraryView===view));
   const sources=view==='sources',trash=view==='trash';
   $('#collectionClips').hidden=sources||trash;
@@ -159,20 +209,36 @@
   $('#recycle').hidden=!trash;
   $('#collectionSelection').hidden=!(scope.sourceId||scope.ids||scope.jobId);
   const src=scope.sourceId&&source(scope.sourceId);
+  const available=scope.ids&&state.clips.filter(c=>scope.ids.has(c.id)).length;
   $('#collectionScope').textContent=scope.sourceId?'Bron · '+(src?.title||src?.name||'Onbekend'):scope.ids?
-   'Gekozen groep · '+scope.ids.size+(scope.ids.size===1?' clip':' clips'):scope.jobId?'Resultaten van deze taak':'';
+   'Gekozen groep · '+available+(available===1?' clip':' clips'):scope.jobId?'Resultaten van deze taak':'';
   if(sources||trash){window.renderMine?.({trash,sourceId:scope.sourceId});return;}
   const search=$('#clipSearch').value.trim();
   $('#resetSearch').hidden=!search;
   const filtered=!!(round.value||[...document.querySelectorAll('#collectionFilters select,#collectionFilters input')].some(element=>element.tagName==='SELECT'?element.selectedIndex>0:element.value));
   $('#clearFilters').hidden=!filtered;
   const clips=visible();
+  if(restoreFocus){
+   const index=clips.findIndex(c=>c.id===restoreFocus);
+   if(index>=limit)limit=page*Math.ceil((index+1)/page);
+  }
   const empty=round.value||scope.ids||scope.jobId||scope.sourceId?'Deze selectie bevat nog geen zichtbare clips.':view==='favorites'?'Je hebt nog geen favorieten. Gebruik de ster bij een clip.':view==='drafts'?'Geen concepten gevonden.':view==='exports'?'Geen actuele MP4’s gevonden.':'Hier verschijnen je clips. Kies een video om te beginnen.';
   window.cvCollection.render($('#clips'),clips.slice(0,limit),false,search||filtered&&!round.value?'<p>Geen clips gevonden. Wis de filters of zoekopdracht.</p>':'<p>'+empty+'</p>');
   $('#moreClips').hidden=limit>=clips.length;
   counts(clips);
+  if(restoreFocus){
+   const id=restoreFocus;restoreFocus=null;
+   const card=[...document.querySelectorAll('#clips [data-clip]')].find(el=>el.dataset.clip===id);
+   if(card)requestAnimationFrame(()=>{
+    if(isLibrary()&&card.isConnected){
+     card.querySelector('.cvCardActions button')?.focus({preventScroll:true});
+     card.scrollIntoView({block:'nearest'});
+    }
+   });
+  }
  }
  function reset(){
+  anchor=restoreFocus=savedView=null;
   scope={};
   limit=page;
   round.value='';
@@ -189,7 +255,40 @@
   redraw();
   $('#library h1').focus?.();
  }
- window.clipLibrary={matches,predicate,labels,sync,counts,open,render,recent,downloadIds(){
+ // Post the small manifest through a native download. The browser streams the
+ // attachment to disk. Only an error response becomes a document in this frame.
+ let downloadFrame;
+ function download(ids){
+  if(!ids.length||ids.length>250)throw Error('Kies 1 tot 250 MP4’s.');
+  const clips=new Map(state.clips.map(c=>[c.id,c]));
+  const items=ids.map(id=>{
+   const clip=clips.get(id);
+   if(!clip||!exported(clip))throw Error('Een gekozen clip heeft geen actuele MP4. Controleer je selectie.');
+   return {id,revision:clip.revision,artifact:clip.export.artifact??null};
+  });
+  if(!downloadFrame){
+   downloadFrame=document.createElement('iframe');
+   downloadFrame.name='cvDownloadSelection';
+   downloadFrame.hidden=true;
+   downloadFrame.onload=async()=>{
+    const doc=downloadFrame.contentDocument;
+    if(doc?.URL==='about:blank')return;
+    let problem;
+    try{problem=JSON.parse(doc.body.textContent).error}catch{}
+    downloadFrame.remove();downloadFrame=null;
+    try{await refresh()}catch{}
+    error(Error(problem||'ZIP niet gedownload. Controleer je selectie en probeer opnieuw.'));
+    $('#error').scrollIntoView({block:'nearest'});
+   };
+   document.body.append(downloadFrame);
+  }
+  const form=document.createElement('form'),field=document.createElement('input');
+  form.hidden=true;form.action='/api/downloads';form.method='post';form.target=downloadFrame.name;
+  field.name='items';field.type='hidden';field.value=JSON.stringify(items);
+  form.append(field);document.body.append(form);
+  try{form.submit()}finally{form.remove()}
+ }
+ window.clipLibrary={matches,predicate,labels,sync,counts,open,render,recent,download,downloadIds(){
   const picked=chosen();
   return (picked.length?picked:visible()).filter(exported).map(c=>c.id);
  }};
@@ -218,7 +317,8 @@
    view=next;limit=page;redraw();
   };
  }
- function route(){
+ function route(event){
+  if(isLibrary()&&event?.oldURL?.endsWith('#edit'))restoreFocus=anchor;
   if(aliases.includes(location.hash)){reset();view='sources';window.clearSourceFilters?.();}
   if(isLibrary()||location.hash==='#insights')redraw();
  }
@@ -242,7 +342,9 @@
   if(e.target.dataset.labelId)edit([e.target.dataset.labelId]);
   const link=e.target.closest('a[href="#library"]');
   if(link&&!e.defaultPrevented&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){
-   e.preventDefault();open();
+   e.preventDefault();
+   if(link.dataset.libraryReturn&&(anchor||savedView?.anchor))location.hash='library';
+   else open();
   }
  });
  $('#cancelLabels').onclick=()=>$('#labelDialog').close();

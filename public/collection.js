@@ -3,7 +3,10 @@
  'use strict';
  const title=(clip,src)=>clip.title||clip.hook||src?.title||src?.name||'Naamloze clip';
  const playable=clip=>exported(clip)?'video':clip.preview?.file&&clip.preview.revision===clip.revision?'proof':'source';
- const url=(clip,kind)=>clipUrl(clip,kind)+'?v='+encodeURIComponent(clip.revision);
+ // Pin even the absence of an artifact on older MP4s. A later render gets
+ // its own identity without necessarily incrementing the edit revision.
+ const url=(clip,kind)=>clipUrl(clip,kind)+(kind==='thumbnail'?'':'?v='+encodeURIComponent(clip.revision))+
+  (kind==='video'||kind==='thumbnail'?'&artifact='+encodeURIComponent(clip.export?.artifact??''):'');
  function duration(clip){
   const seconds=(exported(clip)&&clip.export.media?.duration)||(playable(clip)==='proof'&&clip.preview.media?.duration)||durationOf(clip)/(clip.speed||1);
   return Number.isFinite(seconds)?time(Math.round(seconds)).replace(/^00:0?/,''):'—';
@@ -69,7 +72,7 @@
   const creator=src?.creator||src?.owner,platform=src?.originPlatform||src?.platform||'Lokaal';
   const kind=playable(clip),available=kind!=='source'||(src&&!src.missing);
   const issue=clip.exportMissing?'MP4 ontbreekt':!src||src.missing?'Bron ontbreekt':clip.breakReview||clip.checkBeforeUse&&'Controleer dit moment'||ready&&clip.export.needsReview&&'Controleer de export';
-  const poster=ready&&clip.export.thumbnail?esc(clipUrl(clip,'thumbnail')):src?.localThumbnail?'/api/sources/'+esc(src.id)+'/thumbnail':safeUrl(src?.thumbnail);
+  const poster=ready&&clip.export.thumbnail?esc(url(clip,'thumbnail')):src?.localThumbnail?'/api/sources/'+esc(src.id)+'/thumbnail':safeUrl(src?.thumbnail);
   const image=ready&&poster?'<video playsinline preload="none" poster="'+poster+'" src="'+esc(url(clip,'video'))+'" aria-hidden="true"></video>':
     poster?'<img loading="lazy" referrerpolicy="no-referrer" alt="" src="'+poster+'">':'';
   const play=available?'data-library-play="'+id+'" aria-label="Afspelen · '+name+'"':src?'data-replace="'+esc(src.id)+'"':'data-delivery="'+id+'"';

@@ -24,6 +24,7 @@ const {setTimeout:delay}=require('node:timers/promises');
 const {analyzeSpeech}=require('./lib/semantic');
 const discourse=require('./lib/discourse');
 const {speechPass,detectLanguage,estimateWords,assessTranscript,decodeSpeech}=require('./lib/speech');
+const parakeet=require('./lib/parakeet');
 const cinematic=require('./lib/cinematic');
 const watermark=require('./lib/watermark');
 const ROOT=__dirname;
@@ -186,7 +187,8 @@ async function loadTranscriber(job){
   return transcriber;
 }
 async function transcribe(samples,job,language,warnings,translate=false,signal,onWindow){
-  if(job)event(job,'Transcriptie','Lokale Whisper-inferentie gestart.');
+  if(job)event(job,'Transcriptie','Lokale spraakherkenning gestart.');
+  let announced=false;
   return decodeSpeech(samples,language,{
    onWindow:(offset,total)=>{
     onWindow?.(offset);
@@ -194,11 +196,15 @@ async function transcribe(samples,job,language,warnings,translate=false,signal,o
    },
    signal,detect:async audio=>detectLanguage(await loadTranscriber(job),audio),
    onReview:message=>warnings.push(message),
-   decode:async(audio,detected,retry)=>{
+   decode:(audio,detected,retry)=>parakeet.decode(audio,detected,retry,translate,signal,warnings,async()=>{
+    signal?.throwIfAborted();
     await loadTranscriber(job);
     signal?.throwIfAborted();
     return decodeWindow(audio,detected,retry,job,warnings,translate,signal);
-   }
+   },()=>{
+    if(job&&!announced)event(job,'Spraakmodel','Parakeet verwerkt Engelse spraak met woordtijden.');
+    announced=true;
+   })
   });
 }
 async function decodeWindow(samples,detected,retry,job,warnings,translate,signal){
@@ -506,7 +512,7 @@ async function analyze(job,source,options,signal){
      const voiceRepair=includeStories&&options.asr&&options.preset==='viral-streamer'&&
       workSettings().mode!=='eco'&&(options.fastLive||['compact','story','auto'].includes(options.range));
      const cache=!source.liveWindow&&await require('./lib/window-cache').open(source,{
-      stride,span,faces:useFaces,language:options.language,threads:workSettings().cpuThreads,wordTiming:()=>wordTimestamps,voiceRepair
+      stride,span,faces:useFaces,language:options.language,threads:workSettings().cpuThreads,wordTiming:()=>parakeet.timing(options.language,wordTimestamps),voiceRepair
      });
      let visualReuse=0,speechReuse=0,transcriptUntil=Infinity;
      const readingAt=start=>positions.track(job,'Beeld en audio',start);
@@ -860,7 +866,7 @@ async function waitForStorage(job,signal, pause=true){
  }
 }
 async function syncWords(captions,source,start,end,signal,warnings,refine,candidate){
- if(!source.media.audio||!captions.some(c=>c.language==='en'&&c.timing==='estimated'&&!c.manual))return captions;
+ if(!source.media.audio||!captions.some(require('./lib/alignment').canAlign))return captions;
  try{
   const onset=require('./lib/story-onset');
   const origin=onset.readFrom(start,captions,candidate);
@@ -871,13 +877,13 @@ async function syncWords(captions,source,start,end,signal,warnings,refine,candid
   const result=timed.rows;
   if(result.some(c=>c.sourceSpelling))warnings.push('Naam gespeld volgens de brontitel en op spraak getimed. Controleer de spelling.');
   if(result.some(c=>c.spokenRepeat))warnings.push('Een herhaalde zin is herkend in de audio. Controleer de extra ondertitel.');
-  const count=result.filter(c=>c.timing==='aligned').length;
-  if(count<result.length)warnings.push('Niet alle woorden konden aan de audio worden gekoppeld. Controleer de geschatte tijden.');
+  if(result.some(c=>c.timing==='estimated'||c.words?.some(w=>w.estimated)))warnings.push('Niet alle woorden konden aan de audio worden gekoppeld. Controleer de geschatte tijden.');
+  if(result.some(c=>c.words?.some(w=>w.checkText)))warnings.push('Beluister de gemarkeerde woorden bij Ondertiteling.');
   return refine?refine(result,timed.samples,timed.start):result;
  }catch(error){
   signal?.throwIfAborted();
   if(error.code==='CLIPVERSE_STORAGE')throw error;
-  warnings.push('Woordmodel niet beschikbaar. Controleer de geschatte tijden.');
+  warnings.push('Extra woordcontrole niet beschikbaar. Controleer de tijden in de editor.');
   return captions;
  }
 }
@@ -2034,7 +2040,7 @@ app.patch('/api/clips/:id',(req,res)=>{
  if(segments&&durationOf({segments})/options.speed>180)return res.status(400).json({error:'Na snelheidswijziging mag de montage maximaal 180 seconden duren.'});
  if(!segments)return res.status(400).json({error:'Ongeldige segmenten: gebruik 1–24 stukken zonder overlap, samen maximaal 180 seconden.'});
  const captions=req.body.captions;
- if(!Array.isArray(captions)||captions.length>500||captions.some(x=>!x||!Number.isFinite(x.start)||!Number.isFinite(x.end)||x.start<0||x.end<=x.start||x.end>s.media.duration||typeof x.text!=='string'||x.text.length>2000||(x.words!==undefined&&(!Array.isArray(x.words)||x.words.length>100||x.words.some(word=>!word||!Number.isFinite(word.start)||!Number.isFinite(word.end)||typeof word.text!=='string'||word.text.length>200)))))return res.status(400).json({error:'Ongeldige captions. Gebruik bronseconden en eind > begin.'});
+ if(!Array.isArray(captions)||captions.length>500||captions.some(x=>!x||!Number.isFinite(x.start)||!Number.isFinite(x.end)||x.start<0||x.end<=x.start||x.end>s.media.duration||typeof x.text!=='string'||x.text.length>2000||(x.words!==undefined&&(!Array.isArray(x.words)||x.words.length>100||x.words.some(word=>!word||(word.checkText!==undefined&&typeof word.checkText!=='boolean')||!Number.isFinite(word.start)||!Number.isFinite(word.end)||typeof word.text!=='string'||word.text.length>200)))))return res.status(400).json({error:'Ongeldige captions. Gebruik bronseconden en eind > begin.'});
  if(req.body.hook!==undefined&&(typeof req.body.hook!=='string'||req.body.hook.length>90))return res.status(400).json({error:'Openingshook maximaal 90 tekens.'});
  const input=req.body,choice=(field,values,fallback)=>values.includes(input[field])?input[field]:c[field]??fallback;
  const next={...c,...options,start,end,segments,captions,revision:c.revision+1,
@@ -2112,7 +2118,7 @@ app.post('/api/clips/:id/transcribe',async(req,res)=>{
     }catch(error){
      abort.signal.throwIfAborted();
      if(error.code==='CLIPVERSE_STORAGE')throw error;
-     warnings.push('Woordmodel niet beschikbaar. Controleer de geschatte tijden.');
+     warnings.push('Extra woordcontrole niet beschikbaar. Controleer de tijden in de editor.');
      return rows;
     }
    }:null;

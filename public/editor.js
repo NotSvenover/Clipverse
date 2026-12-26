@@ -710,7 +710,10 @@ function paintEditor(rebuildCaptions=true){
  inspector.querySelector('[data-setting=hookAccent]').closest('label').hidden=['story','card'].includes(doc.titleStyle);
  if(srcInfo())paintTimeline();
  if(rebuildCaptions)paintCaptions();
- else if(!gapJump.hidden||doc.captions.some(c=>c.gapAfter))paintGapChecks();
+ else{
+  if(!gapJump.hidden||doc.captions.some(c=>c.gapAfter))paintGapChecks();
+  paintSpellingChecks();
+ }
  status();drawFrame();
 }
 for(const el of settings){
@@ -799,6 +802,7 @@ function cueSummary(cue){
  const estimated=cue.timing==='estimated'||words?.some(word=>word.estimated===true);
  const label=words?'Woorden aanpassen · '+words.length:'Woorden aanpassen';
  return label+(cue.speaker?' · '+esc(cue.speaker):'')+
+  (words?.some(w=>w.checkText===true)?'<span class="cueEstimate">Controleer tekst</span>':'')+
   (!words?'<span class="cueEstimate">Alleen zinstijden</span>':estimated?'<span class="cueEstimate">Timing geschat</span>':'');
 }
 function cueBounds(item,attrs){
@@ -828,7 +832,9 @@ function wordControls(cue,i){
   Array.from({length:8},(_,n)=>'<option value="'+(n+1)+'"'+selected(cue.wordsPerGroup,n+1)+'>'+ (n+1)+(n?' woorden':' woord')+'</option>').join('')+'</select></label>';
  return speaker+'<div class="studioPair">'+grouping+mark(cue,base)+'</div>'+words.map((word,j)=>{
   const attrs=base+' data-word="'+j+'"';
-  return '<div class="cueWord"><div class="cueActions"><button type="button" class="cueTime" data-cue-seek="'+i+'" data-word="'+j+'">'+word.start.toFixed(2)+' s</button>'+cuePlay(i,j)+'</div>'+
+  const unsure=word.checkText===true;
+  return '<div class="cueWord'+(unsure?' checkText':'')+'"><div class="cueActions"><button type="button" class="cueTime" data-cue-seek="'+i+'" data-word="'+j+'">'+word.start.toFixed(2)+' s</button>'+cuePlay(i,j)+
+    (unsure?'<button type="button" data-confirm-spelling="'+j+'" aria-label="Spelling klopt voor '+esc(word.text)+'">Klopt zo</button>':'')+'</div>'+
     (cue.timing==='estimated'||word.estimated===true?'<span class="cueEstimate">Geschat</span>':'')+
     '<div class="studioPair"><label>Woord '+(j+1)+'<input type="text" maxlength="200"'+attrs+' data-field="text" value="'+esc(word.text)+'"></label>'+mark(word,attrs)+'</div>'+
     cueBounds(word,attrs)+(j?'<label class="cueBreak"><input type="checkbox"'+attrs+' data-field="breakBefore"'+(word.breakBefore===true?' checked':'')+'>Nieuwe groep vanaf hier</label>':'')+'</div>';
@@ -868,6 +874,28 @@ const gapJump=document.createElement('button');
 gapJump.id='captionGaps';gapJump.type='button';gapJump.hidden=true;
 $('#captionList').before(gapJump);
 gapJump.onclick=()=>$('#captionList .cueGap:not([hidden]) [data-check-gap="play"]')?.focus();
+const spellingJump=document.createElement('button');
+spellingJump.id='checkWords';spellingJump.type='button';spellingJump.hidden=true;
+$('#captionList').before(spellingJump);
+function paintSpellingChecks(){
+ const doc=activeDraft();
+ const count=doc?clipverseCaptions.spellingChecks(doc.captions,doc.segments).length:0;
+ spellingJump.hidden=!count;
+ spellingJump.textContent='Controleer '+count+(count===1?' woord':' woorden');
+}
+spellingJump.onclick=()=>{
+ const doc=activeDraft();
+ if(!doc)return;
+ const first=clipverseCaptions.spellingChecks(doc.captions,doc.segments)[0];
+ if(!first){paintSpellingChecks();return}
+ const {i,j}=first;
+ const row=$('#captionList').children[i],details=row.querySelector('details');
+ details.open=true;
+ refreshCueControls(row,doc.captions[i],i);
+ const button=details.querySelector('[data-listen-word="'+j+'"]');
+ button.focus();
+ listenToCaption(doc.captions[i].words[j],button);
+};
 function paintCaptions(){
  const list=$('#captionList'),doc=activeDraft();
  list.innerHTML=doc.captions.map((cue,i)=>'<div class="cue"><div class="cueActions"><button type="button" class="cueTime" data-cue-seek="'+i+'">'+cue.start.toFixed(2)+' s</button>'+cuePlay(i)+'</div>'+
@@ -875,15 +903,31 @@ function paintCaptions(){
   '<textarea rows="2" maxlength="2000" aria-label="Zin" data-cue="'+i+'" data-field="text">'+esc(cue.text)+'</textarea>'+
   '<details data-cue-options="'+i+'"><summary>'+cueSummary(cue)+'</summary><div class="cueFields"></div></details>'+(cue.gapAfter?gapControls(i):'')+'</div>').join('');
  paintGapChecks();
+ paintSpellingChecks();
 }
 // A long transcript can contain thousands of words. Build only opened rows.
 $('#captionList').addEventListener('toggle',event=>{
  const index=event.target.dataset.cueOptions;
  if(index===undefined||!event.target.isConnected)return;
  const item=activeDraft()?.captions[index];
- if(item)refreshCueControls(event.target.closest('.cue'),item,index);
+ if(item&&(!event.target.open||!event.target.querySelector('.cueFields').childElementCount))
+  refreshCueControls(event.target.closest('.cue'),item,index);
 },true);
 $('#captionList').addEventListener('click',event=>{
+ const index=event.target.dataset.confirmSpelling;
+ if(index!==undefined){
+  const row=event.target.closest('.cue'),cue=Number(event.target.closest('details').dataset.cueOptions);
+  const doc=activeDraft();
+  if(doc.locks?.captions)return;
+  const next=clipverseCaptions.editCaption(doc.captions[cue],'checkText',false,Number(index));
+  if(!next)return;
+  editDoc(d=>{d.captions[cue]=next});
+  refreshCueControls(row,activeDraft().captions[cue],cue);
+  paintSpellingChecks();
+  if(!spellingJump.hidden)spellingJump.focus();
+  else row.querySelector('summary').focus();
+  return;
+ }
  const action=event.target.dataset.checkGap;
  if(action){
   const panel=event.target.closest('.cueGap'),index=Number(panel.dataset.gap);
@@ -948,6 +992,7 @@ function editCue(event){
  event.target.setCustomValidity('');
  editDoc(doc=>{doc.captions[cue]=next;});
  paintGapChecks();
+ paintSpellingChecks();
  const row=event.target.closest('.cue');
  if(field==='speaker'){
   row.querySelector('summary').innerHTML=cueSummary(next);
@@ -960,6 +1005,11 @@ function editCue(event){
   row.querySelector('textarea').value=next.text;
   row.querySelector('button[data-word="'+word+'"]').textContent=next.words[word].start.toFixed(2)+' s';
   event.target.value=next.words[word][field];
+  if(item.checkText===true&&!next.words[word].checkText){
+   row.querySelector('summary').innerHTML=cueSummary(next);
+   control.closest('.cueWord').classList.remove('checkText');
+   row.querySelector('[data-confirm-spelling="'+word+'"]')?.remove();
+  }
  }
 }
 $('#captionList').addEventListener('change',editCue);

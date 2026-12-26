@@ -42,6 +42,7 @@ def fixture(api):
     words = [dict(text=text, start=start, end=end) for text, start, end in [
         ('Take', .2, .65), ('the', .65, .95), ('red', 1, 1.4), ('card.', 1.4, 2.2)
     ]]
+    words[2]['checkText'] = True
     cues = [dict(start=.2, end=2.2, text='Take the red card.', words=words),
             dict(start=2.5, end=4.5, text='Try this one.')]
     saved = api.patch('/api/clips/' + clip_id, data=dict(
@@ -219,6 +220,19 @@ def exercise(page, api, clip_id, words):
     })""")
     assert not game.is_visible()
     save()
+    jump = page.locator('#checkWords')
+    assert jump.inner_text() == 'Controleer 1 woord'
+    jump.click()
+    page.wait_for_function('!cvEditor.video.paused')
+    page.wait_for_function('cvEditor.video.paused && Math.abs(cvEditor.video.currentTime - 1)<.02')
+    assert row.locator('.checkText [data-field=text]').input_value() == 'red'
+    assert row.locator('.checkText .cuePlay').inner_text() != 'Stop'
+    row.locator('[data-confirm-spelling="2"]').click()
+    assert not jump.is_visible()
+    assert 'checkText' not in captions()[0]['words'][2]
+    page.locator('#undoEdit').click()
+    page.wait_for_function('cvEditor.activeDraft().captions[0].words[2].checkText')
+    assert jump.is_visible()
     expand(row)
     assert row.locator('.cueWord').count() == 4
     # Auditioning is bounded on both sides. A second click stops playback
@@ -241,6 +255,7 @@ def exercise(page, api, clip_id, words):
     enter(field('speaker'), 'Dana')
     assert 'Dana' in row.locator('summary').inner_text()
     enter(field('text', 2), 'blue')
+    assert not jump.is_visible() and row.locator('.checkText').count()==0
     assert field('text').input_value() == 'Take the blue card.'
     assert captions()[0]['words'][3] == words[3]
     enter(field('start', 2), '0.8')

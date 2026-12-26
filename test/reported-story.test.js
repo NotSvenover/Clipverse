@@ -73,6 +73,45 @@ test('independent source ranges keep the date and interview intact, editable and
  for(const r of captions)assert.ok(r.words[0].start===r.start&&r.words.at(-1).end===r.end);
  assert.equal(captions.at(-1).end,28);
 });
+test('a later tour of the same purchase must not delay the punchline just to reach 25 seconds',()=>{
+ const rows=[
+  cue(0,6.32,'Mara Finch owns an entire island with her crew.'),
+  cue(6.32,13.24,'A neighbor kicked them out of the house they rented, so they bought every house around it.'),
+  cue(13.24,14.46,'The neighbors hated us.'),cue(14.46,15.18,'What about now?'),
+  cue(15.18,16.06,'We have no neighbors.'),cue(16.06,20.32,'That was only the first chapter.'),
+  cue(683.76,689.2,'Back to our crew.'),
+  cue(689.2,696,'In 2026, she showed what the island had become.'),
+  cue(696,698,'Every house is owned by us.'),cue(698,704,'An unrelated introduction follows.')
+ ];
+ const [pick]=report.scan(rows);
+ report.plan([pick],()=>rows);
+ assert.equal(pick.narrative.search.near,689.2);
+ assert.equal(pick.narrative.continuity.reason,'time-jump');
+ assert.equal(pick.narrative.continuity.mode,'continuous');
+ assert.equal(pick.end,16.06);
+ assert.equal(pick.segments,undefined);
+ assert.match(pick.explanation,/tijdsprong/);
+});
+test('an accepted time window is only a lead, preserve the original unless both listens add context',()=>{
+ const base=plan(),window=base.narrative.search;
+ assert.equal(base.narrative.continuity.reason,'no-new-detail');
+ assert.equal(report.compare(base,window,lines),undefined);
+ const quote='We built each stall to protect our garden from flooding.';
+ const detail=source.map((r,i)=>i===9?cue(r.start,r.end,quote):r);
+ const [pick]=report.scan(detail);
+ report.plan([pick],()=>detail);
+ assert.equal(pick.narrative.continuity.mode,'check');
+ pick.captions=base.captions;
+ const verified=lines.map((r,i)=>i===3?cue(r.start,r.end,quote):r);
+ const edit=report.compare(pick,window,verified);
+ assert.equal(edit.narrative.continuity.mode,'extended');
+ assert.equal(edit.narrative.report.illustration.start,316);
+ assert.equal(pick.segments,undefined);
+ assert.equal(report.compare(pick,window,lines),undefined);
+ const spoiler=lines.map((r,i)=>i===3?cue(r.start,r.end,'We bought every stall because the supplier left town.'):r);
+ assert.equal(report.continuity(pick,window,spoiler.slice(1,4)).reason,'early-answer');
+ assert.equal(report.compare(pick,window,spoiler),undefined);
+});
 test('no inserted footage from an unverified, interrupted, unrelated or qualified quote',()=>{
  const c=plan(),p=c.narrative.search;
  for(const [index,patch] of [[1,{timing:'estimated'}],[1,{manual:true}],[2,{text:'We are joking.'}],

@@ -883,6 +883,7 @@ async function syncWords(captions,source,start,end,signal,warnings,refine,candid
 }
 async function illustratedStory(clip,source,job,signal,previous,remaining){
  const search=clip.narrative.search;
+ if(clip.narrative.continuity?.mode!=='check')return;
  if(!source.media.audio||source.liveWindow||!search||search.start<clip.end||search.end>source.media.duration+.01||
     search.end-search.start>26||search.end<=search.start||conflict(job,search))return;
  event(job,'Spraakcontrole','Later beeld uit dezelfde bron vergelijken met het gesprek.');
@@ -891,7 +892,7 @@ async function illustratedStory(clip,source,job,signal,previous,remaining){
  const {samples}=media.audioFeatures(data);
  const rows=await transcribe(samples,job,'en',[],false,signal);
  const verified=await require('./lib/alignment').alignStory(rows,samples,0,signal);
- const result=require('./lib/reported-story').insert(clip,search,verified);
+ const result=require('./lib/reported-story').compare(clip,search,verified);
  if(!result||conflict(job,result))return;
  const part=result.narrative.report.illustration;
  if(previous.some(c=>c.sourceId===source.id&&breaks.overlap(c,part))||

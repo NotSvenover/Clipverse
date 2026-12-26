@@ -387,11 +387,13 @@ test('monitor releases the live reservation, checks available capacity and reuse
    disk:{check(){}},all:()=>[],monitorStatus:(m,status,detail)=>statuses.push([status,detail]),broadcasts,
    save(key,state){assert.doesNotMatch(JSON.stringify(state),/private-sentinel/)},rolling:'rolling',fsp:{mkdtemp:async()=>''},path,crypto:require('node:crypto'),
    liveRetention:{session:()=>({close(){}})},retention:{target:150},
+   liveRecovery:require('../lib/live-recovery'),liveLane:{busy:()=>scenario==='fresh'},
    ingest:{
     inspect:async()=>{probes++;return {meta,raw:{tbr:6000}}},
     async capture(raw,dir,signal,seconds,fn,size,step,controls){
      calls++;assert.equal(network.snapshot().captures,1);
      controls.received(7500000,10);
+     assert.equal(controls.recovery().hold,scenario==='fresh'?'analysis':null);
      if(scenario==='lost')throw Error('Connection reset');
      controller.abort();
     }

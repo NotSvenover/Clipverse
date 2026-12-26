@@ -38,7 +38,7 @@
   reset();
   requestAnimationFrame(()=>{$('#archiveSource').focus();$('#archiveLookup').scrollIntoView({block:'center'})});
  }
- window.archivePicker={prefill};
+ window.archivePicker={prefill,showGaps};
  const clock=n=>[Math.floor(n/3600),Math.floor(n/60)%60,Math.floor(n)%60].map(s=>String(s).padStart(2,'0')).join(':');
  const span=x=>clock(x.start)+'–'+clock(x.end);
  const spans=xs=>xs?.length?xs.map(span).join(', '):'geen';
@@ -95,6 +95,10 @@
   }
   if(!row||row.error)return $('#archiveLookup').requestSubmit();
   const request={...options(),source:row.vod};
+  if(row.liveGap){
+   if(row.estimate.windows===0)return;
+   request.liveGap=row.liveGap;
+  }
   if(row.range.mark!=null&&!request.from&&!request.to)request.from=row.range.mark;
   scan([],false,request);
  };
@@ -220,6 +224,66 @@
    '<div>Opgehaald · '+mb((r.bytes||0)/1e6)+' · '+esc(r.format||'kwaliteit onbekend')+' '+(known[r.anchorState]||'')+'</div>'+
    details+'</div></details>'+comparisons(r)+'</article>';
  }
+ let missedKey='',missedToken=0,focusMonitor=null;
+ function showGaps(monitorId){
+  focusMonitor=monitorId;
+  location.hash='batch';
+  missedKey='';
+  void missedHistory();
+ }
+ async function missedHistory(){
+  const key=JSON.stringify(state.monitors.map(m=>[m.id,m.archiveChanged]).filter(x=>x[1]));
+  if(key===missedKey)return;
+  missedKey=key;
+  const token=++missedToken;
+  try{
+   const rows=await api('/api/radar/missed');
+   if(token!==missedToken)return;
+   const panel=$('#archiveMissed');
+   const ordered=focusMonitor?[...rows].sort((a,b)=>Number(b.monitorId===focusMonitor)-Number(a.monitorId===focusMonitor)):rows;
+   panel.hidden=!rows.length&&!focusMonitor;
+   $('#archiveMissedTitle').textContent=rows.length?'Niet live bekeken · '+rows.length:'Geen open tijdvak';
+   update('#archiveMissedRows',ordered.map(item=>{
+    const kind=item.reason==='connection'?'Onderbreking':'Geen liveanalyse';
+    return '<article class="archiveRow"><div><b>'+esc(item.channel)+' · '+stamp(item.start)+'</b>'+
+     '<small>'+kind+' · '+Math.ceil((item.end-item.start)/1000)+' s</small></div>'+
+     '<button type="button" data-missed="'+esc(item.id)+'">Vind opname</button></article>';
+   }).join('')||'<p>Er zijn geen gemiste stukken met een bekende uitzending.</p>');
+   if(focusMonitor){
+    panel.open=true;focusMonitor=null;
+    requestAnimationFrame(()=>{panel.scrollIntoView({block:'center'});$('#archiveMissedTitle').focus()});
+   }
+  }catch(e){if(token===missedToken){missedKey='';status('Gemiste stukken nog niet beschikbaar. '+e.message)}}
+ }
+ $('#archiveMissedRows').onclick=async e=>{
+  const button=e.target.closest('button[data-missed]');
+  if(!button||button.disabled)return;
+  const token=++lookup;
+  button.disabled=true;$('#archivePreview').disabled=false;
+  const message=$('#archiveMissedNote');message.dataset.lookup=String(token);
+  message.textContent='Ik zoek de uitzending en controleer de starttijd…';
+  // A stale task must not be able to start while another lookup is pending.
+  choices=[];$('#radarGo').hidden=true;$('#archiveOptions').hidden=true;
+  try{
+   const rows=await post('/api/radar/preview',{liveGap:button.dataset.missed});
+   if(token!==lookup||location.hash!=='#batch')return;
+   const row=rows[0];
+   if(rows.length!==1||!row?.range||!row.estimate||row.liveGap!==button.dataset.missed)throw Error('Controleer de opname handmatig.');
+   prefill(row.vod,'gaps',row.range);
+   choices=rows;
+   $('#archiveChoice').innerHTML='<option value="0">'+esc(row.name+' · '+stamp(row.date)+' · '+(row.title||row.vod))+'</option>';
+   $('#archiveOptions').hidden=false;
+   estimate();message.textContent='';
+   if(row.estimate.windows===0){
+    $('#radarGo').hidden=true;
+    status('Dit stuk is al doorzocht of staat in de wachtrij. Er is niets opnieuw gestart.');
+   }else{
+    $('#radarGo').textContent='Analyseer dit stuk';
+    status('Zelfde uitzending gevonden. De tijd is geschat, met tot 30 seconden extra aan beide kanten. Controleer het tijdvak voor je start.');
+   }
+  }catch(error){if(token===lookup)message.textContent=error.message+' Je kunt hieronder zelf een opnamelink invullen.'}
+  finally{button.disabled=false;if(message.dataset.lookup===String(token)&&message.textContent.startsWith('Ik zoek'))message.textContent=''}
+ };
  async function history(radar){
   const relevant=new Set(state.sources.filter(s=>s.radar||s.liveWindow&&s.platform==='Twitch').map(s=>s.id));
   const token=JSON.stringify([radar?.active,radar?.stopped,radar?.results?.map(r=>[r.vod,r.jobs.length,r.error,r.total]),
@@ -280,6 +344,7 @@
   $('#radarGo').disabled=!!radar?.active||scanning;
   if(radar?.results?.length)$('#radarProgress').textContent=(radar.stopped?'Gestopt · ':radar.active?'Bezig · ':'Ophalen afgerond · ')+radar.results.map(r=>r.name+' '+(r.error||(r.waiting?'wacht op analyse':r.cached?'lokale bron hergebruikt':r.total?r.jobs.length+'/'+r.total+' · '+mb((r.bytes||0)/1e6):'zoeken…'))).join('  /  ');
   void history(radar);
+  void missedHistory();
   const ids=new Map(recordings.filter(s=>s.radar).map(s=>[s.id,s]));
   const audits=new Map();
   for(const job of state.jobs)if(job.radarAudit&&!audits.has(job.sourceId))audits.set(job.sourceId,job.radarAudit);

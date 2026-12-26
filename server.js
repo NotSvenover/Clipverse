@@ -1761,6 +1761,7 @@ async function processLiveJob(job,source,signal){
  }
 }
 const retention=require('./lib/live-retention');
+const liveRecovery=require('./lib/live-recovery');
 const liveRetention=retention.create({DATA,all,get,save,media,enqueue,db,newJob,check:disk.check,
  drop:(kind,id)=>db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind,id)});
 require('./lib/extend-source').register(app,{liveRetention,all,get,save,DATA});
@@ -1772,7 +1773,7 @@ async function monitorStream(monitor,signal,opening){
  let retry=2000, failures=0;
  try{
   while(!active.aborted){
-   let dir, acquired, timeline, lease;
+   let dir, acquired, timeline, lease, recordGaps;
    try{
     disk.check();
     for(const job of all('job').filter(item=>item.monitorId===monitor.id && item.status==='failed' && item.errorCode==='CLIPVERSE_STORAGE')){
@@ -1832,6 +1833,7 @@ async function monitorStream(monitor,signal,opening){
      timeline=liveRetention.session(dir,base);
      if(!previous)Object.assign(monitor,{analysisGaps:[],missedSeconds:0,recoveredSeconds:0,analyzedSeconds:0});
      const sessionStartedAt=Date.now();
+     recordGaps=liveRecovery.session({monitor,meta,base,opened:sessionStartedAt,save});
      let captureEnd=base,analyzedTo=base;
      delete monitor.lastSegmentAt;
      await ingest.capture(raw,dir,signal,6*3600,async(snapshot,start,end,final,historySeconds=0,parts,catchUp)=>{
@@ -1849,6 +1851,7 @@ async function monitorStream(monitor,signal,opening){
       const job=timeline.pin(source,parts,{snapshot,options:monitor.options});
       await processLiveJob(job,source,signal);
       retention.coverage(monitor,base+start,base+end,job.status==='done');
+      recordGaps?.();
       if(job.status==='done'){
        if(fast){
         monitor.scans=(monitor.scans||0)+1;
@@ -1896,6 +1899,7 @@ async function monitorStream(monitor,signal,opening){
     lease?.release?.();
     timeline?.close();
     if(acquired&&broadcasts.get(acquired)===monitor.id)broadcasts.delete(acquired);
+    recordGaps?.(true);
     if(signal.aborted&&(!monitor.watchlist||signal.reason!==restartReason))monitor.enabled=false;
     monitor.bufferSeconds=0;monitor.deferredSeconds=0;monitor.deferredReason=null;save('monitor',monitor);
     if(dir&&!liveRetention.protects(dir))await removeScratch(rolling,dir);

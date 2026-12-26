@@ -53,6 +53,36 @@ function application(overrides={}){
  }
  return {get,save,all,api,radarState,scheduled,get acquisitions(){return acquisitions},get pages(){return pages}};
 }
+test('recover a live session from the exact VOD clock only after preview, never redo a covered interval',async()=>{
+ const app=application(),recovery=require('../lib/live-recovery');
+ const active={id:'watcher',url:'https://twitch.tv/Example',capturedSeconds:410,analyzedSeconds:410,analysisGaps:[{start:230,end:312}]};
+ const capture=recovery.session({monitor:active,meta:{platform:'Twitch',broadcastId:'1234',broadcastStarted:Date.parse(date)},
+  base:120,opened:Date.parse(date)+254000,save:app.save});
+ capture(true);
+ const list=(await app.api('/missed')).value;
+ assert.equal(list.length,1);assert.equal(list[0].channel,'example');
+ assert.equal(list[0].streamId,undefined);
+ const liveGap=list[0].id;
+ const preview=await app.api('/preview',{liveGap});
+ assert.equal(preview.code,200);
+ const [row]=preview.value;
+ assert.equal(row.vod,id);assert.deepEqual(row.range,{start:334,end:476,mark:null});
+ assert.ok(row.estimate.transferMB>0);
+ assert.equal(app.scheduled.length,0);assert.equal(app.acquisitions,0);
+ assert.equal((await app.api('',{source:id,liveGap})).code,400);
+ const confirm={source:id,mode:'gaps',from:334,to:476,liveGap};
+ const changed=await app.api('',{...confirm,to:477});
+ assert.equal(changed.code,202);
+ assert.equal(app.radarState.results[0].code,'changed');
+ assert.equal(app.acquisitions,0);
+ await app.api('',confirm);assert.equal(app.acquisitions,1);
+ assert.equal((await app.api('/preview',{liveGap})).value[0].estimate.windows,0);
+ await app.api('',confirm);assert.equal(app.acquisitions,1);
+ active.analysisGaps=[];capture(true);
+ assert.equal((await app.api('/preview',{liveGap})).code,400);
+ assert.equal((await app.api('',confirm)).code,400);
+ assert.equal((await app.api('/missed')).value.length,0);
+});
 test('preview has no media side effects, validates input and rejects concurrent runs',async()=>{
  const app=application();
  assert.equal((await app.api('',{},false)).code,400);

@@ -32,6 +32,35 @@ function studio(clock={}){
  return {$,window,live,actions,views,state,events};
 }
 const submit={preventDefault(){}};
+test('live gap lookup remains a preview until the user starts the precise time range',async()=>{
+ const actions=[],liveGap='mock-event';
+ const {$}=studio({post:async(path,body)=>{
+  actions.push({path,body});
+  if(path==='/api/radar/preview')return [{name:'channel',vod:'5678',liveGap,mode:'gaps',range:{start:334,end:476},
+    estimate:{windows:1,transferMB:110,storageMB:110}}];
+  return {};
+ }});
+ const button={dataset:{missed:liveGap}};
+ await $('#archiveMissedRows').onclick({target:{closest:()=>button}});
+ assert.equal(actions.length,1);assert.equal(actions[0].path,'/api/radar/preview');
+ assert.equal($('#archiveStart').value,334);
+ assert.equal($('#archiveEnd').value,476);
+ assert.match($('#radarStatus').textContent,/geschat/);
+ assert.equal($('#radarGo').textContent,'Analyseer dit stuk');
+ $('#archiveStart').value='334';$('#archiveEnd').value='476';
+ await $('#radarGo').onclick();
+ assert.equal(actions.length,2);
+ assert.equal(actions[1].body.source,'5678');assert.equal(actions[1].body.mode,'gaps');assert.equal(actions[1].body.liveGap,liveGap);
+});
+test('editing the source while a live gap is loading cannot select the old result',async()=>{
+ const late=Promise.withResolvers();
+ const {$}=studio({post:()=>late.promise});
+ const button={dataset:{missed:'target'}};
+ const pending=$('#archiveMissedRows').onclick({target:{closest:()=>button}});
+ $('#archiveSource').value='another';$('#archiveSource').oninput();
+ late.resolve([{name:'old',vod:'5678',liveGap:'target',range:{start:1,end:60},estimate:{windows:1}}]);
+ await pending;assert.equal($('#archiveSource').value,'another');assert.equal($('#archiveOptions').hidden,true);
+});
 test('archive picker keeps the exact link time, previews before import and escapes provider text',async()=>{
  const {$,window,actions}=studio();
  const url='https://www.twitch.tv/videos/5678?t=20m00s';

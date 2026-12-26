@@ -107,7 +107,7 @@ function monitorCard(monitor){
  const stop=(monitor.active??active(monitor.status))||monitor.enabled||monitor.resumeOnce||monitor.resumeUntil>Date.now();
  const mode=monitor.minutes==null?'Tot handmatig gestopt':time(monitor.minutes*60);
  const uptime=monitor.uptimeSeconds==null?'':` · Stream ${time(monitor.uptimeSeconds)}${monitor.uptimeEstimated?' (sinds detectie)':''}`;
- return `<article class="project">${image(thumbnail(monitor.meta||monitor))}<div><span class="tag">${esc(monitor.platform)} · ${esc(statuses[monitor.status]||monitor.status)}</span><h3>${esc(monitor.meta?.title||monitor.url)}</h3><p>${esc(monitor.detail)}</p>${monitor.lastProbeAt?`<p>Laatste geslaagde broncontrole · ${when(monitor.lastProbeAt)}</p>`:""}${monitor.lastProbeAttemptAt?`<p>Laatste poging · ${when(monitor.lastProbeAttemptAt)}</p>`:''}${monitor.chatEventsAt?`<p>Laatste chatevents · ${when(monitor.chatEventsAt)}</p>`:''}<p>${mode} · Verstreken ${time(monitor.elapsedSeconds)}${uptime}</p><p>Buffer ${time(monitor.bufferSeconds||0)}${window.liveChannels.scanStatus(monitor).map(info=>' · '+esc(info)).join('')} · ${monitor.highlights||0} highlights · ${monitor.clips||0} clips${monitor.processing?' · '+esc(monitor.processing):''}</p>${stop||monitor.enabled?`<button data-stop="${monitor.id}">Stop monitoring</button>`:`<button data-restart="${monitor.id}">${monitor.watchlist?'Volgen inschakelen':'Opnieuw monitoren'}</button>`}</div></article>`;
+ return `<article class="project">${image(thumbnail(monitor.meta||monitor))}<div><span class="tag">${esc(monitor.platform)} · ${esc(statuses[monitor.status]||monitor.status)}</span><h3>${esc(monitor.meta?.title||monitor.url)}</h3><p>${esc(monitor.detail)}</p>${monitor.lastProbeAt?`<p>Laatste geslaagde broncontrole · ${when(monitor.lastProbeAt)}</p>`:""}${monitor.lastProbeAttemptAt?`<p>Laatste poging · ${when(monitor.lastProbeAttemptAt)}</p>`:''}${monitor.chatEventsAt?`<p>Laatste chatevents · ${when(monitor.chatEventsAt)}</p>`:''}<p>${mode} · Verstreken ${time(monitor.elapsedSeconds)}${uptime}</p><p>Buffer ${time(monitor.bufferSeconds||0)}${window.liveChannels.scanStatus(monitor).map(info=>' · '+esc(info)).join('')} · ${monitor.highlights||0} highlights · ${monitor.clips||0} clips${monitor.processing?' · '+esc(monitor.processing):''}</p>${monitor.platform==='Twitch'&&monitor.lastGapCount?'<button data-archive-missed="'+esc(monitor.id)+'">Gemiste stukken</button>':''}${stop||monitor.enabled?`<button data-stop="${monitor.id}">Stop monitoring</button>`:`<button data-restart="${monitor.id}">${monitor.watchlist?'Volgen inschakelen':'Opnieuw monitoren'}</button>`}</div></article>`;
 
 }
 const queueView=window.clipQueue.view({$,esc,time,when,update,exported,api});
@@ -383,6 +383,7 @@ document.addEventListener('click',async event=>{
   return;
  }
  const action=data.judge?()=>post('/api/five/feedback',{id:data.judge,verdict:data.vote}):data.stop?()=>post('/api/monitors/'+data.stop+'/stop',{}):
+ data.archiveMissed?()=>window.archivePicker.showGaps(data.archiveMissed):
  data.restart?()=>{const monitor=state.monitors.find(item=>item.id===data.restart);window.liveChannels.prefill(monitor.url,monitor.minutes,monitor.options);}:
  data.analyze?()=>{location.hash='create';pendingImport=null;showSource(data.analyze);}:
  data.order?()=>post('/api/jobs/'+data.job+'/order',{action:data.order}):

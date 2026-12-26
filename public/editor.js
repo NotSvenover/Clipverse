@@ -877,7 +877,68 @@ gapJump.onclick=()=>$('#captionList .cueGap:not([hidden]) [data-check-gap="play"
 const spellingJump=document.createElement('button');
 spellingJump.id='checkWords';spellingJump.type='button';spellingJump.hidden=true;
 $('#captionList').before(spellingJump);
+// The proposed spelling belongs to one source and the visible edit only.
+// Recheck the live document before using it, including after a trim or undo.
+const nameBox=document.createElement('section');
+nameBox.id='nameReview';nameBox.hidden=true;
+nameBox.setAttribute('aria-label','Namen nakijken');
+nameBox.innerHTML='<small class="nameNote"></small><strong></strong><small class="nameOrigin"></small>'+
+ '<div><button type="button" class="nameListen">Luister</button>'+
+ '<button type="button" class="nameUse">Neem over</button>'+
+ '<button type="button" class="nameNext">Volgende</button></div>';
+$('#captionList').before(nameBox);
+const nameListen=nameBox.querySelector('.nameListen');
+const nameNext=nameBox.querySelector('.nameNext');
+const nameUse=nameBox.querySelector('.nameUse');
+let nameOffer;
+function nameContext(){
+ const clip=currentClip();
+ if(!clip)return;
+ const recording=source(clip.sourceId);
+ if(recording)return {sourceId:clip.sourceId,clipId:clip.id,source:recording,glossary:[]};
+}
+function paintNameChecks(advance=false){
+ const ctx=nameContext();
+ const list=ctx&&window.clipverseNameReview?clipverseNameReview.suggestions(activeDraft(),ctx):[];
+ nameBox.hidden=!list.length;
+ if(!list.length){
+  if(nameOffer&&listening?.button===nameListen)cancelListen();
+  nameOffer=undefined;return;
+ }
+ const index=list.findIndex(x=>x.stamp===nameOffer?.stamp);
+ const i=index===-1?0:(index+(advance?1:0))%list.length;
+ const next=list[i];
+ if(next.stamp!==nameOffer?.stamp&&listening?.button===nameListen)cancelListen();
+ nameOffer=next;
+ nameBox.querySelector('.nameNote').textContent='Klopt deze naam?'+(list.length>1?' · '+(i+1)+' van '+list.length:'');
+ nameBox.querySelector('strong').textContent=next.from+' → '+next.to;
+ nameBox.querySelector('.nameOrigin').textContent=next.evidence+(next.retime?' · Woordgrens geschat':'');
+ if(listening?.button!==nameListen)nameListen.setAttribute('aria-label','Luister naar '+next.from);
+ nameUse.setAttribute('aria-label','Neem '+next.to+' over');
+ nameNext.hidden=list.length<2;
+}
+nameNext.onclick=()=>paintNameChecks(true);
+nameListen.onclick=()=>{
+ const offer=nameOffer;
+ if(!offer)return;
+ if(!clipverseNameReview.suggestions(activeDraft(),nameContext()).some(x=>x.stamp===offer.stamp)){
+  paintNameChecks();return;
+ }
+ listenToCaption(offer,nameListen);
+};
+nameUse.onclick=()=>{
+ const offer=nameOffer;
+ const next=clipverseNameReview.apply(activeDraft(),nameContext(),offer);
+ if(!next){paintNameChecks();$('#previewStatus').textContent='De tekst is gewijzigd. Controleer de naam opnieuw.';return}
+ editDoc(d=>{d.captions=next});
+ if(activeDraft()?.captions!==next)return;
+ paintCaptions();
+ $('#previewStatus').textContent='Naam aangepast.'+(offer.retime?' Controleer de geschatte woordgrens.':'');
+ const row=$('#captionList').children[offer.i];
+ if(row)row.querySelector('textarea').focus();
+};
 function paintSpellingChecks(){
+ paintNameChecks();
  const doc=activeDraft();
  const count=doc?clipverseCaptions.spellingChecks(doc.captions,doc.segments).length:0;
  spellingJump.hidden=!count;

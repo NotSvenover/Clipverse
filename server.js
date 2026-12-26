@@ -107,6 +107,7 @@ app.get('/title-reference.js',(_,res)=>{
  res.set('Cache-Control','no-store').type('js').send('globalThis.clipverseTitleArt='+JSON.stringify(require('./lib/title-reference').library())+';');
 });
 app.get('/studio-captions.js',(req,res)=>res.sendFile(path.join(ROOT,'lib','short-captions.js')));
+app.get('/name-review.js',(req,res)=>res.sendFile(path.join(ROOT,'lib','name-review.js')));
 app.get('/api/short-presets',(req,res)=>res.json(presets));
 const studioVersion=()=>[__filename,...fs.readdirSync(path.join(ROOT,'lib')).filter(n=>n.endsWith('.js')).map(n=>path.join(ROOT,'lib',n))].map(f=>fs.statSync(f).mtimeMs).join('-');
 const loadedVersion=studioVersion();

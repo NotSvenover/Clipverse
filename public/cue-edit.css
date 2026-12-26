@@ -18,6 +18,13 @@
 #edit #captionPlacement button[aria-pressed=true]::before{content:"✓ ";font-weight:bold}
 #edit #captionSplitNote{line-height:1.45;color:#d0c4e6}
 
+#edit #nameReview:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:6px;border:1px solid #675689;border-radius:12px;padding:12px;background:#28213a;overflow-wrap:anywhere;margin:10px 0}
+#edit #nameReview small{line-height:1.45;color:#d9ceee}
+#edit #nameReview strong{font-size:1.04rem;line-height:1.4}
+#edit #nameReview div{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
+#edit #nameReview button:not([hidden]){min-height:44px;flex:1 1 auto;padding:8px 11px}
+#edit #nameReview .nameUse{color:#1b112f;background:#c9b6ff}
+#edit #nameReview button[hidden]{display:none}
 #edit #checkWords:not([hidden]){display:flex;justify-content:center;align-items:center;width:100%;margin:8px 0;min-height:44px;background:#31283b;color:#ffe4b2;border:1px solid #81654b}
 #edit #captionList .cueWord.checkText{padding:10px;border:1px solid #8e6d40;border-radius:12px;background:#30272c}
 #edit #captionList .checkText [data-confirm-spelling]{color:#ffe7b0;background:#403139;border:1px solid #8e6d40;min-height:36px}

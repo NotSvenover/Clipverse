@@ -1,0 +1,170 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const os=require('node:os');
+const {register,questions,answers,inspectTimeline,comparisons,channelReview}=require('../lib/preflight');
+const media=require('../lib/media');
+const info={duration:4,width:360,height:640,audio:true};
+const clip={id:'c',sourceId:'s',start:10,end:14,revision:1,export:{file:'clip-c-1.mp4',revision:1}};
+async function fixture(t,real=false){
+ const DATA=await fs.mkdtemp(path.join(os.tmpdir(),'preflight-'));
+ t.after(()=>fs.rm(DATA,{recursive:true,force:true}));
+ await fs.mkdir(path.join(DATA,'exports'));
+ const file=path.join(DATA,'exports',clip.export.file);
+ if(real)await media.run(['-f','lavfi','-i','testsrc2=s=180x320:r=24','-f','lavfi','-i','anullsrc=r=16000:cl=mono','-t','4','-c:v','libx264','-c:a','aac',file],undefined,undefined,undefined,undefined,true);
+ else await fs.writeFile(file,'synthetic');
+ const db={clip:[structuredClone(clip)],source:[{id:'s',creator:'Artist'}],preflight:[],evidence:[],submission:[],planDraft:[]};
+ const handlers={};
+ const app={get:(url,fn)=>handlers.get=fn,post:(url,fn)=>handlers.post=fn};
+ const all=k=>structuredClone(db[k]||[]);
+ register(app,{DATA,get:(id,kind)=>all(kind).find(r=>r.id===id),all,save:(kind,row)=>{
+  assert.equal(kind,'preflight');
+  db.preflight.push(structuredClone(row));
+ },media:real?media:{probe:async()=>info},overlay:real?undefined:{inspect:async()=>['Mogelijk watermerk rond 2 s (links, boven).']}});
+ async function request(body,code=200){
+  let result,status=200;
+  await handlers[body?'post':'get']({params:{id:'c'},body,is:()=>true},{set(){},status(s){status=s;return this},json(r){result=r}});
+  assert.equal(status,code,result?.error);
+  return result;
+ }
+ return {request,db,file};
+}
+test('Real MP4 probe, overlay inspection and local notes round trip without social writes',async t=>{
+ const {request,db}=await fixture(t,true);
+ const report=await request();
+ assert.equal(report.info.width,180);
+ assert.equal(report.info.audio,true);
+ assert.match(report.hash,/^[a-f0-9]{64}$/);
+ const body={platform:'tiktok',key:report.reports.tiktok.key,previousId:null,
+  items:[{id:'ending',state:'concern',start:3,end:3.75,note:'Laat de reactie uitspelen.'}]};
+ const row=await request(body);
+ const next=await request();
+ assert.deepEqual(next.reports.tiktok.current.items,row.items);
+ assert.equal(next.reports.youtube.current,null);
+ await request(body,409);
+ assert.equal(db.preflight.length,1);
+ assert.equal(db.submission.length,0);
+});
+test('File replacement, draft edits and new revisions invalidate notes but preserve history',async t=>{
+ const {request,db,file}=await fixture(t);
+ const first=await request();
+ assert.equal(first.findings[0].start,2);
+ const body={key:first.reports.tiktok.key,platform:'tiktok',previousId:null,items:[]};
+ const saved=await request(body);
+ db.planDraft.push({id:'plan-c-tiktok',d:{caption:'New caption'}});
+ const second=await request();
+ assert.equal(second.reports.tiktok.current,null);
+ assert.equal(second.reports.youtube.key,first.reports.youtube.key);
+ await request({...body,previousId:saved.id},409);
+ await fs.writeFile(file,'different');
+ const third=await request();
+ assert.notEqual(third.hash,second.hash);
+ await request({...body,key:second.reports.tiktok.key},409);
+ db.clip[0].revision++;
+ await request(null,409);
+ db.clip[0].export.revision++;
+ assert.equal((await request()).reports.tiktok.history[0].id,saved.id);
+ db.clip[0].export.file='../clip-c-1.mp4';
+ await request(null,409);
+ db.clip[0].trashedAt='today';
+ await request(null,404);
+});
+test('Eligibility stays separate per platform, including restriction, eligible and missing evidence',async t=>{
+ const {request,db}=await fixture(t);
+ const before=await request();
+ db.evidence.push({platform:'tiktok',clipId:'c',video:'a',snapshots:[
+  {at:'2026-01-01',eligibility:'restricted',notice:'Niet-originele, laagwaardige en QR-codecontent',scope:'post',appeal:'denied'},
+  {at:'2026-01-02',eligibility:'unknown'}]},
+  {platform:'tiktok',video:'b',sourceId:'s',snapshots:[{at:'2026-01-01',eligibility:'eligible'}]},
+  {platform:'tiktok',video:'c',creator:'artist',snapshots:[]});
+ const {reports}=await request();
+ const [past,other,missing]=reports.tiktok.related;
+ assert.equal(past.restriction.appeal,'denied');
+ assert.deepEqual(past.restriction.checks,['contribution','overlay']);
+ assert.equal(past.eligibility,'unknown');
+ assert.equal(other.eligibility,'eligible');
+ assert.equal(missing.eligibility,'unknown');
+ assert.equal(missing.restriction,null);
+ assert.equal(reports.youtube.related.length,0);
+ assert.equal(reports.youtube.key,before.reports.youtube.key);
+ assert.notEqual(reports.tiktok.key,before.reports.tiktok.key);
+});
+test('Overlay timestamps, cut positions and transcript follow export seconds',()=>{
+ const segments=[{start:10,end:14},{start:20,end:24}];
+ const {cues,findings}=inspectTimeline({...clip,segments,speed:2,captions:[{start:21,end:23,text:'Hi'}]},info,
+  ['Mogelijk wisselend watermerk. Controleer links rond 1 s en rechts rond 3 s.']);
+ assert.deepEqual(cues,[{start:2.5,end:3.5,text:'Hi'}]);
+ assert.deepEqual(findings.map(f=>f.start),[1,3,2]);
+ const layers=[{kind:'insert',at:1,duration:1,cleared:true,credit:'Camera B'},{kind:'sound',at:2,duration:1}];
+ const extra=inspectTimeline({...clip,layers},info,[]).findings;
+ assert.match(extra[0].text,/Camera B/);
+ assert.match(extra[1].text,/ontbreekt/);
+ assert.equal(extra[1].end,3);
+ assert.equal(comparisons([],clip,{},'tiktok').length,0);
+});
+test('Unknown is allowed, rights and contribution need notes, concerns need valid ranges',()=>{
+ const checks=questions('youtube',61);
+ assert.match(checks.at(-1).hint,/Content ID/);
+ assert.doesNotMatch(questions('youtube',60).at(-1).hint,/Content ID/);
+ const item={id:'rights',state:'unknown',note:'',start:null,end:null};
+ assert.deepEqual(answers([item],checks,61),[item]);
+ for(const changes of [{state:'checked'},{state:'checked',id:'contribution'},{state:'concern',note:'fix'},{start:-1,end:3},{start:3,end:62},{id:'feed'}])
+  assert.throws(()=>answers([{...item,...changes}],checks,61));
+ assert.throws(()=>answers([item,item],checks,61));
+});
+const post=(video,views,watch)=>({platform:'youtube',clipId:'clip'+video,video,creator:'Artist',publishedAt:'2026-01-0'+video+'T00:00:00Z',
+ snapshots:[{visibility:'public',at:'2026-01-15T00:00:00Z',views,watch}]});
+const story={sourceId:'a',segments:[{start:0,end:25}],title:'Here it is',captionFont:'Arial',
+ dialogue:'Welcome back everyone this is the moment the girl finds her lost keys in the snow'};
+test('D10 consistent style, creator, intro and title do not group three unrelated stories',()=>{
+ const stories=['a tiny bird flew away before we could photograph it','how we cooked the biggest pizza in the whole city','the castle stood on top of a very steep cliff'];
+ const review=channelReview([post('1',120,12),post('2',10,40),post('3',30,null)],'youtube',story,p=>({
+  ...story,dialogue:'Welcome back everyone '+stories[p.video-1],segments:[{start:100,end:128}]}));
+ assert.equal(review.compared,3);
+ assert.deepEqual(review.groups.similar,[]);
+ assert.deepEqual(review.groups.recent,['3','2','1']);
+ assert.deepEqual(review.groups.views,['1','3','2']);
+ assert.deepEqual(review.groups.watch,['2','1']);
+ const intro='this is another daily story from your favorite channel ';
+ assert.deepEqual(channelReview([post('1')],'youtube',{...story,dialogue:intro+'a car'},()=>({
+  ...story,sourceId:'b',dialogue:intro+'a horse'})).groups.similar,[]);
+});
+test('D10 three recuts with new captions retain matched intervals or repeated dialogue',()=>{
+ const review=channelReview([post('1'),post('2'),post('3')],'youtube',story,p=>({
+  ...story,captionFont:'Different',title:'Another title',sourceId:p.video==='3'?'other':'a',
+  segments:[{start:2,end:26}],dialogue:p.video==='1'?'different subtitles':story.dialogue.toUpperCase()}));
+ assert.deepEqual(review.groups.similar,['3','2','1']);
+ assert.equal(review.rows[0].evidence.spoken,1);
+ assert.ok(review.rows[0].evidence.example);
+ assert.deepEqual(review.rows[2].evidence.intervals,[{start:2,end:25}]);
+ assert.equal(review.rows[2].evidence.seconds,23);
+});
+test('D10 unknown visibility, no matching version and dated reports cannot create lifetime comparisons',()=>{
+ const other={...post('1',1000,50),platform:'tiktok'};
+ const unknown={...post('2'),snapshots:[{visibility:'unknown',views:50}]};
+ const period=post('3',20,8);
+ period.snapshots[0].period='7d';
+ const review=channelReview([other,unknown,period],'youtube',story,()=>null);
+ assert.equal(review.compared,0);
+ assert.equal(review.rows[0].evidence,null);
+ assert.deepEqual(review.groups,{recent:['3'],views:[],watch:[],similar:[]});
+ assert.equal(channelReview([],'tiktok',story,()=>story).total,0);
+});
+test('D10 exact historical stamp retains proof after an edit and excludes private permission notes',async t=>{
+ const {request,db}=await fixture(t);
+ db.clip[0].remake={source:{credit:'Artist',permission:'private-document'},reference:{credit:'unrelated'},contribution:'Detailed explanation'};
+ const first=await request();
+ assert.ok(first.findings.some(f=>f.text.includes('lokale montage')));
+ assert.doesNotMatch(JSON.stringify(first),/private-document|unrelated/);
+ const saved=await request({key:first.reports.youtube.key,platform:'youtube',previousId:null,items:[]});
+ db.evidence.push({...post('1',21,10),clipId:'c',stamp:saved.stamp,revision:1});
+ db.clip[0].revision=2;
+ db.clip[0].export.revision=2;
+ const next=await request();
+ assert.deepEqual(next.reports.youtube.channel.groups.similar,['1']);
+ assert.equal(next.reports.tiktok.channel.total,0);
+ db.evidence[0].stamp='mismatch';
+ assert.equal((await request()).reports.youtube.channel.compared,0);
+});

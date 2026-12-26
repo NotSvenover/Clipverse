@@ -13,3 +13,7 @@
 #edit #captionList .cueBreak input {width:17px;height:17px;margin:0;accent-color:#c3aaff}
 #edit #captionList .cueEstimate {display:inline-block;border-radius:6px;padding:2px 6px;font-size:12px;font-weight:600;background:#392d20;color:#ffd69a}
 #edit #captionList summary .cueEstimate {margin-inline-start:6px}
+#edit #captionPlacement{display:flex;gap:8px;flex-wrap:wrap}
+#edit .studioPane #captionPlacement button[type=button]{flex:1 1 7rem;min-height:44px}
+#edit #captionPlacement button[aria-pressed=true]::before{content:"✓ ";font-weight:bold}
+#edit #captionSplitNote{line-height:1.45;color:#d0c4e6}

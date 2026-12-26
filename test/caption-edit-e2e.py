@@ -175,6 +175,46 @@ def exercise(page, api, clip_id, words):
     panel()
     assert flow.input_value() == 'focus'
     assert rendered()['preview']==timeline
+    # Facecam placement uses the same scene resolution as preview and ASS.
+    def open_style():
+        for _ in range(3):
+            collapsed = flow.locator('xpath=ancestor::details[not(@open)]/summary')
+            if not collapsed.count():
+                break
+            collapsed.first.click()
+
+    open_style()
+    game = page.locator('#captionInGame')
+    boundary = page.locator('#captionPositionReset')
+    assert not game.is_visible()
+    page.evaluate("""() => cvEditor.editDoc(doc=>{
+       doc.layout='camera';doc.gameTop=false;doc.titleStyle='vault';
+       doc.titleY=768;doc.hook='';doc.hookEnabled=false;doc.captionBottom=0;
+    })""")
+    game.wait_for()
+    assert boundary.inner_text() == 'Op de grens'
+    assert all('540,768)' in x['text'] for x in rendered()['preview'])
+    for width in (320, 390, 1440):
+        page.set_viewport_size(dict(width=width, height=900))
+        game.scroll_into_view_if_needed()
+        assert game.evaluate('el=>el.scrollWidth<=el.clientWidth+1 && el.offsetHeight>=44')
+        assert boundary.evaluate('el=>el.scrollWidth<=el.clientWidth+1 && el.offsetHeight>=44')
+    game.click()
+    assert all('540,1196)' in x['text'] for x in rendered()['preview'])
+    assert game.get_attribute('aria-pressed') == 'true'
+    save()
+    page.reload(wait_until='networkidle')
+    panel()
+    open_style()
+    assert page.evaluate('cvEditor.activeDraft().captionBottom') == 724
+    assert game.get_attribute('aria-pressed') == 'true'
+    boundary.click()
+    assert all('540,768)' in x['text'] for x in rendered()['preview'])
+    page.evaluate("""() => cvEditor.editDoc(doc=>{
+      doc.layout='blur';doc.captionBottom=0;
+    })""")
+    assert not game.is_visible()
+    save()
     expand(row)
     assert row.locator('.cueWord').count() == 4
     # Auditioning is bounded on both sides. A second click stops playback

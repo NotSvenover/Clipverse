@@ -636,6 +636,31 @@ function editDoc(change){
  const next=structuredClone(activeDraft());
  change(next);commit(next);
 }
+function paintCaptionPlacement(doc,layout){
+ const action=$('#captionInGame'),reset=$('#captionPositionReset');
+ if(!action||!reset)return;
+ const placement=doc.captionStyle==='claugh'&&!doc.hideCaptions&&layout==='camera'?
+  clipverseCaptions.captionPlacement({...doc,layout}):{};
+ const split=!!placement.game;
+ const key=[split,placement.reserved,placement.game,doc.captionBottom,doc.captionX,!!doc.locks?.captions].join('/');
+ if(action.dataset.state===key)return;
+ action.dataset.state=key;
+ action.hidden=!split;
+ action.disabled=reset.disabled=Boolean(doc.locks?.captions);
+ action.dataset.bottom=split?String(1920-placement.game):'';
+ reset.textContent=split?'Op de grens':'Herstel tekstpositie';
+ if(split){
+  action.setAttribute('aria-pressed',String(doc.captionBottom===1920-placement.game));
+  reset.setAttribute('aria-pressed',String(!doc.captionBottom&&!doc.captionX));
+ }else{
+  reset.removeAttribute('aria-pressed');
+  action.removeAttribute('aria-pressed');
+ }
+ const help=$('#captionSplitNote');
+ help.hidden=!split&&!placement.reserved;
+ help.textContent=placement.reserved?'De titel staat op de grens. De ondertiteling blijft automatisch apart.':
+  split?'Op de grens blijft de tekst tussen camera en spel. Sleep voor een eigen plek.':'';
+}
 function paintEditor(rebuildCaptions=true){
  const doc=activeDraft();if(!doc)return;
  pairLinks.hidden=!!pairLinks.dataset.clip&&pairLinks.dataset.clip!==current.id;
@@ -654,6 +679,7 @@ function paintEditor(rebuildCaptions=true){
  updateTitleCount();
  drawTitleChips(doc);
  paintTitle(doc);
+ paintCaptionPlacement(doc,doc.layout);
  for(const field of inspector.querySelectorAll('[data-setting="captionX"],[data-setting="captionBottom"],#captionPositionReset')){
   field.disabled=Boolean(doc.locks?.captions);
  }
@@ -981,6 +1007,7 @@ function drawFrame(docOverride,clipOverride){
  const alternate=Boolean(doc.outputRatio&&doc.outputRatio!=='9:16');
  const custom=!alternate&&doc.frameLayers&&clipFraming.activeLayers(doc);
  const layout=alternate?'fit':custom?doc.layout:useFraming?framingAsset.layout:autoBox?'camera':doc.layout;
+ if(!docOverride&&doc.layout!==layout)paintCaptionPlacement(doc,layout);
  const safe=Object.fromEntries(Object.entries(clipverseCaptions.safeZone(doc)).map(([key,value])=>[key,value/2]));
  Object.assign($('#safeGuide').style,{left:safe.left/5.4+'%',right:safe.right/5.4+'%',top:safe.top/9.6+'%',bottom:safe.bottom/9.6+'%'});
  ctx.fillStyle=alternate?'#000':'#101014';ctx.fillRect(0,0,output.w,output.h);
@@ -1046,7 +1073,7 @@ function drawFrame(docOverride,clipOverride){
  window.cvLayers?.draw(ctx,doc,elapsed,relevant,Boolean(docOverride));
  if(!relevant)return;
  const cutaway=currentClip()?.cutaway;
- const key=JSON.stringify([doc.noteText,doc.noteAt,layout,video.videoWidth,video.videoHeight,useFraming&&framingAsset.shared,doc.titlePlacement,doc.titleScale,doc.titleY,...titlePreviewSettings(doc),doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionX,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.captionFlow,doc.emphasis,doc.captionProfile,doc.reducedMotion,doc.captionOutline,doc.captionFont,cutaway?.id,doc.hideCutaway]);
+ const key=JSON.stringify([doc.noteText,doc.noteAt,layout,doc.frameLayers,video.videoWidth,video.videoHeight,useFraming&&framingAsset.shared,doc.titlePlacement,doc.titleScale,doc.titleY,...titlePreviewSettings(doc),doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionX,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.captionFlow,doc.emphasis,doc.captionProfile,doc.reducedMotion,doc.captionOutline,doc.captionFont,cutaway?.id,doc.hideCutaway]);
  if(key!==captionPreview.key){
   const first=segments[0],last=segments.at(-1),cut=segments.some((p,i)=>i&&p.start!==segments[i-1].end);
   const clip={...doc,editorial:{text:doc.noteText,at:doc.noteAt},layout,start:first.start,end:last.end,inputMedia:{width:video.videoWidth,height:video.videoHeight},shared:useFraming?framingAsset.shared:null};
@@ -1247,6 +1274,11 @@ for(const name of ['pointermove','pointerup','pointercancel','lostpointercapture
 }
 // A tap opens the spoken cue. A drag edits the subtitle track position,
 // using the same two numeric settings as the encoder and inspector.
+$('#captionInGame')?.addEventListener('click',event=>{
+ const bottom=Number(event.currentTarget.dataset.bottom);
+ if(bottom&&activeDraft()&&!activeDraft().locks?.captions)
+  editDoc(doc=>{doc.captionX=0;doc.captionBottom=bottom;});
+});
 $('#captionPositionReset')?.addEventListener('click',()=>{
  if(activeDraft()&&!activeDraft().locks?.captions)editDoc(doc=>{doc.captionX=0;doc.captionBottom=0;});
 });

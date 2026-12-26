@@ -222,6 +222,7 @@
 // Keep old Night Shift project files available inside the studio. Load only on
 // demand. Retain the user's edits in each timeline until the studio is closed.
 (function(){
+ if(typeof document==='undefined')return;
  const box=document.querySelector('#motionProject');
  const stage=document.querySelector('#motionStage');
  const open=document.querySelector('#openMotion');

@@ -499,8 +499,10 @@ async function analyze(job,source,options,signal){
      event(job,'Beeld en audio','Bron analyseren vanaf '+Math.round(offset)+'s.');
      job.totalAnalysisSeconds=source.media.duration;
      const useFaces=faces.available();
+     const voiceRepair=includeStories&&options.asr&&options.preset==='viral-streamer'&&
+      workSettings().mode!=='eco'&&(options.fastLive||['compact','story','auto'].includes(options.range));
      const cache=long&&!source.liveWindow&&await require('./lib/window-cache').open(source,{
-      stride,span,faces:useFaces,language:options.language,threads:workSettings().cpuThreads,wordTiming:wordTimestamps
+      stride,span,faces:useFaces,language:options.language,threads:workSettings().cpuThreads,wordTiming:wordTimestamps,voiceRepair
      });
      let visualReuse=0,speechReuse=0,transcriptUntil=Infinity;
      async function readFrames(){
@@ -542,27 +544,52 @@ async function analyze(job,source,options,signal){
      if(realtime)reading.catch(()=>{});
      else await reading;
      let levels=[],segments=[],pulses=[],laughs=[],speechSamples;
+     const voices=voiceRepair?[]:null;
      if(source.media.audio){
       const audio=await media.run([...input,'-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
       const features=media.audioFeatures(audio.data);levels=features.levels;pulses=intelligence.bursts(features.samples);
       if(options.preset==='viral-streamer'&&(options.fastLive||options.humorOnly||['compact','story','auto'].includes(options.range))){
        speechSamples=features.samples;
-       try{laughs=await require('./lib/laughter').scan(features.samples,signal)}
-       catch{signal.throwIfAborted();warnings.push('Lachdetectie mislukt. Selectie gebruikt de overige signalen.')}
+       try{laughs=await require('./lib/laughter').scan(features.samples,signal,voices)}
+       catch{signal.throwIfAborted();if(voices)voices.length=0;warnings.push('Lachdetectie mislukt. Selectie gebruikt de overige signalen.')}
       }
       if(options.asr&&levels.some(level=>level>.001)){
+       const readSpeech=async(audio,notes,onWindow,freshFrom=0)=>{
+        const decode=(input,progress)=>realtime?
+         liveAnalysis.scan(input,options.language,workSettings().cpuThreads,signal):
+         transcribe(input,job,options.language,notes,false,signal,progress);
+        const first=await decode(audio,onWindow);
+        if(!voices?.length||workSettings().mode==='eco')return first;
+        try{
+         const result=await require('./lib/speech-gaps').restore({
+          captions:first,samples:audio,frames:voices,offset:freshFrom,live:realtime,decode,signal
+         });
+         if(result.tried){
+          const message=result.inserted?
+           'Ontbrekende spraak gevonden. Controleer de aangevulde woorden en timing.':
+           'Mogelijk ontbreekt er spraak. Controleer de woorden en de reactie in de opname.';
+          notes.push(message);
+          event(job,'Spraakcontrole',Math.ceil(result.seconds)+' s opnieuw beluisterd · '+result.inserted+' tekstregels aangevuld.');
+         }
+         return result.captions;
+        }catch(error){
+         signal.throwIfAborted();
+         if(error.code==='CLIPVERSE_STORAGE')throw error;
+         notes.push('De tweede decodeerpoging voor ontbrekende spraak is mislukt. De eerste versie is behouden.');
+         return first;
+        }
+       };
        if(cache){
-        const result=await cache.speech(offset,features.samples,(audio,notes,onWindow)=>
-         transcribe(audio,job,options.language,notes,false,signal,onWindow),signal);
+        const result=await cache.speech(offset,features.samples,readSpeech,signal);
         segments=result.segments;
         speechReuse=result.reused;
         if(offset+length<source.media.duration&&result.count>=length*16000-1600)transcriptUntil=result.completeUntil;
         warnings.push(...result.warnings);
        }else segments=realtime?
-       await liveSpeech.read(source.liveWindow,features.samples,audio=>{
+       await liveSpeech.read(source.liveWindow,features.samples,(audio,freshFrom)=>{
         job.liveAudioSeconds=Math.round(audio.length/16000);
-        return liveAnalysis.scan(audio,options.language,workSettings().cpuThreads,signal);
-       }):await transcribe(features.samples,job,options.language,warnings,false,signal);
+        return readSpeech(audio,warnings,undefined,freshFrom);
+       }):await readSpeech(features.samples,warnings);
       }
       if(realtime)job.liveSignal=require('./lib/live-five').trigger(features.samples.subarray(-640000),laughs.filter(h=>h.time>length-40),source.signals?.audience?.some(a=>a.time>length-40));
       if(options.preset==='viral-streamer')segments=segments.map(cue=>repairRepetition(cue,features.samples,source.creator));
@@ -949,8 +976,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
       const {samples}=media.audioFeatures(data);
       const retry=await transcribe(samples,job,options.language,clipWarnings,false,signal);
       const clean=cleanCues(retry,samples,source.creator).filter(c=>!sparseSegment(c));
-      return clean.some(c=>c.quality<.65&&c.quality>=.5&&c.words?.length>=4)?
-       require('./lib/alignment').align(clean,samples,0,signal):clean;
+      return require('./lib/speech-gaps').corroborate(clean,samples,signal);
      });
      if(repair.interrupted){trace.reject(candidate,'gap_interruption','speech');continue;}
      if(repair.tried){

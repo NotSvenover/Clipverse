@@ -85,10 +85,20 @@
    task.message='Verkenner is aangeroepen. Je kunt ook het pad kopiëren.';
   });
  }
+ function editAction(info,label='Bewerken'){
+  const clip=typeof state==='undefined'?null:state?.clips?.find(c=>c.id===info.id);
+  const src=clip&&state.sources?.find(s=>s.id===clip.sourceId);
+  if(src?.missing&&window.relinkClipSource){
+   body.append(el('p',src.sha256?'Koppel de oorspronkelijke bronvideo om deze montage te bewerken.':
+    'De bronvideo ontbreekt. Je kunt een nieuwe video apart importeren.','cvFileWarn'));
+   return button(src.sha256?'Bron koppelen':'Apart importeren',()=>{dialog.close();window.relinkClipSource(src.id)});
+  }
+  return button(label,()=>{dialog.close();studioOpen(info.id)});
+ }
  function fileView(task,info){
   const row=el('div',null,'cvFileRow');
   const contents=el('div',null,'cvFileInfo'),actions=el('div',null,'cvFileActions');
-  const edit=button('Bewerken',()=>{dialog.close();studioOpen(info.id)});
+  const edit=editAction(info);
   if(info.internal==='verified'){
    const player=el('video');
    player.controls=true;player.playsInline=true;player.preload='none';
@@ -240,9 +250,7 @@
    recovery(task,info);
   }
   settings(task,info);
-  if(draft)body.append(button(location.hash==='#edit'&&window.cvEditor?.currentClip()?.id===info.id?'Terug naar de editor':'Bewerken',()=>{
-   dialog.close();studioOpen(info.id);
-  }));
+  if(draft)body.append(editAction(info,location.hash==='#edit'&&window.cvEditor?.currentClip()?.id===info.id?'Terug naar de editor':'Bewerken'));
  }
  async function open(id,action,expected){
   if(!id)return;

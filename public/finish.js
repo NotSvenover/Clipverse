@@ -87,7 +87,7 @@
  root.innerHTML='<details><summary>Export en kleur</summary><div id="outputControls"></div><small>9:16 voor Shorts, Reels en TikTok. Andere formaten tonen het volledige beeld, eventueel met randen. Bronformaat behoudt de bronresolutie. Gebruik Rendercontrole voor het exacte resultaat.</small></details>'+
  '<details><summary>Eigen stijl en referenties</summary><label>Profielnaam<input id="profileName" maxlength="60"></label><button type="button" id="saveStyle">Huidige stijl bewaren</button><label>Referenties · eerste 120 s per bestand<input id="references" type="file" accept="video/*" multiple></label><button type="button" id="measure">Meten en bewaren</button><select aria-label="Opgeslagen profiel" id="profiles"></select><p id="measurement"></p><label>Intensiteit kleur<input id="strength" type="range" min="0" max="100" value="65"></label><label class="inline"><input type="checkbox" id="matchRatio">Ook gedeeld standaardformaat van referenties gebruiken</label><button type="button" id="applyStyle">Profiel toepassen</button><p role="status" id="styleMessage"></p></details>'+
  '<details><summary>Montageassistent · vaste opdrachten</summary><input id="command" aria-label="Montageopdracht" placeholder="Verwijder de eerste 3 seconden"><small>Ook mogelijk · gebruik [profielnaam], maak filmisch (cinematic), maak precies 30 seconden, kleinere ondertitels, podcast, high energy, spreker volgen, verwijder stiltes tussen ondertitels.</small><button type="button" id="suggest">Voorstel</button><p id="proposal"></p><button type="button" disabled id="accept">Toepassen</button><button type="button" id="undoCommand">Ongedaan maken</button></details>'+
- '<details><summary>Publicatietekst uit transcript</summary><button type="button" id="copyIdeas">Suggesties maken</button><textarea id="ideas" rows="7" aria-label="Bewerkbare suggesties"></textarea><button type="button" id="copyText">Kopiëren</button><small id="copied"></small></details>';
+ '<details id="copySheet"><summary>Tekst onder je post</summary><label>Platform<select id="copyPlatform"><option value="tiktok">TikTok</option><option value="youtube">YouTube Shorts</option></select></label><button type="button" id="copyIdeas">Tekst voorstellen</button><div id="copyVariants"></div><label>Je tekst<textarea id="ideas" rows="5"></textarea></label><button type="button" disabled id="copyText">Tekst kopiëren</button><small role="status" id="copied">Kladblok per clip, zolang de studio open is.</small></details>';
  document.querySelector('#studioSettings').append(root);
  const controls={};
  for(const [key,name,values] of [
@@ -210,13 +210,75 @@
  };
  by('command').oninput=()=>{by('accept').disabled=true;by('proposal').textContent=''};
  by('undoCommand').onclick=()=>e.restoreHistory('undo');
- by('copyIdeas').onclick=()=>{
-  const d=e.activeDraft(),lines=d.captions.filter(c=>d.segments.some(s=>c.end>s.start&&c.start<s.end)).map(c=>c.text.trim()).filter(Boolean);
-  const tags=[...new Set(lines.join(' ').toLowerCase().match(/\p{L}{6,}/gu)||[])].slice(0,4);
-  by('ideas').value=lines.length?[lines[0],lines.find(s=>s.endsWith('?')),lines.slice(0,3).join(' '),tags.map(t=>'#'+t).join(' ')].filter(Boolean).join('\n\n'):'';
-  by('copied').textContent=lines.length?'Controleer de suggesties voor gebruik.':'Geen ondertitels binnen de montage.';
+ // This scratchpad never saves a social draft. Keep manual alternatives
+ // separate by clip and platform, even when the editor changes underneath it.
+ const scratch=new Map();
+ const sheet=by('copySheet'),copyField=id=>sheet.querySelector('#'+id);
+ const textBox=copyField('ideas'),status=copyField('copied'),variants=copyField('copyVariants');
+ let visibleKey,visibleDraft;
+ function refreshCopy(){
+  const item=e.currentClip(),doc=e.activeDraft(),platform=copyField('copyPlatform').value;
+  const key=item?.id+'-'+platform;
+  if(key===visibleKey&&doc===visibleDraft)return;
+  visibleKey=key;visibleDraft=doc;
+  variants.replaceChildren();
+  textBox.value=scratch.get(key)||'';
+  copyField('copyText').disabled=!textBox.value.trim();
+  status.textContent=scratch.has(key)?'Je eigen tekst is bewaard. Controleer of hij nog past.':'Kladblok per clip, zolang de studio open is.';
+  copyField('copyIdeas').disabled=!doc;
+ }
+ window.addEventListener('cv-editor-paint',refreshCopy);
+ copyField('copyPlatform').onchange=refreshCopy;
+ sheet.ontoggle=refreshCopy;
+ refreshCopy();
+ textBox.oninput=()=>{
+  scratch.set(visibleKey,textBox.value);
+  copyField('copyText').disabled=!textBox.value.trim();
+  variants.replaceChildren();
+  status.textContent='Je eigen tekst blijft hier staan zolang de studio open is.';
  };
- by('copyText').onclick=async()=>{try{await navigator.clipboard.writeText(by('ideas').value);by('copied').textContent='Gekopieerd.'}catch{by('ideas').select();by('copied').textContent='Gebruik Ctrl+C.'}};
+ copyField('copyIdeas').onclick=()=>{
+  refreshCopy();
+  const item=e.currentClip(),doc=e.activeDraft(),p=copyField('copyPlatform').value;
+  const y=p==='youtube',src=source(item?.sourceId);
+  const {options,values,review}=cvPublication.propose(doc,{creator:src?.creator,name:src?.name,originalUrl:src?.originalUrl});
+  const tags=cvPublication.hashtags(p,values.hashtags);
+  const currentKey=visibleKey;
+  function show(text,btn){
+   if(currentKey!==visibleKey||doc!==e.activeDraft())return refreshCopy();
+   textBox.value=text;
+   for(const node of variants.children)node.setAttribute('aria-pressed',String(node===btn));
+   copyField('copyText').disabled=!text;
+   status.textContent='Controleer de woorden en de bron. Er wordt niets geplaatst.';
+  }
+  variants.replaceChildren();
+  const manual=scratch.has(currentKey);
+  const add=(name,text,example)=>{
+   const b=document.createElement('button');
+   b.type='button';
+   if(example){
+    const small=document.createElement('small');small.textContent=name;
+    b.append(small,document.createTextNode(example));
+   }else b.textContent=name;
+   b.setAttribute('aria-pressed',String(textBox.value===text));b.onclick=()=>show(text,b);
+   variants.append(b);
+  };
+  if(manual)add('Je eigen tekst',scratch.get(currentKey));
+  options[p].forEach(({text,label},i)=>{
+   const full=[text,y&&values.description,tags].filter(Boolean).join(y?'\n\n':'\n');
+   if(!i&&!manual)show(full);
+   if(options[p].length>1||manual)add(label,full,text);
+  });
+  if(!options[p].length)variants.replaceChildren();
+  if(!options[p].length)status.textContent=review?'Controleer de clip op bedreigingen of privégegevens voordat je tekst schrijft.':'Te weinig context in dit fragment. Schrijf zelf wat je ziet.';
+  else if(manual)status.textContent='Bekijk een voorstel of ga terug naar je eigen tekst.';
+ };
+ copyField('copyText').onclick=async()=>{
+  const text=textBox.value;
+  if(!text.trim())return;
+  try{await navigator.clipboard.writeText(text);status.textContent='Gekopieerd.'}
+  catch{textBox.select();status.textContent='Gebruik Ctrl+C.'}
+ };
 })();
 
 // Keep old Night Shift project files available inside the studio. Load only on

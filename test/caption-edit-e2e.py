@@ -269,7 +269,7 @@ def exercise(page, api, clip_id, words):
     print('White and yellow pixels at 0.4, 1.2, 1.37 s:', normal, accent, after)
 
 
-def run():
+def run(exercise=exercise, label='speaker, word timing, overrides, undo/redo, estimates, SQLite reload, preview and ASS'):
     OUT.mkdir(parents=True, exist_ok=False)
     env = dict(os.environ, CLIPVERSE_TEST_RUN=RUN, CLIPVERSE_CPU_ONLY='1')
     process = subprocess.Popen(['node', '-e', START], cwd=ROOT, env=env, stdin=subprocess.PIPE,
@@ -291,7 +291,7 @@ def run():
                 page.on('response', lambda r: errors.append((r.status, r.url)) if r.status >= 400 else None)
                 exercise(page, context.request, *fixture(context.request))
                 assert not errors, errors
-                print('PASS', RUN, 'speaker, word timing, overrides, undo/redo, estimates, SQLite reload, preview and ASS')
+                print('PASS', RUN, label)
             finally:
                 browser.close()
     finally:

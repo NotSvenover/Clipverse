@@ -3,7 +3,7 @@ const box=$('#publishDialog'),T=PlanTime;
 const send=(a,b={})=>post('/api/publishing/'+a,b);
 const names={youtube:'YouTube',tiktok:'TikTok'};
 const uploadPages={youtube:'https://www.youtube.com/upload',tiktok:'https://www.tiktok.com/upload'};
-const labels={account:'Account',route:'Bestemming',mode:'Moment',local:'Europe/Amsterdam',offset:'UTC-offset',language:'Publiekstaal',title:'Titel',description:'Beschrijving',hashtags:'Hashtags',tags:'Zoektags, gescheiden door komma’s',category:'Categorie-ID',playlist:'Playlist (zelf toevoegen)',match:'Playlist bij trefwoord',cover:'Omslagvoorstel in seconden',privacy:'Zichtbaarheid',kids:'Speciaal voor kinderen',paid:'Betaalde promotie',synthetic:'Realistisch gewijzigde of synthetische inhoud',audit:'Niet-private uploads toegestaan voor dit API-project',hook:'Opening',caption:'Bijschrift',interactions:'Interacties (zelf instellen)'};
+const labels={account:'Account',route:'Bestemming',mode:'Moment',local:'Europe/Amsterdam',offset:'UTC-offset',language:'Publiekstaal',title:'Titel',description:'Beschrijving',hashtags:'Hashtags',tags:'Zoektags, gescheiden door komma’s',category:'Categorie-ID',playlist:'Playlist (zelf toevoegen)',match:'Playlist bij trefwoord',cover:'Omslagvoorstel in seconden',privacy:'Zichtbaarheid',kids:'Speciaal voor kinderen',paid:'Betaalde promotie',synthetic:'Realistisch gewijzigde of synthetische inhoud',audit:'Niet-private uploads toegestaan voor dit API-project',hook:'Extra openingszin (optioneel)',caption:'Bijschrift',interactions:'Interacties (zelf instellen)'};
 const yn={yes:'Ja',no:'Nee'};
 const choices={language:{nl:'Nederlands',en:'Engels'},mode:{now:'Nu plaatsen',later:'Inplannen'},privacy:{private:'Privé',public:'Openbaar',unlisted:'Verborgen'},kids:yn,paid:yn,synthetic:yn,audit:yn};
 const stamp=ms=>new Intl.DateTimeFormat('nl-NL',{timeZone:T.zone,dateStyle:'medium',timeStyle:'long'}).format(ms);
@@ -57,7 +57,7 @@ async function list(jobId){
  if(panel!==$('#planPanel'))return;
  const records=jobs.filter(j=>!jobId||j.id===jobId).sort((a,b)=>(a.at||Date.parse(a.created))-(b.at||Date.parse(b.created)));
  const html=records.map(card).join('')||(jobId?'<p>Deze taak bestaat niet meer. Herlaad de kalender.</p>':'<p>Nog geen opdrachten.</p>');
- panel.innerHTML=jobId?html:html+'<h3>Opgeslagen concepten</h3>'+drafts.map(r=>button('open-'+r.p,names[r.p]+' · '+(r.d.title||r.d.hook||r.clip)+' · '+(r.d.local||''),r.clip)).join('');
+ panel.innerHTML=jobId?html:html+'<h3>Opgeslagen concepten</h3>'+drafts.map(r=>button('open-'+r.p,names[r.p]+' · '+(r.d.title||r.d.caption||r.d.hook||r.clip)+' · '+(r.d.local||''),r.clip)).join('');
  if(records.some(j=>j.running||j.waiting||j.status==='Gepland bij YouTube'||j.status.startsWith('TikTok verwerkt')||j.status.startsWith('Upload voltooid'))){
   setTimeout(()=>{if(panel===$('#planPanel')&&!panel.querySelector('details[open]'))list(jobId).catch(e=>note(e.message))},records.some(j=>j.running)?2000:30000);
  }
@@ -71,7 +71,15 @@ function field(x,k,opts=choices[k]){
  if(k==='offset'&&Object.keys(opts).length!==2)return '<p>'+esc(Object.values(opts)[0]||'Kies een geldige tijd')+'</p>';
  const input=opts?'<select name="'+k+'"><option value="">Nog kiezen</option>'+Object.entries(opts).map(([key,title])=>'<option value="'+esc(key)+'" '+(key===v?'selected':'')+'>'+esc(title)+'</option>').join('')+'</select>':
  ['local','cover'].includes(k)?'<input name="'+k+'" type="'+(k==='local'?'datetime-local':'number')+'" step="'+(k==='local'?60:.01)+'" value="'+esc(v)+'">':'<textarea rows="2" name="'+k+'">'+esc(v)+'</textarea>';
- return '<div class="planField"><label>'+labels[k]+input+'</label><small data-origin="'+k+'">'+(x.locks[k]?'Zelf aangepast':!v?'Keuze nodig':x.pref?.[k]===v?'Accountvoorkeur':'Voorgesteld')+'</small>'+(Object.hasOwn(x.values,k)?button('regen','Opnieuw voorstellen',k):'')+'</div>';
+ return '<div class="planField"><label>'+labels[k]+input+'</label><small data-origin="'+k+'">'+(x.locks[k]?'Zelf aangepast':!v?k==='hook'?'Mag leeg blijven':'Keuze nodig':x.pref?.[k]===v?'Accountvoorkeur':'Voorgesteld')+'</small>'+(k!=='hook'&&Object.hasOwn(x.values,k)?button('regen','Opnieuw voorstellen',k):'')+'</div>';
+}
+function alternatives(x){
+ const list=x.options||[];
+ if(!list.length)return '';
+ return '<details class="otherPostText"><summary>'+(x.p==='youtube'?'Titelvoorstellen':'Bijschriften')+
+  ' · '+list.length+'</summary><small>Alleen kopiëren. Je concept en planning blijven staan.</small>'+
+  list.map((item,i)=>'<div class="planField"><small>'+esc(item.label)+'</small><p>'+esc(item.text)+'</p>'+
+   button('copyVariant','Kopieer deze '+(x.p==='youtube'?'titel':'zin'),String(i))+'</div>').join('')+'</details>';
 }
 function edit(){
  const previousVideo=box.querySelector('video[data-clip]');
@@ -84,9 +92,9 @@ function edit(){
  const slots=JSON.parse(localStorage.getItem('cv-week')||'null')||{days:[1,2,3,4,5,6,0],times:['19:00']};
  $('#planPanel').innerHTML=(g?'':'<p>Voor TikTok · Gebruik eigen beelden of voeg je eigen verhaal en analyse toe. Alleen nieuwe ondertitels of een andere uitsnede kunnen nog steeds als hergebruik gelden.</p>')+'<div class="planSplit"><div><div class="actions">'+items.map((y,i)=>button('pick',names[y.p]+' · '+(y.title||y.id)+(y===x?' ✓':''),i)).join('')+'</div>'+
  '<video data-clip="'+esc(x.key)+'" controls preload="metadata" poster="/api/clips/'+encodeURIComponent(x.id)+'/thumbnail" src="/api/clips/'+encodeURIComponent(x.id)+'/video?v='+x.key+'"></video>'+
- '<p>Revisie '+x.revision+' · '+m.width+' × '+m.height+' · '+m.duration.toFixed(2)+' s'+'</p><h3>'+names[x.p]+'-voorbeeld</h3><pre id="copyPreview"></pre><p id="limits"></p>'+button('copy','Tekst kopiëren')+' <a download href="/api/clips/'+encodeURIComponent(x.id)+'/download">MP4 downloaden</a> · <a target="_blank" rel="noreferrer" href="'+uploadPages[x.p]+'">Zelf uploaden</a>'+
+ '<p>Revisie '+x.revision+' · '+m.width+' × '+m.height+' · '+m.duration.toFixed(2)+' s'+'</p><h3>'+names[x.p]+'-voorbeeld</h3><pre id="copyPreview"></pre><p id="limits"></p>'+button('copy','Tekst kopiëren')+' <a download href="/api/clips/'+encodeURIComponent(x.id)+'/download">MP4 downloaden</a> · <a target="_blank" rel="noreferrer" href="'+uploadPages[x.p]+'">Zelf uploaden</a>'+alternatives(x)+
  '<details><summary>Wekelijkse tijdsloten</summary>'+['Zo','Ma','Di','Wo','Do','Vr','Za'].map((day,i)=>'<label class="inline"><input type="checkbox" class="weekDay" value="'+i+'" '+(slots.days.includes(i)?'checked':'')+'>'+day+'</label>').join('')+'<label>Aantal per dag<input id="dailyCount" type="number" min="1" max="24" value="'+slots.times.length+'"></label><div id="weekTimes">'+slots.times.map(t=>'<input type="time" value="'+esc(t)+'">').join('')+'</div>'+button('slots','Tijden verdelen')+'</details></div>'+
- '<div><h3>'+names[x.p]+' · '+esc(x.title)+'</h3><p>'+(x.missing?'Geen transcript. Controleer de tekst extra goed. ':'Citaten blijven in de brontaal. ')+(u?esc(account.status):esc(account.status||'Geen account')+'. Koppel via Instellingen → Accounts voor API-overdracht.')+'</p>'+
+ '<div><h3>'+names[x.p]+' · '+esc(x.title)+'</h3><p>'+(x.reviewText?'Controleer de montage op privégegevens of bedreigingen. ':x.missing?'Te weinig context voor een voorstel. Vul zelf een passende tekst in. ':'Citaten blijven in de brontaal. ')+(u?esc(account.status):esc(account.status||'Geen account')+'. Koppel via Instellingen → Accounts voor API-overdracht.')+'</p>'+
  (x.unsaved?'<p id="planProposal">Voorstel · nog niet opgeslagen. Kies Concept opslaan om dit voorstel te bewaren.</p>':'')+
  (jobs.some(j=>j.clip===x.id&&j.platform===x.p&&j.waiting)?'<p>Dit platform heeft een wachtende opdracht. Bij een wijziging vervalt die opdracht. Velden worden automatisch opgeslagen zodra je ze aanpast.</p>':'')+
  (jobs.some(j=>j.clip===x.id&&j.platform===x.p)?'<details><summary>Overdrachten voor dit platform</summary>'+jobs.filter(j=>j.clip===x.id&&j.platform===x.p).map(card).join('')+'</details>':'')+
@@ -98,7 +106,7 @@ function edit(){
  '<p>TikTok ontvangt alleen de MP4. Open de inboxmelding in TikTok, controleer de video en plaats die daar zelf. Kopieer desgewenst de tekst. Kies in TikTok de cover, zichtbaarheid, doelgroep, reacties, Duet, Stitch en verklaringen over commerciële of AI-inhoud. Een gekozen tijd plant uitsluitend de inboxlevering of een lokale herinnering.</p>')+
  field(x,'cover')+button('frame','Bekijk omslag')+(g?button('cover','Omslag downloaden'):'')+
  '<p>'+(g?'Pas de gedownloade omslag na verwerking toe in YouTube Studio, als je kanaal aangepaste miniaturen ondersteunt.':'Gebruik het omslagvoorstel als referentie bij het kiezen in TikTok.')+'</p>'+
- button('regen','Alle ontgrendelde velden opnieuw voorstellen')+(u?button('pref',g?'YouTube-voorkeuren bewaren':'TikTok-voorkeuren bewaren'):'')+
+ button('regen','Nieuwe tekst voor ongewijzigde velden')+(u?button('pref',g?'YouTube-voorkeuren bewaren':'TikTok-voorkeuren bewaren'):'')+
  '</form>'+button('save','Concept opslaan')+button('review','Dit item controleren')+'<div id="planReview"></div></div></div>';
  if(previousVideo?.dataset.clip===x.key)box.querySelector('video').replaceWith(previousVideo);
  $('#dailyCount').onchange=e=>{
@@ -140,7 +148,7 @@ async function open(ids,platform,draftId){
   let r;try{r=await send('preview',{id,readOnly:true})}catch(e){missed.push(e.message);continue}
   if(token!==session)return;
   for(const p of Object.keys(names)){
-   const {old,values,pref,missing}=r.plans[p],same=old?.key===r.key;
+   const {old,values,pref,missing,options}=r.plans[p],same=old?.key===r.key;
    const locks={...old?.locks};
    const d={...values,local:slots.get(id)};
    for(const [k,v] of Object.entries(old?.d||{}))if(same||locks[k]&&!['kids','paid','synthetic','audit','mode','route','account'].includes(k))d[k]=v;
@@ -148,7 +156,7 @@ async function open(ids,platform,draftId){
     d.account='';d.route='';d.audit='';d.privacy='';missed.push('Account gewijzigd. Kies bestemming en zichtbaarheid opnieuw.');
    }
    if(!old&&r.draft)for(const k of ['title','caption','description','hashtags'])if(k in d&&r.draft[k]){d[k]=r.draft[k];locks[k]=true}
-   const x={...r,id,p,values,pref,missing,locks,d,version:old?.version||0,variant:0};
+   const x={...r,id,p,values,pref,missing,options,reviewText:r.plans[p].review,locks,d,version:old?.version||0,variant:0};
    x.unsaved=!same||JSON.stringify(d)!==JSON.stringify(old.d);
    items.push(x);
   }
@@ -208,6 +216,11 @@ box.onclick=async e=>{
   }
   if(a==='pick')current=items[Number(arg)];
   if(a==='pick'||a==='edit')return edit();
+  if(a==='copyVariant'){
+   const v=x.options?.[Number(arg)];
+   if(v){await navigator.clipboard.writeText(v.text);note('Gekopieerd. Je concept is ongewijzigd.')}
+   return;
+  }
   if(a==='copy'){await navigator.clipboard.writeText($('#copyPreview').textContent);note('Tekst gekopieerd.')}
   if(a==='frame'||a==='cover'){
    const at=Number(x.d.cover),video=box.querySelector('video');
@@ -241,10 +254,18 @@ box.onclick=async e=>{
    invalidate();
    const r=await send('preview',{id:x.id,variant:++x.variant,language:x.d.language});
    if(x!==current||r.key!==x.key)throw Error('Open de actuele export opnieuw.');
-   const v=r.plans[x.p].values;
-   if(arg)delete x.locks[arg];
-   for(const k of Object.keys(v))if((!arg||k===arg)&&!x.locks[k])x.d[k]=v[k];
-   save(x);edit();
+   const result=r.plans[x.p],v=result.values;
+   x.options=result.options;x.missing=result.missing;x.reviewText=result.review;
+   const writing=['title','description','caption','tags','hashtags'];
+   let changed=false;
+   for(const k of Object.keys(v)){
+    if(arg?k!==arg:!writing.includes(k)||x.locks[k])continue;
+    if(v[k]===''||v[k]===x.d[k])continue;
+    delete x.locks[k];x.d[k]=v[k];changed=true;
+   }
+   if(changed)save(x);
+   edit();
+   if(!changed)note('Geen ander voorstel. Je tekst blijft staan.');
   }
   if(a==='batch'){
    const keys=['account','route','category','interactions','privacy'];

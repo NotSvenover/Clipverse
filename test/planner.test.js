@@ -29,18 +29,21 @@ test('Platformhashtag staat één keer in nieuwe voorstellen en blijft bewerkbaa
  const planner=createPlanner({get:()=>undefined});
  const clip={id:'a',title:'SHORTS funny',start:0,end:10,export:{media}};
  const tags=p=>planner.suggestions(clip,p).values.hashtags;
- assert.equal(tags('youtube'),'#funny #Shorts');
- assert.equal(tags('tiktok'),'#funny #fyp');
- clip.title='';
  assert.equal(tags('youtube'),'#Shorts');
- assert.equal(tags('tiktok'),'#fyp');
+ assert.equal(tags('tiktok'),'#CLAUGH #fyp');
+ clip.captions=[{start:0,end:2,text:'We are playing Minecraft.'}];
+ assert.equal(tags('youtube'),'#Minecraft #Shorts');
+ assert.equal(tags('tiktok'),'#Minecraft #CLAUGH #fyp');
+ clip.title='';clip.captions=[];
+ assert.equal(tags('youtube'),'#Shorts');
+ assert.equal(tags('tiktok'),'#CLAUGH #fyp');
 });
 test('Lokale teksten, voorkeuren en playlist gebruiken alleen de geselecteerde inhoud',()=>{
  const clip={title:'Bospad',start:10,end:30,export:{media},frameTime:'4.75'};
  const blank=suggest(clip);
  assert.equal(blank.missing,true);assert.equal(blank.values.privacy,'');assert.equal(blank.values.paid,undefined);
  const s=suggest(clip,{transcript:[{start:1,end:3,text:'Geheim'},{start:12,end:14,text:'De eekhoorn springt.'}]},{language:'en',privacy:'private',playlist:'Natuur',match:'eekhoorn'});
- assert.match(s.values.hook,/Did you/);assert.match(s.values.title,/eekhoorn/);
+ assert.equal(s.values.hook,'');assert.equal(s.values.caption,'“De eekhoorn springt.”');assert.match(s.values.title,/eekhoorn/);
  assert.equal(s.values.cover,'4.75');assert.equal(s.values.playlist,'Natuur');assert.equal(s.values.privacy,'private');
  assert.ok(!JSON.stringify(s).includes('Geheim'));
 });

@@ -195,7 +195,7 @@
  const review=act('Bekijk de montage',()=>window.cvMontage?.open(editor.currentClip()?.id),'wbReview');
  review.id='montageReview';
  review.title='Controleer de opening, de knippen en het einde. Vergelijk met de bron.';
- group('output',review,primary(ratio),'#platformPair','#pairLinks',proof,mode,feedback,sourceReview[1],'#studioPublish');
+ group('output',review,primary(ratio),'#platformPair','#pairLinks',proof,mode,'#copySheet',feedback,sourceReview[1],'#studioPublish');
  const exportHint=$('.cvDeliveryHint');if(exportHint)panels.get('output').prepend(exportHint);
  group('extra','#shortFromDraft','#hvApply',preset,extras,'#forceProxy');
  const legacy=$('#hvQuick');if(legacy&&!legacy.childElementCount)legacy.remove();

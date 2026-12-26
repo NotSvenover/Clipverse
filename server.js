@@ -851,6 +851,7 @@ async function syncWords(captions,source,start,end,signal,warnings,refine,candid
   const timed=await onset.clock({captions,start,origin,samples:media.audioFeatures(data).samples,signal,
    align:candidate?.narrative&&!candidate.segments?.length?require('./lib/alignment').alignStory:undefined});
   const result=timed.rows;
+  if(result.some(c=>c.spokenRepeat))warnings.push('Een herhaalde zin is herkend in de audio. Controleer de extra ondertitel.');
   const count=result.filter(c=>c.timing==='aligned').length;
   if(count<result.length)warnings.push('Niet alle woorden konden aan de audio worden gekoppeld. Controleer de geschatte tijden.');
   return refine?refine(result,timed.samples,timed.start):result;

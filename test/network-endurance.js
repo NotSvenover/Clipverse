@@ -63,6 +63,25 @@ function groupModule(c){
  return module.exports;
 }
 
+// Exercise the real metadata parser, admission, timeout settings and error
+// classification. The substitute for yt-dlp consumes only virtual time.
+function liveInspector(c,network,extract){
+ const src=code('ingest'),recognize=require('../lib/ingest').recognize;
+ const box={Date:c.Wall,network,recognize,resolveLink:async link=>recognize(link),
+  sourceFailure:require('../lib/transfer-meter').sourceFailure,process:{execPath:'node'},ffmpeg:'mock',
+  async extractor(args,{signal,timeout}){
+   assert.equal(timeout,16000);
+   assert.equal(args[args.lastIndexOf('--extractor-retries')+1],'0');
+   const {ms,error,raw}=extract(args.at(-1).split('/').pop());
+   await c.sleep(Math.min(ms,timeout),undefined,{signal});
+   if(ms>=timeout)throw Error('Bronbewerking duurde te lang.');
+   if(error)throw Error(error);
+   return JSON.stringify(raw);
+  }};
+ vm.runInNewContext(src.slice(src.indexOf('const retryArgs='),src.indexOf('async function download(')),box);
+ return box.inspect;
+}
+
 test('eight hours of group edits, network changes, application failures and restarts',async t=>{
  const c=clock(),network=createBudget(c);
  const config={channels:8,networkMbps:20,gamingMode:false};
@@ -262,17 +281,11 @@ test('a queued group check recovers after another channel returns a rate limit',
  const group=groupModule(c).register({get(){},post:(route,handler)=>send=handler},{
   all:()=>[],get:()=>saved,save:(kind,m)=>{saved=m},launch:assert.fail,network,monitors:new Map(),
   limit:()=>2,stopping:()=>false,optionsFor:x=>x,
-  inspect:(url,signal)=>network.runProbe(signal,async()=>{
+  inspect:liveInspector(c,network,()=>{
    const first=!starts.length;
    starts.push(c.now());
-   await c.sleep(first?100:6000,undefined,{signal});
-   if(first){
-    const code='CLIPVERSE_RATE';
-    network.probe(100,false,'live',code);
-    throw Object.assign(Error('429'),{code});
-   }
-   network.probe(6000,true,'live');
-   return {meta:{liveStatus:'offline'}};
+   return first?{ms:100,error:'HTTP Error 429: Too Many Requests'}:
+    {ms:6000,error:'The channel is not currently live'};
   })
  });
  send({body:{names:['limited','slow'],minutes:15}},{json(){}});
@@ -292,6 +305,151 @@ test('a queued group check recovers after another channel returns a rate limit',
  assert.equal(c.timers.size,0);
  t.diagnostic(JSON.stringify({secondStartMs:starts[1],secondResultMs:slow.at-1800000000000,
   secondState:slow.state,secondFailure:slow.failure,faults:network.snapshot().failedProbes}));
+});
+
+test('one-hour contention matrix uses the live parser and preserves all admitted streams',async t=>{
+ for(const watched of [10,25,50])for(const count of [1,3,5]){
+  const c=clock(),network=createBudget(c);
+  const settings={networkMbps:25,channels:count,gamingMode:false};
+  const machine={disk:8*2**30,ram:8*2**30,cpu:15};
+  network.configure(()=>settings,()=>machine.disk,()=>machine.ram,()=>machine.cpu);
+  const names=Array.from({length:watched},(_,i)=>'station'+i);
+  const streams=[],monitors=new Map(),records=new Map(),faults=[],lost=[];
+  const observations=[],probe=network.probe;
+  network.probe=(ms,ok,...args)=>{
+   observations.push({at:c.now(),ms,ok});
+   return probe(ms,ok,...args);
+  };
+  let post,checks=0,peak=0,gamingPeak=0,bytes=0,parts=0,peakMbps=0,lossBytes=0;
+  const inspect=liveInspector(c,network,key=>{
+   const active=network.snapshot().activeProbes;
+   peak=Math.max(peak,active);
+   if(settings.gamingMode)gamingPeak=Math.max(gamingPeak,active);
+   const i=names.indexOf(key),alias=i===watched-1;
+   const ms=120+(++checks*37)%140+(checks%13===1?550:0);
+   const error=faults.shift();
+   if(error)return {ms:110,error};
+   // A second name resolves to the first live broadcast throughout the hour.
+   if(i>=count&&!alias)return {ms,error:'The channel is not currently live'};
+   return {ms,raw:{is_live:true,id:String(1000+(alias?0:i)),channel_id:String(i+800),
+    timestamp:1800000000,formats:[{protocol:'m3u8',vcodec:'h264',acodec:'aac',height:720,
+     tbr:4000,url:'https://fixture.invalid/signed'}]}};
+  });
+  const group=groupModule(c).register({get(){},post:(route,handler)=>post=handler},{
+   all:()=>[...records.values()].filter(r=>r.url),get:id=>records.get(id),save:(kind,m)=>records.set(m.id,m),
+   inspect,network,monitors,limit:()=>settings.channels,stopping:()=>false,optionsFor:x=>x,
+   launch(m,opening){
+    const lease=network.startCapture(opening.raw),controller=new AbortController();
+    assert.ok(!lease.reason);assert.equal(opening.meta.broadcastStarted,1800000000000);
+    const monitor={...m,status:'live',analyzedSeconds:0};
+    records.set(m.id,monitor);monitors.set(m.id,controller);
+    streams.push({lease,monitor});
+    controller.signal.addEventListener('abort',()=>{
+     lease.release();monitors.delete(m.id);records.delete(m.id);
+    },{once:true});
+   }
+  });
+  // Two reads lose their final 80%. Charge partial bytes immediately. Only
+  // the simulated refetch advances coverage, never the incomplete payload.
+  function part(){
+   const from=c.now()/1000-10;
+   for(const [i,{lease,monitor}] of streams.entries()){
+    const interrupted=i===0&&[1800,1810].includes(from);
+    const size=interrupted?1000000:5000000;
+    lease.received(size,interrupted?0:10);
+    bytes+=size;parts++;
+    monitor.capturedSeconds=from+10;
+    coverage(monitor,from,from+10,!interrupted);
+    if(interrupted){lost.push(from);lossBytes+=size}
+   }
+   peakMbps=Math.max(peakMbps,network.snapshot().receiveMbps);
+   if(c.now()<3600000)c.schedule(10000,part);
+  }
+  c.schedule(10000,part);
+  post({body:{names,untilShutdown:true}},{json(){}});
+  for(let minute=0;minute<60;minute++){
+   const base=minute*60000;
+   await c.advance(base);
+   if(minute===5){settings.gamingMode=true;settings.networkMbps=8}
+   if(minute===8){settings.gamingMode=false;settings.networkMbps=25}
+   if(minute===11)machine.disk=1024;
+   if(minute===12)machine.disk=8*2**30;
+   if(minute===15)faults.push('Connection timed out','Connection timed out');
+   if(minute===18)faults.push('HTTP Error 429: Too Many Requests');
+   if(minute===24)machine.cpu=99;
+   if(minute===25)machine.cpu=15;
+   if(minute===28)machine.ram=1024;
+   if(minute===29)machine.ram=8*2**30;
+   if(minute===30){settings.networkMbps=8;settings.gamingMode=true}
+   if(minute===31){settings.networkMbps=35;settings.gamingMode=false}
+   const sweep=Promise.all([group.tick(),group.tick()]);
+   if(minute===24){
+    for(let i=1;i<=3;i++){await c.advance(base+i*1000);network.snapshot()}
+   }
+   if([5,11,24,28,30].includes(minute)){
+    await c.advance(base+4000);
+    const message={5:/Netwerk/,11:/opslag/,24:/CPU/,28:/werkgeheugen/,30:/Netwerk/};
+    assert.match(network.snapshot().reason,message[minute]);
+    for(const s of streams){
+     const r=s.lease.recovery();
+     if(minute===11)assert.equal(r.seconds,0);
+     else assert.equal(r.hold,[5,30].includes(minute)?'gaming':'pressure');
+    }
+    const cancel=new AbortController();
+    const waiting=Promise.allSettled([network.startDownload(cancel.signal),
+     network.runProbe(cancel.signal,assert.fail,{background:true})]);
+    await c.advance(base+4600);cancel.abort();
+    for(const item of await waiting)assert.equal(item.reason.name,'AbortError');
+   }
+   if(minute===31){
+    const {monitor}=streams[0];
+    assert.equal(monitor.missedSeconds,20);
+    const repair=(async()=>{
+     for(const from of lost){
+      await network.waitForBackground();
+      await network.consume(5000000);
+      bytes+=5000000;
+      coverage(monitor,from,from+10,true);
+     }
+    })();
+    await c.advance(base+30000);await repair;
+    assert.equal(monitor.missedSeconds,0);assert.equal(monitor.recoveredSeconds,20);
+   }
+   await c.advance(base+59999);await sweep;
+   assert.equal(network.snapshot().captures,count);
+   assert.equal(network.snapshot().receivedBytes,bytes);
+   assert.equal(streams.length,count);
+   assert.equal(faults.length,0);
+   for(const s of streams)assert.ok(monitors.has(s.monitor.id));
+   if(minute===0||minute===59){
+    const state=group.summary();
+    assert.equal(state.channels.length,watched);
+    assert.equal(state.channels.at(-1).shared,true);
+    assert.equal(state.recording,count);
+    assert.ok(!JSON.stringify(state).includes('fixture.invalid'));
+   }
+  }
+  await c.advance(3600000);
+  const stats=network.snapshot();
+  assert.equal(peak,2);assert.equal(gamingPeak,1);
+  assert.equal(parts,count*360);assert.equal(stats.failedProbes,3);
+  assert.equal(stats.receiveMbps,count*4);
+  assert.equal(stats.receivedBytes,count*360*5000000+lossBytes);
+  assert.equal(stats.receivedBytes,bytes);
+  assert.ok(streams.every(s=>s.monitor.analyzedSeconds===3600&&!s.monitor.missedSeconds));
+  assert.equal(checks,watched*60-count*59-1); // One delayed poll after a 429.
+  assert.equal(observations.length,checks);
+  const recent=observations.filter(item=>item.at>c.now()-60000);
+  const latencies=recent.map(item=>item.ms);
+  const adjacent=recent.map((item,i)=>Math.abs(item.ms-observations[observations.length-recent.length+i-1].ms));
+  const p95=x=>x.sort((a,b)=>a-b)[Math.ceil(.95*x.length)-1];
+  assert.equal(stats.p95Ms,p95(latencies));
+  assert.equal(stats.jitterP95Ms,p95(adjacent));
+  assert.equal(stats.reason,'');
+  group.stop();assertIdle(network);assert.equal(c.timers.size,0);
+  t.diagnostic(JSON.stringify({watched,count,checks,parts,bytes,peakMbps,steadyMbps:stats.receiveMbps,
+   lastP95:stats.p95Ms,jitterP95:stats.jitterP95Ms,recovered:streams[0].monitor.recoveredSeconds}));
+ }
 });
 
 test('legacy capture keeps context but loses the exact residual gaming gap',t=>exerciseCatchUp(t,false));
@@ -338,7 +496,17 @@ async function exerciseCatchUp(t,adaptive,stayInGame=false){
    else assert.ok(args.includes('concat'));
   }};
  vm.runInNewContext(ingest.slice(ingest.indexOf('const segmentPattern='),ingest.indexOf('function videoKey(')),sandbox);
- const monitor={analyzedSeconds:base},spans=[],busy=[],covered=new Uint8Array(1200);
+ const monitor={id:'observer',url:'https://www.twitch.tv/observer',analyzedSeconds:base};
+ const spans=[],busy=[],covered=new Uint8Array(1200);
+ const journal=new Map(),opened=c.Wall.now();
+ // Simulate the gap after a previous two-minute interruption. Recorder
+ // seconds must not be used directly as offsets into the archived broadcast.
+ const recovery=require('../lib/live-recovery');
+ const meta={platform:'Twitch',broadcastId:'908751',broadcastStarted:opened-(base+120)*1000};
+ const track=recovery.session({monitor,meta,base,opened,save:(kind,row)=>{
+  assert.equal(kind,recovery.kind);
+  journal.set(row.id,structuredClone(row));
+ }});
  let maxLag=0,maxMissed=0,stalls=0,marker,held=0;
  const process=async(file,start,end,final,history,material,catchUp)=>{
   if(catchUp)assert.equal(settings.gamingMode,false);
@@ -359,6 +527,7 @@ async function exerciseCatchUp(t,adaptive,stayInGame=false){
   }
   covered.fill(1,start,end);
   coverage(monitor,base+start,base+end,true);
+  track();
   maxMissed=Math.max(maxMissed,monitor.missedSeconds);
   busy.pop();
  };
@@ -367,6 +536,7 @@ async function exerciseCatchUp(t,adaptive,stayInGame=false){
    received:recording.received,bufferSeconds:()=>85,catchUpSeconds:()=>settings.gamingMode?0:600,
    recovery:adaptive?()=>recording.recovery():undefined,
    progress:(buffer,end,backlog)=>{
+    monitor.capturedSeconds=base+end;
     maxLag=Math.max(maxLag,base+end-monitor.analyzedSeconds);
     if(backlog.hold==='gaming')held=Math.max(held,backlog.seconds);
    }});
@@ -376,6 +546,7 @@ async function exerciseCatchUp(t,adaptive,stayInGame=false){
  const [result]=await outcome;
  if(result.status==='rejected')throw result.reason;
  assert.equal(result.value,true);
+ track(true);
  timeline.close();
  assert.equal(stalls,2);assert.equal(spans[0].start,0);
  assert.equal(spans.filter(s=>s.final).length,1);
@@ -406,6 +577,93 @@ async function exerciseCatchUp(t,adaptive,stayInGame=false){
  for(const id of sources.keys())reopened.release(id);
  assert.equal(db.size,0);assert.ok(![...files].some(file=>file.startsWith('sim/live-context/')));
  recording.release();assertIdle(network);
+ const misses=recovery.list(()=>[...journal.values()]);
+ assert.equal(misses.length,caught?0:1);
+ if(stayInGame)await restoreEndGap(t,structuredClone(journal),meta,spans,opened);
  t.diagnostic(JSON.stringify({segments:rows.length,windows:spans.length,backfills:spans.filter(s=>s.catchUp).length,
   maxLag,maxMissed,held,recovered:monitor.recoveredSeconds,residual:gaps,base}));
+}
+
+async function restoreEndGap(t,journal,meta,spans,opened){
+ const service=require('../lib/archive-service'),discovery=require('../lib/archive-discovery');
+ const archive=require('../lib/archive'),media=require('../lib/archive-media'),match=require('../lib/archive-match');
+ const handlers=new Map(),records=new Map(),radarState={results:[],active:false},scans=[];
+ const save=(kind,row)=>records.set(kind+':'+row.id,structuredClone(row));
+ const get=(id,kind)=>structuredClone(records.get(kind+':'+id));
+ const all=kind=>[...records.keys()].filter(key=>key.startsWith(kind+':')).map(key=>structuredClone(records.get(key)));
+ for(const row of journal.values())save('live-gap',row);
+ const draft={id:'previous',title:'Keep this edit',revision:7,segments:[{start:2,end:12}]};
+ save('clip',draft);
+ const row={id:'581023',user_id:'42',user_login:'observer',stream_id:meta.broadcastId,
+  created_at:new Date(meta.broadcastStarted).toISOString(),duration:'4000s',viewable:'public'};
+ const wrong={...row,id:'581024',stream_id:'908752'};
+ let attempts=0,changed=false;
+ const helix=async(resource,params)=>{
+  if(resource==='users')return {data:[{id:'42',login:'observer'}]};
+  assert.equal(resource,'videos');
+  if(params.id)return {data:[changed?{...row,stream_id:wrong.stream_id}:row]};
+  return {data:[wrong,row]};
+ };
+ const signal=new AbortController().signal;
+ const {size,mtimeMs}=fs.statSync(__filename);
+ service.register({get:(k,fn)=>handlers.set(k,fn),post:(k,fn)=>handlers.set(k,fn)},{
+  save,get,all,radarState,controllers:new Map(),disk:{check(){}},sourceThumbnail:async()=>{},
+  begin:()=>signal,finish(){},optionsFor:x=>x,
+  catalog:(target,opts,used,signal,extra)=>discovery.lookup(target,opts,used,signal,{...extra,helix}),
+  discover:(target,opts,used,signal)=>discovery.discover(target,opts,used,signal,{helix}),
+  newJob:job=>({...job,id:'job'+all('job').length,clipIds:[]}),
+  schedule:(job,fn)=>fn(signal),
+  analyze:(job,s)=>save('job',{...job,status:'done',analysisSeconds:s.media.duration,radarAudit:{}}),
+  radar:{async collect(vod,dir,signal,launch,{before}){
+   attempts++;
+   const playlist=['#EXTM3U'];
+   for(let i=0;i<400;i++){
+    if(attempts===1&&i===325)playlist.push('#EXT-X-GAP');
+    playlist.push('#EXTINF:10,',i+'.ts');
+   }
+   const windows=media.split(media.segments(playlist.join('\n'),'https://fixture.invalid/list.m3u8'),vod.picks);
+   for(const w of windows){
+    await before();
+    const id='piece'+scans.length,sha256='fixture-'+id;
+    scans.push(w.core);
+    await launch({id,file:__filename,sha256,platform:'Twitch',media:{duration:w.end-w.origin},
+     radar:{version:archive.version,vod:vod.id,date:vod.date,streamId:vod.streamId,scan:w.core,mode:'gaps',
+      origin:w.origin,mediaEnd:w.end,identity:{size,mtimeMs,sha256}}});
+   }
+   return {failed:[],absent:vod.picks.flatMap(p=>archive.missing(p,windows.map(w=>w.core)))};
+  }}
+ });
+ async function api(endpoint,body={}){
+  const res={once(){},set(){},json(x){this.value=structuredClone(x)},status(code){this.code=code;return this}};
+  await handlers.get('/api/radar'+endpoint)({body,is:()=>true},res);
+  assert.ok(!res.code||res.code===202,JSON.stringify(res.value));
+  return res.value;
+ }
+ const [gap]=await api('/missed'),liveGap=gap.id;
+ assert.equal(gap.end-gap.start,100000);
+ const [preview]=await api('/preview',{liveGap});
+ assert.equal(preview.vod,row.id);
+ assert.deepEqual(preview.range,{start:3210,end:3370,mark:null});
+ assert.equal(attempts,0);
+ const body={source:row.id,mode:'gaps',liveGap,from:3210,to:3370};
+ changed=true;await api('',body);changed=false;
+ assert.equal(radarState.results[0].code,'identity');assert.equal(attempts,0);
+ await api('',body);
+ assert.deepEqual((await api('/coverage'))[0].gaps,[{start:3250,end:3260}]);
+ await api('',body);
+ assert.deepEqual(scans,[{start:3210,end:3250},{start:3260,end:3370},{start:3250,end:3260}]);
+ const [report]=await api('/coverage');
+ assert.equal(report.state,'complete');assert.equal(report.seconds.review,160);
+ assert.equal((await api('/preview',{liveGap}))[0].estimate.windows,0);
+ await api('',body);
+ assert.equal(attempts,2);assert.equal(all('job').length,3);
+ assert.deepEqual(get(draft.id,'clip'),draft);
+ const window=spans.find(w=>w.start===820);
+ assert.ok(window);
+ const live={...meta,id:window.id,media:{duration:window.end-window.start},
+  liveWindow:{estimatedStartedAt:opened+window.start*1000}};
+ const timing=match.clock({sourceId:window.id,start:2,end:12},live,get('piece1','source'));
+ assert.equal(timing.expected,80);
+ assert.equal(match.classify([],timing).eligible,false);
+ t.diagnostic(JSON.stringify({gapSeconds:100,vod:preview.range,scans,attempts,expectedShift:timing.expected}));
 }

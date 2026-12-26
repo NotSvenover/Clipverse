@@ -294,7 +294,11 @@ test('a queued group check recovers after another channel returns a rate limit',
   secondState:slow.state,secondFailure:slow.failure,faults:network.snapshot().failedProbes}));
 });
 
-test('capture loop keeps context, catches up once, and reports the exact residual gaming gap',async t=>{
+test('legacy capture keeps context but loses the exact residual gaming gap',t=>exerciseCatchUp(t,false));
+test('adaptive hold retains gaming gaps locally and catches up without extra transfers',t=>exerciseCatchUp(t,true));
+test('closing a capture during gaming leaves one explicit VOD gap without a stuck recorder',t=>exerciseCatchUp(t,true,true));
+async function exerciseCatchUp(t,adaptive,stayInGame=false){
+ const caught=adaptive&&!stayInGame;
  const c=clock(),network=createBudget(c),settings={networkMbps:10,gamingMode:false,channels:2};
  network.configure(()=>settings);
  const recording=network.startCapture({tbr:1000});
@@ -335,8 +339,9 @@ test('capture loop keeps context, catches up once, and reports the exact residua
   }};
  vm.runInNewContext(ingest.slice(ingest.indexOf('const segmentPattern='),ingest.indexOf('function videoKey(')),sandbox);
  const monitor={analyzedSeconds:base},spans=[],busy=[],covered=new Uint8Array(1200);
- let maxLag=0,maxMissed=0,stalls=0,marker;
+ let maxLag=0,maxMissed=0,stalls=0,marker,held=0;
  const process=async(file,start,end,final,history,material,catchUp)=>{
+  if(catchUp)assert.equal(settings.gamingMode,false);
   assert.equal(busy.length,0);busy.push(file);
   const id='source-'+spans.length;
   const source={id,liveWindow:{start:start+base,end:end+base}};
@@ -350,7 +355,7 @@ test('capture loop keeps context, catches up once, and reports the exact residua
   else if(stalls===1&&end>=720){
    stalls++;settings.gamingMode=true;
    await c.sleep(220000);
-   c.schedule(25000,()=>{settings.gamingMode=false});
+   if(!stayInGame)c.schedule(25000,()=>{settings.gamingMode=false});
   }
   covered.fill(1,start,end);
   coverage(monitor,base+start,base+end,true);
@@ -360,7 +365,11 @@ test('capture loop keeps context, catches up once, and reports the exact residua
  const capture=sandbox.capture({url:'https://fixture.invalid/list.m3u8',protocol:'m3u8'},folder,
   new AbortController().signal,1201,process,4,10,{timeline,retainSeconds:150,lookback:39,stride:4,
    received:recording.received,bufferSeconds:()=>85,catchUpSeconds:()=>settings.gamingMode?0:600,
-   progress:(buffer,end)=>{maxLag=Math.max(maxLag,base+end-monitor.analyzedSeconds)}});
+   recovery:adaptive?()=>recording.recovery():undefined,
+   progress:(buffer,end,backlog)=>{
+    maxLag=Math.max(maxLag,base+end-monitor.analyzedSeconds);
+    if(backlog.hold==='gaming')held=Math.max(held,backlog.seconds);
+   }});
  const outcome=Promise.allSettled([capture]);
  await c.advance(1230000);
  assert.equal(c.timers.size,0);
@@ -372,13 +381,15 @@ test('capture loop keeps context, catches up once, and reports the exact residua
  assert.equal(spans.filter(s=>s.final).length,1);
  assert.equal(spans.at(-1).end,1200);
  assert.equal(monitor.analyzedSeconds,base+1200);
- assert.equal(monitor.recoveredSeconds,120);
+ assert.equal(maxLag,270);
+ assert.equal(monitor.recoveredSeconds,caught?220:120);
+ if(adaptive)assert.ok(held>=100);
  const gaps=[];
  for(let i=0;i<covered.length;i++)if(!covered[i]){
   if(gaps.at(-1)?.end===base+i)gaps.at(-1).end++;
   else gaps.push({start:base+i,end:base+i+1});
  }
- assert.deepEqual(gaps,[{start:base+720,end:base+820}]);
+ assert.deepEqual(gaps,caught?[]:[{start:base+720,end:base+820}]);
  assert.deepEqual(monitor.analysisGaps,gaps);
  assert.equal(monitor.missedSeconds,covered.filter(n=>!n).length);
  assert.equal(network.snapshot().receivedBytes,150000000);
@@ -396,5 +407,5 @@ test('capture loop keeps context, catches up once, and reports the exact residua
  assert.equal(db.size,0);assert.ok(![...files].some(file=>file.startsWith('sim/live-context/')));
  recording.release();assertIdle(network);
  t.diagnostic(JSON.stringify({segments:rows.length,windows:spans.length,backfills:spans.filter(s=>s.catchUp).length,
-  maxLag,maxMissed,recovered:monitor.recoveredSeconds,residual:gaps,base}));
-});
+  maxLag,maxMissed,held,recovered:monitor.recoveredSeconds,residual:gaps,base}));
+}

@@ -18,6 +18,22 @@ function simulation(values={}) {
  return {clock,machine,config,network};
 }
 
+test('catch-up pauses under local load and tolerates mode changes without eating disk reserves',()=>{
+ const {clock,machine,config,network}=simulation({bufferMinutes:8});
+ const cap=network.startCapture({tbr:1000});
+ assert.deepEqual(cap.recovery(),{seconds:480,hold:null});
+ config.mode='eco';assert.equal(cap.recovery().hold,'eco');
+ config.gamingMode=true;assert.deepEqual(cap.recovery(),{seconds:480,hold:'gaming'});
+ config.gamingMode=false;config.mode='balanced';
+ machine.ram=500*1024**2;clock.advance(1000);
+ assert.equal(cap.recovery().hold,'pressure');
+ machine.ram=8*1024**3;machine.disk=64*1024**2+125000*320;clock.advance(1000);
+ assert.deepEqual(cap.recovery(),{seconds:20,hold:null});
+ machine.disk=24*1024**2;clock.advance(1000);
+ assert.equal(cap.recovery().seconds,0);
+ cap.release();assert.equal(cap.recovery().seconds,0);
+});
+
 test('existing settings receive a bounded budget and gaming leaves saved CPU/GPU choices intact',()=>{
  const old=resources.validate({gpu:true,mode:'quality'});
  assert.equal(old.networkMbps,25);assert.equal(old.gamingMode,false);

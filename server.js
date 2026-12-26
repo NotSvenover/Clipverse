@@ -1859,10 +1859,15 @@ async function monitorStream(monitor,signal,opening){
        analyzedTo=Math.max(analyzedTo,base+end);
       }
      },size,step,{timeline,retainSeconds:retention.target,received:lease.received,
-      catchUpSeconds:()=>fast&&workSettings().mode!=='eco'?settings.bufferMinutes*60:0,
+      recovery:fast?()=>{
+       const capacity=lease.recovery();
+       if(!capacity.hold&&liveLane.busy())capacity.hold='analysis';
+       return capacity;
+      }:undefined,
       lookback:fast?39:0,recordingDeadline:clock.signal,stride,check:disk.check,bufferSeconds:()=>fast?85:settings.bufferMinutes*60,
       skipped(seconds){monitor.skippedSeconds+=seconds;save('monitor',monitor);},
-      progress(buffer,end){
+      progress(buffer,end,backlog){
+      monitor.deferredSeconds=backlog.seconds;monitor.deferredReason=backlog.hold;
       if(clock.signal.aborted&&!signal.aborted&&monitor.status==='live'&&!monitor.detail.startsWith('Opname klaar.'))status('live','Opname klaar. Laatste clips monteren.');
       if(base+end>captureEnd)monitor.lastSegmentAt=Date.now();
       captureEnd=Math.max(captureEnd,base+end);
@@ -1892,7 +1897,7 @@ async function monitorStream(monitor,signal,opening){
     timeline?.close();
     if(acquired&&broadcasts.get(acquired)===monitor.id)broadcasts.delete(acquired);
     if(signal.aborted&&(!monitor.watchlist||signal.reason!==restartReason))monitor.enabled=false;
-    monitor.bufferSeconds=0;save('monitor',monitor);
+    monitor.bufferSeconds=0;monitor.deferredSeconds=0;monitor.deferredReason=null;save('monitor',monitor);
     if(dir&&!liveRetention.protects(dir))await removeScratch(rolling,dir);
    }
    await delay(retry,undefined,{signal:active});

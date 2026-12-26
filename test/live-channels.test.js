@@ -155,6 +155,15 @@ function browser(){
  const reload=()=>vm.runInNewContext(fs.readFileSync(require.resolve('../public/live-channels.js'),'utf8'),context);
  reload();return {window,el,requests,context,reload};
 }
+test('history and group agree on buffered, recovered and uncovered live time',()=>{
+ const {window:{liveChannels:{scanStatus}}}=browser();
+ const live={state:'live',skipped:140,backlog:100,recovered:5,deferredReason:'gaming'};
+ const history={status:'live',skippedSeconds:240,missedSeconds:140,deferredSeconds:100,recoveredSeconds:5,deferredReason:'gaming'};
+ assert.deepEqual([...scanStatus(live)],['100 s bewaard · analyse na gamemodus','40 s niet geanalyseerd','5 s ingehaald']);
+ assert.deepEqual(scanStatus(live),scanStatus(history));
+ assert.deepEqual([...scanStatus({...history,missedSeconds:0,deferredSeconds:0,recoveredSeconds:145})],['145 s ingehaald']);
+ assert.deepEqual([...scanStatus({skippedSeconds:120})],['120 s niet geanalyseerd']);
+});
 test('typed input survives refresh, reload and a pending submission, preserving one add request',async()=>{
  const {window,el,requests,context,reload}=browser();
  const field=el('liveUrl');field.value='@next';field.oninput();

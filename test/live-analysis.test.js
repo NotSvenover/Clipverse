@@ -10,6 +10,7 @@ test('live windows reuse only matching context and shift word clocks exactly onc
  const first=await session.read(base,samples(80),()=>original);
  first[0].words[0].start=0;
  const next={...base,start:40,end:120};
+ await session.read({...next,catchUp:true},samples(80),audio=>{assert.equal(audio.length,80*16000);return []});
  const result=await session.read(next,samples(80),audio=>{
   assert.equal(audio.length,44*16000);
   return [{start:2,end:6}];
@@ -31,6 +32,7 @@ test('rolling frames preserve timestamps and never cross channel boundaries',asy
  };
  await v.read(w,80,decode(0));
  const next={...w,start:40,end:120};
+ await v.read({...next,catchUp:true},80,(s,n)=>{assert.equal(s,0);return decode(0)(s,n)});
  const result=await v.read(next,80,(s,n)=>{assert.equal(s,39);return decode(40)(s,n)});
  assert.deepEqual(result,decode(40)(0,80));
  await v.read({...next,monitorId:'ron'},80,(s,n)=>{assert.equal(s,0);return decode(0)(s,n)});
@@ -40,8 +42,12 @@ test('a failed live scan and a pending export do not block later channels',async
  await assert.rejects(run(()=>{throw Error('offline')}));
  const render=Promise.withResolvers();
  const a=run(async release=>{events.push('a');release();await render.promise;events.push('render')});
- await run(()=>events.push('b'));
+ assert.equal(run.busy(),true);
+ await run(()=>{assert.equal(run.busy(),true);events.push('b')});
+ assert.equal(run.busy(),false);
  render.resolve();await a;
+ const later=run(()=>assert.equal(run.busy(),true));await later;
+ assert.equal(run.busy(),false);
  assert.deepEqual(events,['a','b','render']);
 });
 test('low confidence retries remain enabled outside the live scan',async()=>{

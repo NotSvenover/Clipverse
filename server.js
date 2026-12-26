@@ -2049,18 +2049,20 @@ app.post('/api/clips/:id/sync-words',async(req,res)=>{
  if(clip.revision!==req.body?.revision)return res.status(409).json({error:'Sla de clip eerst op.'});
  if(clip.locks?.captions)return res.status(409).json({error:'Ontgrendel eerst de ondertiteling bij Versies.'});
  const source=get(clip.sourceId,'source');
- if(!source?.media?.audio||clip.end-clip.start>180)return res.status(400).json({error:'Kies een fragment met audio van maximaal 180 seconden.'});
+ const speech=require('./lib/speech-parts'),parts=speech.ranges(clip);
+ if(!source?.media?.audio||!parts)return res.status(400).json({error:'Kies samen maximaal 180 seconden aan fragmenten met audio.'});
  const controller=new AbortController(),warnings=[];
  res.on('close',()=>controller.abort());
- const check=clip.titleStyle==='vault'&&clip.end-clip.start<=28&&clip.captions.length&&
+ const check=parts.length===1&&clip.titleStyle==='vault'&&clip.end-clip.start<=28&&clip.captions.length&&
   clip.captions.every(c=>!c.manual&&(!c.language||c.language==='en')&&c.words?.length);
  const result=await enqueue(()=>check?repairSpeech(null,source,clip,controller.signal,warnings):
-  syncWords(clip.captions,source,clip.start,clip.end,controller.signal,warnings));
+  speech.synchronize(clip.captions,parts,(rows,{start,end})=>syncWords(rows,source,start,end,controller.signal,warnings),
+   warnings,controller.signal));
  const latest=get(clip.id,'clip');
  if(latest?.revision!==clip.revision||latest.trashedAt)return res.status(409).json({error:'De clip is tijdens het gelijkzetten gewijzigd.'});
  if(!result)return res.status(422).json({error:'Spraak en ondertiteling wijken te veel af. Controleer de tekst in de editor. Je bestaande ondertiteling is behouden.'});
  const count=result.filter((c,i)=>c!==clip.captions[i]).length;
- res.json({captions:result,count,warnings});
+ res.json({captions:result,count,warnings:[...new Set(warnings)]});
 });
 app.post('/api/clips/:id/transcribe',async(req,res)=>{
  const clip=get(req.params.id,'clip');
@@ -2069,23 +2071,35 @@ app.post('/api/clips/:id/transcribe',async(req,res)=>{
  if(!source?.media?.audio)return res.status(400).json({error:'Deze clip heeft geen audiospoor.'});
  if(clip.revision!==req.body?.revision)return res.status(409).json({error:'Laad de huidige revisie.'});
  if(clip.locks?.captions)return res.status(409).json({error:'Ontgrendel eerst de ondertiteling bij Versies.'});
- const ranges=clip.segments??[{start:clip.start,end:clip.end}];
+ const speech=require('./lib/speech-parts'),ranges=speech.ranges(clip);
+ if(!ranges)return res.status(400).json({error:'Kies samen maximaal 180 seconden aan fragmenten met audio.'});
  const language=['nl','en'].includes(req.body.language)?req.body.language:'auto';
  const abort=new AbortController();
  res.on('close',()=>abort.abort());
  try{
   const result=await enqueue(async()=>{
-   const captions=[],warnings=[];
-   for(const {start,end} of ranges){
+   const warnings=[];
+   const read=async(start,end)=>{
     const {data}=await media.run(['-ss',String(start),'-i',source.file,'-t',String(end-start),
      '-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,abort.signal);
-    const segments=await transcribe(media.audioFeatures(data).samples,null,language,warnings,req.body.translate===true);
-    const shift=cue=>({...cue,start:cue.start+start,end:Math.min(end,cue.end+start)});
-    captions.push(...segments.map(cue=>({...shift(cue),words:cue.words?.map(shift)})).filter(cue=>cue.end>cue.start));
-   }
-   const timed=clip.preset==='viral-streamer'&&req.body.translate!==true&&clip.end-clip.start<=180?
-    await syncWords(captions,source,clip.start,clip.end,abort.signal,warnings):captions;
-   return {captions:timed,warnings:[...new Set(warnings)]};
+    return media.audioFeatures(data).samples;
+   };
+   const decode=audio=>transcribe(audio,null,language,warnings,req.body.translate===true,abort.signal);
+   const measure=clip.preset==='viral-streamer'&&req.body.translate!==true?async(rows,samples)=>{
+    try{
+     return await require('./lib/speech-names').match(rows,source.title,samples,0,abort.signal,require('./lib/alignment').alignStory);
+    }catch(error){
+     abort.signal.throwIfAborted();
+     if(error.code==='CLIPVERSE_STORAGE')throw error;
+     warnings.push('Woordmodel niet beschikbaar. Controleer de geschatte tijden.');
+     return rows;
+    }
+   }:null;
+   const captions=await speech.transcribe(ranges,read,decode,measure,abort.signal);
+   if(captions.some(c=>c.sourceSpelling))warnings.push('Controleer de spelling van de naam uit de brontitel.');
+   if(captions.some(c=>c.spokenRepeat))warnings.push('Een herhaalde zin is herkend. Controleer de extra ondertitel.');
+   if(measure&&captions.some(c=>c.timing==='estimated'))warnings.push('Woorden met onzekere timing blijven wit. Controleer ze in de editor.');
+   return {captions,warnings:[...new Set(warnings)]};
   });
   const latest=get(clip.id,'clip');
   if(latest?.revision!==clip.revision||latest.trashedAt)return res.status(409).json({error:'De clip is tijdens de transcriptie gewijzigd.'});

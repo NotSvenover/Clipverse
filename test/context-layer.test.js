@@ -67,3 +67,33 @@ test('warnings call out overlap only inside the time intersection and preserve t
  assert.match(result({...text,text:'Jouw tekst'}).warnings[0],/voorbeeldtekst/);
  assert.deepEqual(result({...text,text:'Jouw tekst',enabled:false}).warnings,[]);
 });
+
+test('portrait location plates stay below phone navigation even at the top of an animation',()=>{
+ for(const size of [.1,.45,.62,1])for(const safeInset of [0,36,120]){
+  for(const [label,copy] of [['Dubai   •   Dec 2026','Jake Paul / KSI'],['Los Angeles • 2019','KSI / Logan Paul'],['','2018 / 2019']]){
+   const clip={...video,safeZone:'tiktok',safeInset},card={...text,label,text:copy,size,y:0,keepClear:true};
+   const box=contextBox(card,clip);
+   assert.ok(box.y>=308+safeInset);
+   assert.equal(box.nearTabs,false);
+   const preview=captionsFor({...clip,layers:[card]}).preview;
+   assert.ok(preview.length>0&&preview.every(c=>c.contextBounds.top===box.y));
+   assert.ok(box.lines.every(line=>line.y-line.size*.5-line.border>308+safeInset));
+  }
+ }
+});
+test('existing manual placement stays reproducible and is flagged only for a portrait TikTok',()=>{
+ const old={...text,y:0};
+ assert.ok(!('keepClear' in doc(old).layers[0]));
+ const resultOld=result(old);
+ assert.ok(resultOld.preview[0].contextBounds.top<308);
+ assert.match(resultOld.warnings[0],/TikTok-zoekbalk/);
+ const kept=result({...old,keepClear:true});
+ assert.deepEqual(kept.warnings,[]);
+ assert.deepEqual(result({...old,keepClear:false}),resultOld);
+ assert.throws(()=>doc({...old,keepClear:1}),/Kies aan of uit/);
+ for(const settings of [{outputRatio:'1:1'},{safeZone:'shorts'},{safeZone:'reels'}]){
+  const clip={...video,...settings};
+  assert.deepEqual(contextBox(old,clip),contextBox({...old,keepClear:true},clip));
+  assert.deepEqual(captionsFor({...clip,layers:[old]}).warnings,[]);
+ }
+});

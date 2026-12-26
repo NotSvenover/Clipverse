@@ -126,7 +126,24 @@ def exercise(page, clip):
     row=saved['layers'][0]
     assert (row['at'],row['duration'],row['label'],row['text'])==(.5,.8,'CHAT GUESS','$12,000'), row
     assert page.locator('#cvLayerSafety').text_content()==''
+    assert row['keepClear'] is True
     assert page.locator('#cvLayerTrack [data-kind=text]').count()==2
+    panel=page.locator('#showSafe')
+    canvas=page.locator('#liveCanvas')
+    ref=canvas.evaluate('e=>e.toDataURL()')
+    for kind,visible,hidden in [('feed','.cvMockFeed','.cvMockSearch'),('search','.cvMockSearch','.cvMockFeed')]:
+        panel.select_option(kind)
+        el=page.locator(visible)
+        assert el.is_visible() and not page.locator(hidden).is_visible()
+        toolbar=el.bounding_box()
+        margin=page.locator('#safeGuide').bounding_box()
+        assert toolbar['y']+toolbar['height'] < margin['y'], (toolbar,margin)
+        assert canvas.evaluate('e=>e.toDataURL()') == ref
+    panel.select_option('off')
+    assert not page.locator('#safeGuide').is_visible()
+    assert not page.locator('#cvPlatformGuide').is_visible()
+    panel.select_option('guides')
+    assert fx.server_clip(page.context,clip)['revision']==saved['revision']
     for action,revision in [('undo',6),('redo',7)]:
         page.evaluate('action=>cvEditor.restoreHistory(action)',action)
         fx.saved(page, revision)

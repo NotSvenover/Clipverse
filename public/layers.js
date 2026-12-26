@@ -262,7 +262,7 @@
   const durationHint=old?.duration??(kind==='transition'?.4:kind==='text'?3:kind==='sound'?asset.duration:1.2);
   const row={...old,id:old?.id??crypto.randomUUID(),kind,enabled:old?.enabled??true,at:round(at),
    duration:round(Math.min(durationHint,old?durationHint:total-at,asset?.duration??Infinity))};
-  if(kind==='text')Object.assign(row,{label:'',text:'Jouw tekst',x:.5,y:.22,size:.62,tint:clipverseCaptions.titleInks(doc.titleTint,doc).accent});
+  if(kind==='text')Object.assign(row,{label:'',text:'Jouw tekst',keepClear:true,x:.5,y:.22,size:.62,tint:clipverseCaptions.titleInks(doc.titleTint,doc).accent});
   else if(styles[kind])row.style=Object.keys(styles[kind])[0];
   else{
    const sound=kind==='sound';
@@ -437,6 +437,8 @@
      };
     }
     number(fields,'size','Grootte',.1,1,true);
+    if(clipverseCaptions.contextTopFor(doc)>clipverseCaptions.safeZone(doc).top)
+     toggle(fields,'keepClear','Onder de zoekbalk');
     const position=pair();
     number(position,'x','Links / rechts',0,1,true);
     number(position,'y','Boven / onder',0,1,true);

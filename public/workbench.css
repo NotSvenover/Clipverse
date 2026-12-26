@@ -234,3 +234,17 @@ body #edit .studioPane,#edit .wbRail{min-width:0;min-height:0;overflow:auto;back
 #edit #copyVariants button[aria-pressed=true] small{color:#e1d5ff}
 #edit #copyVariants button[aria-pressed=true]::before{content:"✓";float:right;padding-left:9px;color:#dbcbff}
 #edit #copySheet :is(textarea,select){min-height:44px;width:100%;font-size:15px}
+
+/* This sibling of the picture is a layout check. Only the canvas and ASS
+   content are exported. No filter, asset or title is added to the video. */
+#edit #previewModes #showSafe{display:inline-block;width:auto;max-width:100%;margin:0;min-height:40px;padding:7px 10px;font-size:13px;border-radius:10px}
+#cvPlatformGuide{display:none;pointer-events:none;position:absolute;inset:0 0 auto;height:var(--cv-tiktok-head);background:linear-gradient(#0005,transparent);container-type:inline-size;color:white;line-height:1;text-shadow:0 1px 3px #000a}
+#previewStage[data-mode=edit]:is([data-guide=feed],[data-guide=search]) #cvPlatformGuide{display:block}
+#cvPlatformGuide>div{display:none;position:absolute;top:50%;height:37%;align-items:center;font-family:Arial,sans-serif}
+#previewStage[data-guide=feed] .cvMockFeed{display:flex;justify-content:center;inset-inline:0;gap:4cqw;font-size:4.15cqw;font-weight:600;color:#fffc}
+#cvPlatformGuide .cvMockFeed b{color:#fff;font-size:4.6cqw;position:relative}
+#cvPlatformGuide .cvMockFeed b:after{content:"";position:absolute;bottom:-1.9cqw;width:44%;left:28%;border-radius:1cqw;height:.45cqw;background:currentColor}
+#previewStage[data-guide=search] .cvMockSearch{display:flex;inset-inline:9% 4%;justify-content:space-between;padding-inline:3cqw;border:.35cqw solid currentColor;border-radius:3cqw;font-size:3.26cqw}
+#cvPlatformGuide .cvMockSearch:before{content:"";width:2.65cqw;height:2.65cqw;border:.38cqw solid currentColor;border-radius:50%}
+#cvPlatformGuide .cvMockSearch:after{content:"";position:absolute;top:65%;left:5.7cqw;width:1.75cqw;height:.4cqw;background:currentColor;transform:rotate(45deg)}
+#cvPlatformGuide .cvMockSearch b{padding-left:3cqw;border-left:1px solid #fff9}

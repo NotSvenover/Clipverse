@@ -1024,6 +1024,7 @@ function setMode(next,sourceTime){
  mode=next;video.pause();rendered.pause();
  video.playbackRate=(mode==='edit'?doc.speed??1:1)*(+$('#previewSpeed').value||1);
  stage.dataset.mode=next;
+ $('#showSafe').disabled=next!=='edit';
  for(const el of document.querySelectorAll('[data-mode]'))if(el.tagName==='BUTTON')el.setAttribute('aria-pressed',el.dataset.mode===next);
  if(next==='export'||next==='proof'){
   const asset=next==='proof'?clip.preview:clip.export;
@@ -1074,7 +1075,19 @@ function drawFrame(docOverride,clipOverride){
  const custom=!alternate&&doc.frameLayers&&clipFraming.activeLayers(doc);
  const layout=alternate?'fit':custom?doc.layout:useFraming?framingAsset.layout:autoBox?'camera':doc.layout;
  if(!docOverride&&doc.layout!==layout)paintCaptionPlacement(doc,layout);
- const safe=Object.fromEntries(Object.entries(clipverseCaptions.safeZone(doc)).map(([key,value])=>[key,value/2]));
+ const selector=$('#showSafe');
+ const phone=!alternate&&(!doc.safeZone||doc.safeZone==='tiktok');
+ for(const opt of selector.options)if(opt.value==='feed'||opt.value==='search')opt.disabled=!phone;
+ if(!phone&&['feed','search'].includes(selector.value))selector.value='guides';
+ const guide=selector.value;
+ if(stage.dataset.guide!==guide){
+  stage.dataset.guide=guide;
+  stage.classList.toggle('noGuide',guide==='off');
+  stage.style.setProperty('--cv-tiktok-head',clipverseCaptions.contextTop/19.2+'%');
+ }
+ const bounds=clipverseCaptions.safeZone(doc);
+ if(guide==='feed'||guide==='search')bounds.top=clipverseCaptions.contextTopFor(doc);
+ const safe=Object.fromEntries(Object.entries(bounds).map(([key,value])=>[key,value/2]));
  Object.assign($('#safeGuide').style,{left:safe.left/5.4+'%',right:safe.right/5.4+'%',top:safe.top/9.6+'%',bottom:safe.bottom/9.6+'%'});
  ctx.fillStyle=alternate?'#000':'#101014';ctx.fillRect(0,0,output.w,output.h);
  const gold=clipverseCaptions.titleBands(doc);
@@ -1548,7 +1561,7 @@ $('#stepBack').onclick=()=>step(-1);
 $('#stepNext').onclick=()=>step(1);
 $('#previewVolume').oninput=event=>{video.volume=rendered.volume=+event.target.value;};
 $('#previewSpeed').onchange=event=>{rendered.playbackRate=+event.target.value;video.playbackRate=(activeDraft()?.speed??1)*rendered.playbackRate;};
-$('#showSafe').onchange=event=>stage.classList.toggle('noGuide',!event.target.checked);
+$('#showSafe').onchange=()=>drawFrame();
 $('#studioFullscreen').onclick=()=>($('#previewWell').requestFullscreen?.()??Promise.resolve()).catch(error);
 window.addEventListener('online',()=>{for(const entry of drafts.values())if(entry.dirty&&!entry.conflict)void saveDraft(entry);});
 window.addEventListener('hashchange',()=>{if(location.hash!=='#edit'){video.pause();rendered.pause();}});

@@ -1,0 +1,389 @@
+(()=>{
+ 'use strict';
+ const endpoint='/api/state';
+ const active=job=>['queued','running'].includes(job.status);
+ const output=job=>['export','preview','watermark','cinematic'].includes(job.type);
+ const seconds=(end,start)=>Math.max(0,Math.floor((end-Date.parse(start))/1000));
+ const routes=new Set(('state jobs clips sources monitors settings live-five live-review downloads urls radar cancel order retry export preview analyze draft generate inspect recognize stop start feedback five favorite restore trash rename duplicate mine visibility cinematic watermark hardware reference check discovery import comedy-batch').split(' '));
+ function safeRoute(url){
+  if(typeof url!=='string'||!url.startsWith('/api/'))return 'overig';
+  return '/api/'+url.slice(5).split(/[?#]/)[0].split('/').map(part=>routes.has(part)?part:':id').join('/');
+ }
+ function diagnostic(meta){
+  const result=meta.status?'HTTP '+meta.status:'geen antwoord';
+  return [meta.at,meta.method+' '+meta.route,result,meta.failure,meta.ms+' ms','Verzoek '+meta.id,
+   meta.uptime!=null?'Studio actief sinds '+meta.uptime+' s':'',meta.queue!=null?meta.queue+' in de wachtrij':''].filter(Boolean).join(' · ');
+ }
+ // Keep diagnostics free of URLs, payloads, user identifiers and server error text.
+ // No action, including a request whose outcome is unknown, is ever resubmitted.
+ async function request(url,options={},meta={},send=fetch){
+  const started=performance.now();
+  Object.assign(meta,{id:crypto.randomUUID(),at:new Date().toISOString(),method:options.method||'GET',route:safeRoute(url)});
+  let response;
+  try{
+   response=await send(url,{...options,headers:{...options.headers,'X-CV-Request-Id':meta.id}});
+   meta.status=response.status;
+   meta.uptime=response.headers.get('X-CV-Uptime');
+   meta.queue=response.headers.get('X-CV-Queue');
+   if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||(response.status===404?
+    'Deze bron of functie is niet beschikbaar. Controleer of de bron nog bestaat en of de studio is bijgewerkt.':'HTTP '+response.status));
+   const body=await response.json();
+   if(url===endpoint){
+    meta.revision=response.headers.get('X-CV-State');
+    const valid=body?.unchanged===true?meta.revision&&meta.revision===options.headers?.['X-CV-State']:
+     [body?.jobs,body?.clips,body?.sources].every(rows=>Array.isArray(rows)&&rows.every(row=>row?.id))&&
+     Number.isFinite(body.hardware?.ramGB)&&body.capabilities;
+    if(!valid)throw Error('Onvolledige wachtrij ontvangen.');
+   }
+   return body;
+  }catch(cause){
+   if(cause.name==='AbortError'&&url!==endpoint)throw cause;
+   const timeout=cause.name==='TimeoutError'||options.signal?.reason?.name==='TimeoutError';
+   meta.failure=timeout?'Time-out':!response?'Verbindingsfout':response.ok?'Onvolledig antwoord':'';
+   meta.ms=Math.round(performance.now()-started);
+   const problem=!response||timeout?Error(meta.method==='GET'?'De studio geeft geen antwoord.':
+    'Geen bevestiging van de studio. Controleer eerst of de actie is uitgevoerd.'):cause;
+   if(url===endpoint)problem.message='Wachtrij tijdelijk niet bereikbaar';
+   problem.request=meta;
+   throw problem;
+  }
+ }
+ async function readState(revision){
+  const meta={};
+  const headers={'X-CV-Layout':'compact'};
+  if(revision)headers['X-CV-State']=revision;
+  const body=await request(endpoint,{headers,cache:'no-store',signal:AbortSignal.timeout(10000)},meta);
+  return {body,revision:meta.revision};
+ }
+ function delay(failures,status,busy,hidden,random=Math.random){
+  if(failures){
+   if(status>=400&&status<500&&![408,425,429].includes(status))return null;
+   const base=Math.min(30000,2000*2**Math.min(4,failures-1));
+   return Math.min(30000,Math.round(base*(.85+.30*random())));
+  }
+  return hidden?15000:busy?2000:8000;
+ }
+ // A visible update following a write needs a snapshot taken after that write.
+ // Merge concurrent invalidations into one trailing read, never parallel polls.
+ function synchronizer({apply,tick,notice,busy,report,hidden=()=>document.hidden,read=readState,
+  clock=Date.now,later=setTimeout,clear=clearTimeout}){
+  let pending,trailing,timer,lastGood=null,revision=null,failures=0,retryDelay;
+  const background=()=>run(false).catch(report);
+  async function execute(force){
+   let result;
+   try{result=await read(force?null:revision);}
+   catch(problem){
+    problem.stateRead=true;
+    revision=null;failures++;
+    retryDelay=delay(failures,problem.request?.status);
+    notice({problem,lastGood,failures,retryAt:retryDelay===null?null:clock()+retryDelay});
+    throw problem;
+   }
+   const now=clock(),delta=lastGood==null?0:Math.max(0,now-lastGood);
+   failures=0;lastGood=now;revision=null;
+   notice({lastGood});
+   if(result.body.unchanged)tick(result.body,delta);
+   else apply(result.body);
+   revision=result.revision;
+  }
+  function run(force){
+   if(pending){
+    if(!force)return pending;
+    if(!trailing)trailing=pending.catch(()=>{}).then(()=>{trailing=null;return run(true)});
+    return trailing;
+   }
+   clear(timer);
+   pending=execute(force).finally(()=>{
+    pending=null;
+    const wait=failures?retryDelay:delay(0,null,busy(),hidden());
+    if(wait!==null&&!trailing)timer=later(background,wait);
+   });
+   return pending;
+  }
+  return {background,refresh:()=>run(true),retry:()=>pending||run(true)};
+ }
+
+ function bucket(job){
+  if(job.status==='failed'||job.status==='interrupted')return 'failed';
+  if(!active(job))return 'finished';
+  if(job.pauseRequested&&job.waitingForWorker)return 'paused';
+  return job.waitingForWorker||job.status==='queued'?'waiting':'running';
+ }
+ function progress(job){
+  if(!active(job))return {};
+  const measured=Number.isFinite;
+  if(job.stage==='Video ophalen'&&measured(job.downloadProgress)){
+   return {percent:job.downloadProgress,label:'van dit downloaddeel'};
+  }
+  if(job.stage==='Video-editor'&&job.highlights>0){
+   const count=job.clipIds?.length||0;
+   const eta=count>0&&count<job.highlights&&measured(job.renderStarted)&&job.renderEtaSeconds>0?job.renderEtaSeconds:null;
+   return {percent:count/job.highlights*100,label:'van de clips gemaakt',eta,estimate:'renderen'};
+  }
+  if(['Beeld en audio','Highlightselectie','Transcriptanalist','Transcriptie'].includes(job.stage)&&measured(job.analysisPercent)){
+   const eta=job.checkpoint?.blocks>0&&job.checkpoint.workMs>0&&job.analysisPercent>0&&job.analysisPercent<100&&job.analysisEtaSeconds>0?
+    job.analysisEtaSeconds:null;
+   return {percent:job.analysisPercent,label:'van de bron',eta,estimate:'analyse zonder wachttijd'};
+  }
+  return measured(job.progress)?{percent:job.progress,label:'van deze stap'}:{};
+ }
+ function timing(job,now=Date.now()){
+  const phase=bucket(job);
+  const event=job.events?.at(-1);
+  let start=job.events?.length-1;
+  while(start>0&&job.events[start-1].stage===job.stage)start--;
+  const last=seconds(now,job.updated||event?.time||job.started||job.created);
+  return {
+   elapsed:seconds(active(job)?now:Date.parse(job.updated),job.started||job.created),
+   waiting:['waiting','paused'].includes(phase)?seconds(now,job.queuedAt||(!job.started&&job.created)):null,
+   stage:phase==='running'&&event?.stage===job.stage&&event?seconds(now,job.events[start].time):null,
+   last,quiet:phase==='running'&&last>=300
+  };
+ }
+ function group(jobs,kind='all'){
+  const groups={running:[],waiting:[],paused:[],failed:[],finished:[]};
+  for(const job of jobs){
+   if(kind==='output'&&!output(job)||kind==='analysis'&&output(job))continue;
+   groups[bucket(job)].push(job);
+  }
+  groups.waiting.sort((a,b)=>(a.queuePosition??Infinity)-(b.queuePosition??Infinity));
+  return groups;
+ }
+ function metrics(job,time,now){
+  const {percent,eta,estimate,label:text}=progress(job);
+  const {elapsed,waiting,stage,last,quiet}=timing(job,now);
+  const info=[],notes=[];
+  if(job.stage&&job.stage!=='Wachtrij')info.push(job.stage);
+  if(Number.isFinite(waiting))info.push(time(waiting)+' in de wacht');
+  if(Number.isFinite(stage))info.push(time(stage)+' in deze stap');
+  if(Number.isFinite(elapsed)&&job.started)info.push(time(elapsed)+' verstreken');
+  if(Number.isFinite(percent))info.push(Math.max(0,Math.min(100,Math.round(percent)))+'% '+text);
+  if(bucket(job)==='running'&&!quiet&&Number.isFinite(eta)&&eta>0)notes.push('Laatste schatting · nog circa '+time(eta)+' voor '+estimate);
+  if(quiet)notes.push('Al '+time(last)+' geen nieuwe voortgang gemeld. Controleer de stappen.');
+  return {percent,info,notes};
+ }
+
+ const kindName={url:'Video importeren',analyze:'Analyse',live:'Opname analyseren',export:'MP4-export',preview:'Voorbeeld',cinematic:'Cinematic',watermark:'Watermerk'};
+ const groupName={running:'Nu bezig',waiting:'Wachten',paused:'Gepauzeerd',failed:'Controleren',finished:'Afgerond'};
+ const terminal={done:'Gereed',failed:'Mislukt',cancelled:'Geannuleerd',interrupted:'Onderbroken',stopped:'Gestopt'};
+ function label(job){
+  if(!active(job))return terminal[job.status]||job.status||'Onbekend';
+  if(bucket(job)==='paused')return 'Gepauzeerd';
+  if(job.pauseRequested)return 'Pauze na dit blok';
+  if(bucket(job)==='waiting')return job.queuePosition?'Plek '+job.queuePosition:'In de wacht';
+  return 'Bezig';
+ }
+ function card(job,{esc,time,when,sources,clips,exported},now){
+  const id=esc(job.id),source=sources.get(job.sourceId),phase=bucket(job);
+  const items=(job.clipIds||[]).map(key=>clips.get(key)).filter(Boolean);
+  const item=items[0],name=(output(job)&&item?.title)||job.title||job.name||source?.name||job.stage||'Taak';
+  const live=job.window;
+  const span=Number.isFinite(live?.start)&&live.end>live.start?' · vanaf opname '+time(live.start)+' – '+time(live.end):'';
+  const heading=(kindName[job.type]||'Taak')+span;
+  const {percent,info,notes}=active(job)?metrics(job,time,now):{info:[],notes:[]};
+  const actions=[],details=[];
+  const btn=(data,key,title,more='')=>'<button type="button" data-'+data+'="'+esc(key)+'"'+more+'>'+esc(title)+'</button>';
+  if(active(job)){
+   if(job.type==='analyze'){
+    actions.push(btn('job',job.id,job.pauseRequested?(job.waitingForWorker?'Hervatten':'Pauze intrekken'):'Pauze na dit blok',
+     ' data-order="'+(job.pauseRequested?'resume':'pause')+'"'));
+    if(!job.pauseRequested)details.push(btn('job',job.id,'Volgend blok vooraan',' data-order="first"'),btn('job',job.id,'Achteraan',' data-order="last"'));
+   }
+   if(['url','analyze','export','preview','cinematic','watermark'].includes(job.type))actions.push(btn('cancel',job.id,'Annuleren'));
+  }else{
+   const {elapsed}=timing(job,now);
+   if(job.updated||job.created)info.push(when(job.updated||job.created));
+   if(Number.isFinite(elapsed)&&job.started)info.push(time(elapsed)+' verstreken');
+   if(['failed','cancelled'].includes(job.status)&&job.type&&!['export','preview'].includes(job.type)){
+    if(job.retryAvailable===false||source?.missing)notes.push('Bron niet beschikbaar. Controleer het bestand.');
+    else actions.push(btn('retry',job.id,job.checkpoint?.offset>0?'Hervatten vanaf laatste blok':'Opnieuw proberen'));
+   }
+   if(job.status==='done'&&!output(job)&&!job.prepareOnly&&!job.clipIds?.length){
+    info.push(job.type==='live'?'Geen nieuwe clip in dit tijdvak':'Geen nieuw moment gevonden');
+    if(source&&!source.missing)actions.push(btn('direct',job.sourceId,'Zelf knippen',' data-new="false"'));
+   }else if(job.status==='done'&&job.prepareOnly&&source&&!source.missing)actions.push(btn('analyze',job.sourceId,'Bron bekijken'));
+   if(job.type==='cinematic')actions.push('<a href="#cinematic">Open Cinematic</a>');
+   if(job.type==='watermark')actions.push('<a href="#watermark">Open watermerk</a>');
+   if(job.clipIds?.length&&!items.length)info.push('Clip niet meer in Mijn clips');
+  }
+  if(items.length>1){
+   actions.push(btn('queue-clips',job.id,'Bekijk '+items.length+' clips'));
+  }else if(item&&!active(job)){
+   const current=exported(item);
+   if(job.type==='export'&&job.status==='done')info.push(current?'MP4 beschikbaar':item.exportMissing?'MP4 ontbreekt':'Montage gewijzigd');
+   if(job.type==='preview'&&job.status==='done')info.push(item.preview?.revision===item.revision?'Voorbeeld gereed':'Voorbeeld verouderd');
+   if(job.type==='export'&&['failed','cancelled'].includes(job.status)&&source&&!source.missing)actions.push(btn('export',item.id,'Huidige versie exporteren',' data-revision="'+esc(item.revision)+'"'));
+   if(current&&job.type!=='preview')actions.push(btn('play-delivery',item.id,'Afspelen'));
+   actions.push(btn('edit',item.id,'Bewerken'));
+   if(current&&job.type!=='preview')actions.push(btn('reveal',item.id,'Toon in map'));
+   else if(job.type==='export')actions.push(btn('delivery',item.id,'Bestandslocatie'));
+  }
+  if(job.roundId)actions.push(btn('queue-round',job.roundId,'Bekijk ronde'));
+  if(job.selectionSummary?.stages?.proposal)actions.push(btn('explain-selection',job.id,'Waarom deze selectie?'));
+  if(job.breaks?.length){
+   details.push('<p>Onderbrekingen ('+job.breaks.length+') · '+Number(job.removedCount||0)+' clips naar prullenbak</p>');
+   for(const pause of job.breaks)details.push('<p>'+time(pause.start)+' – '+time(pause.end)+' · '+esc(pause.reason)+' · '+(pause.confirmed?'Uitgesloten':'Controleer')+'</p>');
+  }
+  if(active(job)&&job.updated)details.push('<p>Laatste voortgang · '+esc(when(job.updated))+'</p>');
+  if(job.historyCount)details.push('<div data-history="'+id+'" data-count="'+Number(job.historyCount)+'" aria-live="polite"></div>');
+  for(const event of job.events||[]){
+   const local=event.time&&new Date(event.time).toLocaleTimeString('nl-NL');
+   details.push('<p>'+esc(local)+' · '+esc(event.stage)+' · '+esc(event.detail)+'</p>');
+  }
+  return '<article class="job cvTask" data-task="'+id+'" data-phase="'+phase+'">'+
+   '<div class="cvTaskHeading"><div><small>'+esc(heading)+'</small><h3>'+esc(name)+'</h3></div><span>'+esc(label(job))+'</span></div>'+
+   (info.length||active(job)?'<p class="cvTaskMetrics">'+info.map(esc).join(' · ')+'</p>':'')+
+   (active(job)&&phase==='running'?'<progress aria-label="Voortgang van '+esc(name)+'" max="100"'+(Number.isFinite(percent)?' value="'+Math.max(0,Math.min(100,percent))+'"':'')+'></progress>':'')+
+   (notes.length||active(job)?'<p class="cvTaskNote"'+(notes.length?'':' hidden')+'>'+notes.map(esc).join(' · ')+'</p>':'')+
+   (job.error?'<p class="problem">'+esc(job.error)+'</p>':'')+
+   (actions.length?'<div class="cvTaskActions">'+actions.join('')+'</div>':'')+
+   (details.length?'<details data-key="'+id+'"><summary>Verwerkingsstappen</summary>'+details.join('')+'</details>':'')+'</article>';
+ }
+
+ function view({$,esc,time,when,update,exported,api}){
+  let state,kind='all',limits={},stale,ageTimer;
+  const context={esc,time,when,exported};
+  const noticeBox=$('#queueNotice'),list=$('#allJobs');
+  $('#error').after(noticeBox);
+  const history=new Map();
+  async function reveal(box){
+   if(!box||box.dataset.requested)return;
+   box.dataset.requested='yes';
+   const id=box.dataset.history,key=id+'@'+box.dataset.count;
+   box.textContent='Verwerkingsstappen laden…';
+   try{
+    if(!history.has(key)){
+     if(history.size>=20)history.delete(history.keys().next().value);
+     history.set(key,api('/api/jobs/'+encodeURIComponent(id)+'/history'));
+    }
+    const body=await history.get(key);
+    if(!box.isConnected)return;
+    box.replaceChildren();
+    for(const event of body.events){
+     const p=document.createElement('p');
+     p.textContent=[event.time&&new Date(event.time).toLocaleTimeString('nl-NL'),event.stage,event.detail].filter(Boolean).join(' · ');
+     box.append(p);
+    }
+    if(!body.events.length)box.textContent='Geen stappen bewaard.';
+   }catch{
+    history.delete(key);
+    delete box.dataset.requested;
+    box.textContent='Laden mislukt. ';
+    const again=document.createElement('button');
+    again.type='button';again.textContent='Opnieuw laden';
+    again.onclick=()=>reveal(box);box.append(again);
+   }
+  }
+  list.addEventListener('toggle',event=>{
+   if(event.target.open)void reveal(event.target.querySelector('[data-history]'));
+  },true);
+  function accept(value){
+   state=value;
+   context.pending=new Map(state.jobs.filter(active).map(job=>[job.id,job]));
+   context.sources=new Map(state.sources.map(source=>[source.id,source]));
+   context.clips=new Map(state.clips.map(clip=>[clip.id,clip]));
+  }
+  function jobCard(job){
+   return card(job,context,stale?.lastGood??Date.now());
+  }
+  // An unchanged revision should not replace buttons, scroll positions or
+  // open event history just to advance elapsed time.
+  function tick(){
+   if(!context.pending?.size)return;
+   const now=stale?.lastGood??Date.now();
+   for(const node of document.querySelectorAll('.cvTask[data-task]')){
+    const job=context.pending.get(node.dataset.task);
+    if(!job)continue;
+    const {info,notes}=metrics(job,time,now);
+    const line=node.querySelector('.cvTaskMetrics'),note=node.querySelector('.cvTaskNote');
+    // A hidden row may still be the finished snapshot of a retried task.
+    if(!line||!note)continue;
+    if(line.textContent!==info.join(' · '))line.textContent=info.join(' · ');
+    if(note.textContent!==notes.join(' · '))note.textContent=notes.join(' · ');
+    note.hidden=!notes.length;
+   }
+  }
+  const locked=new Set();
+  function controls(root){
+   for(const button of root.querySelectorAll('.cvTask button[data-order],.cvTask button[data-cancel],.cvTask button[data-retry],.cvTask button[data-export]')){
+    button.disabled=Boolean(stale)||locked.has(button.closest('[data-task]').dataset.task);
+   }
+  }
+  function lock(id,busy){
+   if(!id)return true;
+   if(busy&&(stale||locked.has(id)))return false;
+   if(busy)locked.add(id);else locked.delete(id);
+   controls(document);
+   return true;
+  }
+  function draw(){
+   if(location.hash!=='#queue'||!state)return;
+   const groups=group(state.jobs,kind);
+   const count=groups.running.length+groups.waiting.length+groups.paused.length;
+   const summary=(stale?'Laatst bekende stand · ':'')+(count?count+(count===1?' open taak':' open taken'):'Geen taken actief');
+   if($('#queueSummary').textContent!==summary)$('#queueSummary').textContent=summary;
+   const html=[];
+   for(const [phase,jobs] of Object.entries(groups)){
+    if(!jobs.length)continue;
+    const limit=limits[phase]||(phase==='failed'?3:10);
+    const more=jobs.length>limit?'<button type="button" class="cvMore" data-more="'+phase+'">Meer tonen ('+(jobs.length-limit)+')</button>':'';
+    html.push('<section class="cvQueueGroup"><h2>'+groupName[phase]+' <small>'+jobs.length+'</small></h2>'+
+     jobs.slice(0,limit).map(jobCard).join('')+more+'</section>');
+   }
+   const focus=document.activeElement,task=focus?.closest('[data-task]');
+   const index=task?[...task.querySelectorAll('button,a,summary')].indexOf(focus):-1;
+   update('#allJobs',html.join('')||'<div class="cvQueueEmpty"><h2>Nog geen taken</h2><p>Kies een video om een clip te maken.</p><a href="#home">Kies een video</a></div>');
+   controls(list);
+   if(!focus?.isConnected){
+    const row=task&&[...list.querySelectorAll('[data-task]')].find(el=>el.dataset.task===task.dataset.task);
+    const target=row?.querySelectorAll('button,a,summary')[index]||[...list.querySelectorAll('[data-more]')].find(el=>el.dataset.more===focus?.dataset.more);
+    target?.focus({preventScroll:true});
+   }
+  }
+  function notice(snapshot){
+   if(!snapshot.problem&&!stale)return;
+   clearInterval(ageTimer);
+   stale=snapshot.problem?snapshot:null;
+   noticeBox.hidden=!stale;controls(document);
+   if(!stale)return;
+   function age(){
+    const elapsed=stale.lastGood==null?null:Math.max(0,Math.floor((Date.now()-stale.lastGood)/1000));
+    const message=elapsed==null?'Nog geen status ontvangen.':'Laatste bekende stand · '+(elapsed<60?elapsed+' s':time(elapsed))+' geleden.';
+    const status=stale.problem.request?.status;
+    const retry=stale.retryAt===null?null:Math.ceil((stale.retryAt-Date.now())/1000);
+    const action=retry===null?'Controleer de verbinding met de studio.':retry>0?'Nieuwe poging over '+retry+' s.':'Opnieuw verbinden…';
+    $('#queueAge').textContent=message+' '+(status===401||status===403?'Toegang geweigerd.':action);
+   }
+   age();ageTimer=setInterval(age,1000);
+   $('#queueDiagnostic').textContent=stale.problem.request?diagnostic(stale.problem.request):'Geen verzoekgegevens beschikbaar.';
+   if(!state)$('#queueSummary').textContent='Status onbekend';
+   draw();
+  }
+  $('#queueKinds').addEventListener('click',event=>{
+   const button=event.target.closest('[data-kind]');
+   if(!button)return;
+   kind=button.dataset.kind;limits={};
+   for(const el of $('#queueKinds').querySelectorAll('button'))el.setAttribute('aria-pressed',String(el===button));
+   draw();
+  });
+  document.addEventListener('click',event=>{
+   const button=event.target.closest('button');
+   if(!button)return;
+   const data=button.dataset;
+   if(data.more&&list.contains(button)){
+    const phase=data.more;
+    limits[phase]=(limits[phase]||(phase==='failed'?3:10))+20;draw();
+   }
+   if(data.queueClips){
+    const job=state.jobs.find(row=>row.id===data.queueClips);
+    if(job?.clipIds?.length)window.clipLibrary.open({clipIds:job.clipIds});
+   }
+   if(data.queueRound)window.clipLibrary.open({roundId:data.queueRound});
+  });
+  window.addEventListener('hashchange',draw);
+  return {accept,draw,tick,jobCard,notice,lock};
+ }
+ const queue={view,request,synchronizer,readState,delay,timing,progress,group,card,bucket,diagnostic};
+ if(typeof module!=='undefined'&&module.exports)module.exports=queue;
+ else window.clipQueue=queue;
+})();

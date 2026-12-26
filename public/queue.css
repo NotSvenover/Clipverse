@@ -1,0 +1,83 @@
+#queue{max-width:1000px;margin-inline:auto;min-width:0}
+#queue .heading{flex-wrap:wrap;gap:12px}
+#queue .heading a,#queue .cvQueueEmpty a{font-size:15px}
+#queueKinds{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-block:16px}
+#queueKinds button,#queueNotice button,.cvTask.job button,.cvTask.job a,#queue .cvMore{
+ background:#242530;color:#e8e7f2;border:1px solid #353645;border-radius:10px;
+ min-height:44px;font:550 14px/1.4 "Segoe UI",sans-serif;display:inline-flex;
+ align-items:center;justify-content:center;max-width:100%;margin:0;padding:9px 14px
+}
+#queueKinds button:not([aria-pressed=true]){background:transparent;border-color:transparent;color:#babacb}
+#queueKinds button[aria-pressed=true]{color:#ded3ff;background:#302941;border-color:#514367}
+#queueKinds button:hover,.cvTask.job button:not(:disabled):hover,.cvTask.job a:hover,#queue .cvMore:hover{background:#353247;color:white}
+#queueSummary{font-size:15px;color:#b5b4c7;margin:12px 0}
+.cvQueueGroup{margin:24px 0 34px}
+.cvQueueGroup h2{font-weight:600;letter-spacing:-.03em;font-size:21px;margin:0 0 12px}
+.cvQueueGroup h2 small{font-weight:500;letter-spacing:normal;color:#aba6c3;font-size:15px;margin-left:4px}
+.cvTask.job{
+ background:#17181f;border:1px solid #2b2c36;border-radius:16px;
+ margin:0 0 10px;padding:18px 22px;overflow-wrap:anywhere;min-width:0;text-align:left
+}
+.cvTask.job[data-phase=running]{background:linear-gradient(115deg,#201e30,#18181f 72%);border-color:#44395e}
+.cvTaskHeading{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.cvTaskHeading>div{flex:1 1 200px;min-width:0}
+.cvTaskHeading small{color:#bab6ce;font-size:13px;font-weight:500}
+.cvTaskHeading h3{margin:3px 0;font-size:18px;line-height:1.32;font-weight:600;letter-spacing:-.02em;color:#f5f4fb}
+.cvTaskHeading span{display:inline-flex;align-items:center;gap:7px;color:#c1beda;font-size:14px;font-weight:550}
+.cvTaskHeading span::before{content:"";flex:none;width:7px;height:7px;background:currentColor;border-radius:50%}
+.cvTask[data-phase=running] .cvTaskHeading span{color:#c6acff}
+.cvTask[data-phase=failed] .cvTaskHeading span{color:#ffb6bf}
+.cvTask[data-phase=paused] .cvTaskHeading span,.cvTask.job p.cvTaskNote{color:#ead3a3}
+.cvTask.job p,.cvTask.job details{color:#bcbacb;margin:6px 0 0;font-size:14px;font-variant-numeric:tabular-nums}
+.cvTask.job progress{display:block;width:100%;accent-color:#baa1ff;height:10px;margin:13px 0}
+.cvTaskActions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.cvTask.job details>button{margin:8px 8px 0 0}
+.cvTask.job details summary{width:fit-content;padding:9px 0 4px;color:#c5bddb;cursor:pointer}
+.cvTask.job button[data-play-delivery],.cvTask.job button[data-retry],.cvTask.job button[data-order=resume],#queueNotice button{
+ background:#c1aeff;border-color:#c1aeff;color:#181229
+}
+.cvTask.job button[data-cancel]{border-color:transparent;background:none;color:#c5c2d3}
+.cvTask.job button:disabled{cursor:default}
+.cvQueueEmpty{padding:60px 20px;text-align:center;border-radius:16px;background:#17181f;border:1px solid #2b2c36}
+#queueNotice{
+ background:#27222a;color:#ffdfbd;border:1px solid #624b47;border-radius:14px;
+ padding:14px 18px;margin-block:12px;overflow-wrap:anywhere;
+ display:grid;grid-template-columns:1fr auto;column-gap:16px;align-items:center
+}
+body[data-view=queue] #queueNotice{position:sticky;top:86px;z-index:6;max-height:47dvh;overflow:auto}
+body[data-view=queue] #error{position:static}
+@media(max-width:820px){body[data-view=queue] #queueNotice{top:143px}}
+#queueNotice strong,#queueNotice p{grid-column:1}
+#queueNotice button{grid-column:2;grid-row:1/3}
+#queueNotice details{grid-column:1/-1}
+#queueNotice[hidden]{display:none}
+#queueNotice strong{font-size:17px}
+#queueNotice p{color:#e2d9e3;margin:6px 0;font-size:14px;font-variant-numeric:tabular-nums}
+#queueNotice button:hover{background:#d7caff}
+#queueNotice details{margin-top:12px;color:#beb9cf}
+#queueDiagnostic{overflow-wrap:anywhere}
+@media(max-width:600px){
+ #queueNotice{display:block;padding:12px}
+ .cvTask.job{padding:15px}.cvTaskHeading{gap:4px}
+ .cvTaskHeading>div{flex-basis:100%}.cvTaskHeading h3{font-size:17px}
+ #queueKinds button{padding:9px 11px}#queueKinds{gap:4px}
+ .cvTask.job details summary{padding-block:12px}
+}
+
+dialog.cvSelection{width:min(630px,94vw);max-height:88dvh;overflow:hidden;padding:0;background:#13141a;color:#f6f5fa;border:1px solid #373841;border-radius:20px}
+dialog.cvSelection[open]{display:flex;flex-direction:column}
+.cvSelection::backdrop{background:#050509c9}
+.cvSelection>header,.cvSelLine{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.cvSelection>header{padding:18px 22px;border-bottom:1px solid #30313b}
+.cvSelection h2{margin:0;font-size:clamp(18px,3vw,23px)}
+.cvSelBody{overflow:auto;overscroll-behavior:contain;padding:2px 22px 22px;scrollbar-gutter:stable}
+.cvSelBody select{width:auto;max-width:100%;margin:12px 0}
+.cvSelection button,.cvSelection select,.cvSelection summary{min-height:42px}
+.cvSelItems{display:grid;gap:12px;margin:4px 0 15px}
+.cvSelItems article{padding:16px;background:#1a1b22;border-radius:12px;display:grid;gap:9px;justify-items:start}
+.cvSelItems .cvSelLine{width:100%;font-variant-numeric:tabular-nums;flex-wrap:wrap}
+.cvSelLine span,.cvSelItems summary{color:#c3b9fa}
+.cvSelItems summary{cursor:pointer;line-height:42px}
+.cvSelItems ol{margin:0;padding:5px 0 0 20px}
+.cvSelection small{display:block;color:#c5c6d1;font-size:14px}
+.cvSelItems details{padding:0;border:0;margin:0}

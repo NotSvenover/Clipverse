@@ -1252,7 +1252,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
   const latest=get(clip.id,'clip');
   if(latest?.trashedAt||latest?.revision!==baseRevision)return false;
   const framing=layout==='track'&&tracking?{points:tracking.points,cuts:tracking.cuts,interval:tracking.interval}:null;
-  const meta={revision,encoder:result.encoder,layout,framing,shared:adaptive?.shared??(clip.dialogueContrast&&layout==='blur'?clip.shared:undefined),camera:adaptive?.camera??(layout==='camera'?clip.camera:undefined),inset:adaptive?.inset,sourceSegments,speed,faceCoverage:adaptive?.coverage??tracking?.coverage??null,
+  const meta={artifact:crypto.randomUUID(),revision,encoder:result.encoder,layout,framing,shared:adaptive?.shared??(clip.dialogueContrast&&layout==='blur'?clip.shared:undefined),camera:adaptive?.camera??(layout==='camera'?clip.camera:undefined),inset:adaptive?.inset,sourceSegments,speed,faceCoverage:adaptive?.coverage??tracking?.coverage??null,
    sceneChanges:adaptive?.sceneChanges??null,speakerSamples:adaptive?.speakerSamples??null,warnings:qualityWarnings,needsReview:qualityWarnings.length>0,media:info,seconds:(Date.now()-begun)/1000};
   if(preview){
    const file='preview-'+video;
@@ -1289,7 +1289,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
     }
    }
   }
-  return true;
+  return {revision,artifact:meta.artifact};
  }finally{
   const saved=get(clip.id,'clip');
   if(tracked)analysisRecovery.cleanup(DATA,saved,save,saved?.export?undefined:tracked);
@@ -2142,6 +2142,7 @@ function requestRender(preview){
     montage=next;
    }
    const committed=await exportClip(montage,source,signal,preview,applyClaugh);
+   if(committed)job.output=committed;
    job.status=committed?'done':'cancelled';
    event(job,committed?'Gereed':'Geannuleerd',committed?'MP4 gecontroleerd.':'De clip is tijdens het renderen gewijzigd.',100);
   });
@@ -2262,7 +2263,8 @@ app.post('/api/clips/:id/duplicate',(req,res)=>{
     fs.copyFileSync(path.join(DATA,'exports',file),path.join(DATA,'exports',name));
     copied.push([key,name]);
    }
-   copy.export={...original.export,...Object.fromEntries(copied),revision:original.export.revision===original.revision?1:0};
+   copy.export={...original.export,...Object.fromEntries(copied),artifact:crypto.randomUUID(),revision:original.export.revision===original.revision?1:0};
+   delete copy.export.delivery;
   }
   save('clip',copy);
  }catch(error){
@@ -2603,7 +2605,19 @@ app.get('/api/downloads',(req,res)=>{
  for(const clip of files)zip.file(path.join(DATA,'exports',clip.export.file),{name:clip.export.file});
  void zip.finalize().catch(error=>res.destroy(error));
 });
-app.get('/api/clips/:id/:asset',(req,res)=>{const c=get(req.params.id,'clip');if(!c?.export||c.trashedAt||!['thumbnail','video','download','last-export'].includes(req.params.asset))return res.sendStatus(404);if(!['thumbnail','last-export'].includes(req.params.asset)&&c.export.revision!==c.revision)return res.status(409).send('Export behoort bij eerdere revisie.');const file=req.params.asset==='thumbnail'?c.export.thumbnail:c.export.file;if(req.params.asset==='download'){res.on('finish',()=>{if(res.statusCode===200)recordDownload([c.id]);});res.download(path.join(DATA,'exports',file));}else res.sendFile(path.join(DATA,'exports',file));});
+app.get('/api/clips/:id/:asset',(req,res)=>{
+ const c=get(req.params.id,'clip'),{asset}=req.params;
+ if(!c?.export||c.trashedAt||!['thumbnail','video','download','last-export'].includes(asset))return res.sendStatus(404);
+ if(req.query.artifact!==undefined&&(req.query.artifact!==c.export.artifact||req.query.v!==String(c.export.revision)))
+  return res.status(409).send('Deze export is vervangen.');
+ if(!['thumbnail','last-export'].includes(asset)&&c.export.revision!==c.revision)
+  return res.status(409).send('Export behoort bij eerdere revisie.');
+ const file=asset==='thumbnail'?c.export.thumbnail:c.export.file;
+ if(asset==='download'){
+  res.on('finish',()=>{if(res.statusCode===200)recordDownload([c.id]);});
+  res.download(path.join(DATA,'exports',file));
+ }else res.sendFile(path.join(DATA,'exports',file));
+});
 app.use((err,req,res,next)=>{
  if(res.headersSent)return next(err);
  if(err.status===416){

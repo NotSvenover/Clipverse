@@ -27,6 +27,7 @@
 #cvDelivery .cvFileInfo {flex:1}
 #cvDelivery .cvFileInfo>span {color:#bfbbd1;font-size:14px}
 #cvDelivery video {width:min(36%,212px);aspect-ratio:9/16;object-fit:contain;max-height:45dvh;border-radius:13px;background:#09090e}
+#cvDelivery video.cvPastExport {width:100%;height:min(58dvh,600px);max-height:none;aspect-ratio:auto}
 #cvDelivery details {margin:0;padding-top:12px;border-top:1px solid #353441}
 #cvDelivery summary {cursor:pointer;font-size:15px;color:#d0bfff;font-weight:550;min-height:30px}
 #cvDelivery details[open] summary {margin-bottom:8px}

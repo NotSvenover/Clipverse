@@ -51,8 +51,29 @@ async function setup(){
  const ready=()=>Object.assign(current,{state:'ready',internal:'verified',external:'verified',canRelink:true,
   canReveal:true,location:'Montages',filename:'File.mp4',path:'Verified/File.mp4',size:1234100});
  return {env,window,current,clip,ready,requests,dialog,find,opened,links,exportButton,hint:title.next,
-  open:(action)=>window.clipDelivery.open(clip.id,action)};
+  open:(action,expected)=>window.clipDelivery.open(clip.id,action,expected)};
 }
+
+test('a stale queue action cannot play or reveal the new output on status refresh',async()=>{
+ const x=await setup();
+ x.ready();
+ Object.assign(x.current,{revision:3,artifact:'new'});
+ const post=x.env.post;
+ x.env.post=async(url,input)=>{
+  if(input.artifact==='old'){
+   assert.equal(input.revision,2);
+   throw Error('Export gewijzigd');
+  }
+  return post(url,input);
+ };
+ await x.open('reveal',{artifact:'old',revision:2});
+ assert.ok(x.find('Export gewijzigd'));
+ assert.equal(x.dialog.querySelector('video'),undefined);
+ assert.ok(!x.requests.some(r=>r.kind==='reveal'));
+ await x.find('Huidige versie bekijken').click();
+ assert.match(x.dialog.querySelector('video').src,/video\?v=3&artifact=new$/);
+ assert.ok(x.dialog.querySelector('video').paused);
+});
 
 test('Editor shows the selected folder before export, saves a draft location and never polls file bytes',async()=>{
  const x=await setup();

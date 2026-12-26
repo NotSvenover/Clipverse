@@ -199,7 +199,7 @@ const job={type:'analyze',id:'a',name:'Film',status:'running',created:at(300),st
  analysisPercent:33,analysisEtaSeconds:180,checkpoint:{blocks:3,workMs:90120},clipIds:[]};
 const contextUI={
  time:n=>Math.floor(n)+'s',when:n=>n,esc:s=>String(s??'').replaceAll('<','&lt;').replaceAll('"','&quot;'),
- clips:new Map([['one',{id:'one',revision:3,export:{revision:3}}],['two',{id:'two'}]]),
+ clips:new Map([['one',{id:'one',revision:3,export:{revision:3,artifact:'final-file'}}],['two',{id:'two'}]]),
  sources:new Map([['src',{id:'src',name:'My clip'}]]),
  exported:c=>Boolean(c.export)&&!c.exportMissing&&c.export.revision===c.revision
 };
@@ -242,7 +242,15 @@ test('separate windows sharing a source label keep distinct capture ranges witho
 });
 
 test('actions point to the exact batch or current MP4, and missing clips never expose a dead play action',()=>{
- const output={type:'export',status:'done',clipIds:['one'],sourceId:'src'};
+ const output={type:'export',status:'done',clipIds:['one'],sourceId:'src',output:{revision:3,artifact:'final-file'}};
+ assert.match(card(output),/data-artifact="final-file" data-revision="3"/);
+ for(const [prior,label] of [[undefined,'Versie onbekend'],[{revision:2,artifact:'first-file'},'Eerdere versie'],[{revision:3,artifact:'other'},'vervangen']]){
+  const row=card({...output,id:'past',output:prior});
+  assert.ok(row.includes(label));
+  assert.match(row,/Huidige versie bekijken/);
+  assert.doesNotMatch(row,/MP4 beschikbaar|data-reveal|>Afspelen</);
+  assert.equal(row.includes('data-past-export="past"'),prior?.revision===2);
+ }
  assert.match(card(output),/data-play-delivery="one"/);
  assert.match(card(output),/data-reveal="one"/);
  assert.match(card(output),/data-edit="one"/);

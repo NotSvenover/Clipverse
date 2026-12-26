@@ -217,13 +217,24 @@
    actions.push(btn('queue-clips',job.id,'Bekijk '+items.length+' clips'));
   }else if(item&&!active(job)){
    const current=exported(item);
-   if(job.type==='export'&&job.status==='done')info.push(current?'MP4 beschikbaar':item.exportMissing?'MP4 ontbreekt':'Montage gewijzigd');
-   if(job.type==='preview'&&job.status==='done')info.push(item.preview?.revision===item.revision?'Voorbeeld gereed':'Voorbeeld verouderd');
+   const render=job.type==='export'||job.type==='preview';
+   const saved=render&&job.status==='done'&&job.output;
+   const known=saved&&Number.isSafeInteger(saved.revision)&&saved.revision>0&&typeof saved.artifact==='string'&&saved.artifact;
+   const same=known&&saved.artifact===item[job.type]?.artifact&&saved.revision===item[job.type]?.revision&&saved.revision===item.revision;
+   const older=known&&saved.revision<item.revision;
+   const reference=same?' data-artifact="'+esc(saved.artifact)+'" data-revision="'+saved.revision+'"':'';
+   if(render&&job.status==='done'){
+    info.push(!known?'Versie onbekend':older?'Eerdere versie · '+saved.revision:!same?'Deze versie is vervangen':
+     job.type==='preview'?'Voorbeeld gereed':current?'MP4 beschikbaar · versie '+saved.revision:'MP4 ontbreekt');
+    if(older&&job.type==='export')actions.push(btn('past-export',job.id,'Bekijk versie '+saved.revision,
+     ' data-owner="'+esc(item.id)+'" data-revision="'+saved.revision+'"'));
+   }
    if(job.type==='export'&&['failed','cancelled'].includes(job.status)&&source&&!source.missing)actions.push(btn('export',item.id,'Huidige versie exporteren',' data-revision="'+esc(item.revision)+'"'));
-   if(current&&!['preview','montage'].includes(job.type))actions.push(btn('play-delivery',item.id,'Afspelen'));
+   if(current&&!['preview','montage'].includes(job.type))
+    actions.push(btn('play-delivery',item.id,render&&!same?'Huidige versie bekijken':'Afspelen',reference));
    actions.push(btn('edit',item.id,'Bewerken'));
-   if(current&&!['preview','montage'].includes(job.type))actions.push(btn('reveal',item.id,'Toon in map'));
-   else if(job.type==='export')actions.push(btn('delivery',item.id,'Bestandslocatie'));
+   if(current&&!['preview','montage'].includes(job.type)&&(!render||same))actions.push(btn('reveal',item.id,'Toon in map',reference));
+   else if(job.type==='export'&&!current)actions.push(btn('delivery',item.id,same?'Bestandslocatie':'Locatie huidige versie',reference));
   }
   if(job.roundId)actions.push(btn('queue-round',job.roundId,'Bekijk ronde'));
   if(job.selectionSummary?.stages?.proposal)actions.push(btn('explain-selection',job.id,'Waarom deze selectie?'));

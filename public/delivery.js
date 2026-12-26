@@ -64,7 +64,8 @@
   }catch(error){
    if(task!==session||!dialog.open)return;
    say(error.message||'De bestandsactie is mislukt.',true);
-   if(!body.childElementCount)body.append(button('Opnieuw proberen',()=>open(task.id)));
+   if(!body.childElementCount)body.append(task.expected?
+    button('Huidige versie bekijken',()=>open(task.id)):button('Opnieuw proberen',()=>open(task.id)));
   }finally{
    if(task===session){task.busy=false;body.inert=false;body.removeAttribute('aria-busy')}
   }
@@ -93,8 +94,9 @@
    player.controls=true;player.playsInline=true;player.preload='none';
    player.setAttribute('aria-label',info.title);
    const asset='/api/clips/'+encodeURIComponent(info.id);
-   player.poster=asset+'/thumbnail?v='+info.revision;
-   player.src=asset+'/video?v='+info.revision;
+   const version='?v='+info.revision+(info.artifact?'&artifact='+encodeURIComponent(info.artifact):'');
+   player.poster=asset+'/thumbnail'+version;
+   player.src=asset+'/video'+version;
    const toggle=button('Afspelen',async()=>{
     if(!player.paused){player.pause();return}
     for(const id of ['sourceVideo','renderVideo'])document.getElementById(id)?.pause();
@@ -242,14 +244,14 @@
    dialog.close();studioOpen(info.id);
   }));
  }
- async function open(id,action){
+ async function open(id,action,expected){
   if(!id)return;
-  const task=session={id};
+  const task=session={id,expected};
   release();
   heading.textContent='Bestandslocatie';
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
-  const result=await run(task,'Bestand controleren…',()=>call(task,'status'));
+  const result=await run(task,'Bestand controleren…',()=>call(task,'status',expected));
   if(!result||task!==session||!dialog.open)return;
   if(action==='play')task.play?.();
   if(action==='reveal'){
@@ -257,11 +259,34 @@
    else say('De gekozen map kon niet worden bevestigd. Bekijk de beschikbare opties hieronder.',true);
   }
  }
+ function past({owner,pastExport,revision}){
+  if(!owner||!pastExport||!Number.isSafeInteger(Number(revision)))return;
+  const task=session={id:owner};
+  release();
+  heading.textContent='Eerdere export · versie '+revision;
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;
+  const player=el('video',null,'cvPastExport');
+  player.controls=true;player.playsInline=true;
+  player.setAttribute('aria-label',heading.textContent);
+  say('Eerdere MP4 controleren…');
+  player.onloadedmetadata=()=>{if(task===session)say('Je bekijkt de eerdere export. Je huidige montage blijft bewaard.')};
+  player.onerror=()=>{
+   if(task!==session)return;
+   player.hidden=true;
+   say('Deze eerdere MP4 is niet meer beschikbaar of kon niet worden gecontroleerd.',true);
+  };
+  body.append(player,button('Naar de huidige versie',()=>open(owner)));
+  player.src=route(owner,'history')+'/'+encodeURIComponent(pastExport);
+  for(const id of ['sourceVideo','renderVideo'])document.getElementById(id)?.pause();
+  player.play().catch(()=>{});
+ }
  document.addEventListener('click',event=>{
-  const trigger=event.target.closest('button[data-delivery],button[data-reveal],button[data-play-delivery]');
+  const trigger=event.target.closest('button[data-delivery],button[data-reveal],button[data-play-delivery],button[data-past-export]');
   if(!trigger)return;
-  const {delivery,reveal,playDelivery}=trigger.dataset;
-  void open(delivery||reveal||playDelivery,reveal?'reveal':playDelivery?'play':null);
+  if(trigger.dataset.pastExport)return past(trigger.dataset);
+  const {delivery,reveal,playDelivery,artifact,revision}=trigger.dataset;
+  void open(delivery||reveal||playDelivery,reveal?'reveal':playDelivery?'play':null,artifact?{artifact,revision:Number(revision)}:undefined);
  });
 
  // One small, non-modal destination hint per selected edit. Refreshes of the

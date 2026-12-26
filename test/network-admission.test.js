@@ -1,0 +1,125 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const fsp=require('node:fs/promises');
+const vm=require('node:vm');
+const os=require('node:os');
+const path=require('node:path');
+const {sourceFailure,downloadMeter}=require('../lib/transfer-meter');
+const {createBudget}=require('../lib/network-budget');
+
+function harness(){
+ let at=0;
+ const timers=[],log=[];
+ const network=createBudget({now:()=>at,sleep:()=>new Promise(resolve=>timers.push(resolve))});
+ network.configure(()=>({channels:3,gamingMode:true,networkMbps:25}));
+ const tick=async seconds=>{
+  at+=seconds*1000;
+  for(const fire of timers.splice(0).reverse())fire();
+  await new Promise(resolve=>setImmediate(resolve));
+ };
+ return {network,log,tick};
+}
+// No network or subprocess. Exercise the real parsing, option and lease logic.
+function ingest({network,log},extra={}){
+ const js=fs.readFileSync(require.resolve('../lib/ingest'),'utf8');
+ const part=(from,to)=>js.slice(js.indexOf(from),js.indexOf(to));
+ const box={network,process:{execPath:'node'},URL,AbortSignal,ffmpeg:'ffmpeg',
+  fetch:async()=>{log.push('redirect');return {status:302,headers:{get:()=>'https://www.tiktok.com/@demo/video/7711122233344455566'}}},
+  path,fsp,sourceFailure,downloadMeter,tool:'wheels',fs:{...fs,readFileSync:()=> '[]'},
+  command:async()=>{log.push('catalog');return '{"entries":[]}'},
+  extractor:async args=>{log.push(args.at(-1));return '{"title":"Demo","formats":[]}'},
+  module:{exports:{}},...extra};
+ vm.runInNewContext(part('function recognize(','async function command(')+
+  part('const retryArgs=','const segmentPattern=')+
+  js.slice(js.indexOf('function videoKey('),js.indexOf('module.exports=')),box);
+ return box;
+}
+
+test('live first, stalled metadata gives way, an older ticket makes progress under a live backlog',async()=>{
+ const h=harness(),n=h.network,order=[];
+ const submit=(id,bg=false)=>n.runProbe(undefined,()=>order.push(id),{background:bg});
+ const busy=n.startCapture({tbr:10000});
+ const jobs=[submit('background',true),submit('live-1')];
+ await h.tick(9);
+ assert.deepEqual(order,['live-1']);
+ busy.release();
+ const second=submit('live-2');
+ await h.tick(0);
+ assert.deepEqual(order,['live-1','background']);
+ await h.tick(.71);
+ await Promise.all([...jobs,second]);
+ assert.deepEqual(order,['live-1','background','live-2']);
+ assert.equal(n.snapshot().waitingProbes,0);
+});
+test('a live probe blocks redirects, inspections and catalog starts in gaming mode, with cancellable waiting',async()=>{
+ const h=harness(),api=ingest(h),block=Promise.withResolvers(),stop=new AbortController();
+ const held=h.network.runProbe(undefined,()=>block.promise);
+ const jobs=Promise.allSettled([api.inspect('https://www.twitch.tv/demo',stop.signal),
+  api.resolveLink('https://vm.tiktok.com/AbC123/',stop.signal),api.archive('demo',stop.signal)]);
+ await h.tick(.8);
+ assert.deepEqual(h.log,[]);
+ assert.equal(h.network.snapshot().waitingProbes,3);
+ stop.abort();await h.tick(.1);
+ for(const r of await jobs)assert.equal(r.reason.name,'AbortError');
+ assert.equal(h.network.snapshot().waitingProbes,0);
+ block.resolve();await held;
+ assert.equal(h.network.snapshot().activeProbes,0);
+});
+test('a share redirect releases its slot before post inspection, and rate errors slow down later starts',async()=>{
+ const h=harness(),api=ingest(h);
+ const done=api.inspect('https://vm.tiktok.com/AbC123/');
+ await h.tick(.1);
+ assert.deepEqual(h.log,['redirect']);
+ assert.equal(h.network.snapshot().activeProbes,0);
+ await h.tick(.7);
+ assert.equal((await done).meta.title,'Demo');
+ assert.equal(h.log.length,2);
+ await h.tick(.7);
+ const rate=ingest(h,{fetch:async()=>({status:429,headers:{get:()=>null}})});
+ await assert.rejects(rate.resolveLink('https://vm.tiktok.com/AbC123/'),/429/);
+ assert.equal(h.network.snapshot().failedProbes,1);
+ assert.match(h.network.snapshot().reason,/Te veel/);
+ assert.equal(h.network.snapshot().activeProbes,0);
+});
+test('caption cache bypasses an occupied slot, misses obey it, abort and download errors free all reservations',async t=>{
+ const h=harness(),n=h.network,commands=[];
+ const tmp=await fsp.mkdtemp(path.join(os.tmpdir(),'cv-captions-'));
+ t.after(()=>fsp.rm(tmp,{recursive:true,force:true}));
+ const file=path.join(tmp,'abcdefghijk.en.json3'),input='https://youtu.be/abcdefghijk';
+ const api=ingest(h,{extractor:async(args,{cwd,onOutput})=>{
+  commands.push(args);
+  if(commands.length===1)throw Error('Connection timed out');
+  const bytes='{"events":[{"count":1}]}';
+  onOutput('CLIPVERSE:50%|10|captions\n');
+  await fsp.writeFile(path.join(cwd,'source.en.json3'),bytes);
+ }});
+ const active=await n.startDownload();
+ await fsp.writeFile(file,'{"events":[]}');
+ assert.equal((await api.youtubeCaptions(input,tmp)).length,0);
+ assert.equal(commands.length,0);
+ await fsp.unlink(file);
+ const stop=new AbortController();
+ const before=new Promise(resolve=>{
+  const original=n.startDownload;
+  n.startDownload=signal=>{resolve();return original(signal)};
+ });
+ const pending=assert.rejects(api.youtubeCaptions(input,tmp,stop.signal),{name:'AbortError'});
+ await before;
+ assert.equal(commands.length,0);
+ stop.abort();await h.tick(.6);
+ await pending;
+ active.release();
+ await assert.rejects(api.youtubeCaptions(input,tmp),/timed out/);
+ assert.equal(n.snapshot().downloads,0);
+ const cue=await api.youtubeCaptions(input,tmp);
+ assert.equal(cue[0].count,1);
+ assert.deepEqual(await fsp.readdir(tmp),[path.basename(file)]);
+ assert.equal(n.snapshot().downloads,0);
+ assert.equal(n.snapshot().receivedBytes,(await fsp.stat(file)).size);
+ for(const args of commands){
+  assert.equal(args[args.indexOf('--limit-rate')+1],'312500');
+  assert.equal(args[args.indexOf('--max-filesize')+1],'12000000');
+ }
+});

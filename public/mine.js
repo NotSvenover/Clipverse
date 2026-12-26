@@ -104,7 +104,7 @@
  }
  function platform(s){
   reset();item=s;field.value=s.url;
-  sample.innerHTML='<h3>'+name(s)+'</h3><p>Alleen link · '+info(s)+'</p><p>Toestemming: Niet vastgelegd</p>'+original(s);
+  sample.innerHTML='<h3>'+name(s)+'</h3><p>Alleen link · '+info(s)+'</p><p>'+ (s.authorization==='user-confirmed'?'Toestemming voor lokale bewerking vastgelegd.':'Toestemming nog niet vastgelegd.')+'</p>'+original(s);
   const twitch=/^https:\/\/clips\.twitch\.tv\/embed\?clip=[\w-]+$/.test(s.preview);
   const copy=state?.sources?.find(src=>src.media&&!src.missing&&!src.watermarkParent&&key(origin(src))===key(s.url));
   if(copy){
@@ -145,7 +145,8 @@
   };
  }
  window.addOwnClip=(s,pick=false)=>{
-  reset();item=null;replacement=null;field.value='';file.value='';form.hidden=false;$('#clipDrop').hidden=false;
+  reset();item=null;replacement=null;field.value='';file.value='';form.hidden=!s;$('#clipDrop').hidden=false;
+  $('#addHeading').textContent=s?'Bronlink bekijken':'Bestand kiezen';
   dialog.showModal();
   if(s)platform(s);
   if(pick)file.click();
@@ -160,10 +161,36 @@
  dialog.onclose=reset;
  $('#leaveClip').onclick=()=>dialog.close();
  field.oninput=()=>{reset();item=null;replacement=null;file.value=''};
- $('#clipPaste').onclick=async()=>{
-  try{field.value=await navigator.clipboard.readText();field.oninput();form.requestSubmit()}
-  catch{field.focus();note.textContent='Plak met Ctrl+V.'}
- };
+ async function linkAction(attach){
+  const url=$('#url').value.trim(),status=$('#linkStatus');
+  if(!url){$('#url').focus();return}
+  const authorized=$('#sourceConsent').checked;
+  const buttons=[$('#saveLink'),$('#attachSource')];
+  if(buttons.some(b=>b.disabled))return;
+  buttons.forEach(b=>b.disabled=true);
+  const same=()=>url===$('#url').value.trim()&&authorized===$('#sourceConsent').checked;
+  try{
+   status.textContent='Bronlink controleren…';
+   const entry=await post('/api/urls/recognize',{url});
+   const meta=entry.kind==='shortlink'?await post('/api/urls/inspect',{url}):entry;
+   if(!same())return;
+   if(attach){
+    if(meta.kind==='channel')throw Error('Kies een link naar één video of opname.');
+    status.textContent='';
+    if(['','#home','#create'].includes(location.hash))window.addOwnClip(meta,true);
+    return;
+   }
+   await post('/api/discovery/save',{url:meta.url,referenceOnly:true,authorized});
+   await freshState();
+   if(same())status.textContent='Link bewaard in Mijn clips › Bronvideo’s.';
+  }catch(err){if(same())status.textContent=err.message}
+  finally{
+   buttons.forEach(b=>b.disabled=false);
+   if(status.textContent==='Bronlink controleren…')status.textContent='';
+  }
+ }
+ $('#saveLink').onclick=()=>linkAction(false);
+ $('#attachSource').onclick=()=>linkAction(true);
  form.onsubmit=e=>{
   e.preventDefault();return run(async()=>{
    field.oninput();note.textContent='Link controleren…';
@@ -191,7 +218,7 @@
  }
  file.onchange=()=>choose(file.files[0]);
  dialog.ondragover=e=>e.preventDefault();
- dialog.ondrop=e=>{e.preventDefault();if(!form.hidden)choose(e.dataTransfer.files[0])};
+ dialog.ondrop=e=>{e.preventDefault();if(!$('#clipDrop').hidden)choose(e.dataTransfer.files[0])};
  document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
@@ -212,7 +239,10 @@
     await freshState();window.renderMine();
    })().catch(err=>alert(err.message)).finally(()=>b.disabled=false);
   }
-  if('addclip' in d)window.addOwnClip();
+  if('addclip' in d){
+   location.hash='home';
+   requestAnimationFrame(()=>$('#url').focus());
+  }
   if(d.linkpreview)window.addOwnClip(state.savedLinks.find(s=>(s.mineId||s.id)===d.linkpreview));
   if(d.watchsource){window.addOwnClip();local(source(d.watchsource))}
   if(d.replace)window.relinkClipSource(d.replace);

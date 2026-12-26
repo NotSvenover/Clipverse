@@ -150,14 +150,22 @@
  <form id="linkForm">
  <div class="urlRow"><div class="studioField"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 15l6-6M6 11l-2 2a5 5 0 0 0 7 7l2-2M11 6l2-2a5 5 0 0 1 7 7l-2 2"/></svg><input id="url" type="text" placeholder="Link naar video of stream" aria-label="Stream- of videolink" required autocomplete="off" spellcheck="false"><button id="clearUrl" type="button" aria-label="Link wissen">×</button><button id="pasteLink" type="button" title="Link plakken" aria-label="Link plakken"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h13v14H7zM4 16H3V3h13v1"/></svg><span>Plakken</span></button></div><button class="primary" id="generate">Maak clips <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17M14 6l6 6-6 6"/></svg></button></div>
  <button id="archiveLink" type="button" hidden>Stuk van deze uitzending kiezen</button>
+ <details id="linkActions" hidden><summary>Bronlink bewaren of een bestand koppelen</summary>
+  <p>Een bronlink bewaren downloadt geen video.</p>
+  <label class="inline"><input id="sourceConsent" type="checkbox" autocomplete="off"> Toestemming voor lokaal opslaan en bewerken bevestigd. Dit zegt niets over publicatierechten.</label>
+  <div class="actions"><button type="button" id="saveLink">Bronlink bewaren</button><button type="button" id="attachSource">Eigen bestand aan link koppelen</button></div>
+  <p id="linkStatus" role="status"></p>
+ </details>
  <span id="downloadStatus" role="status"></span><div id="recognized" role="status"></div><div id="platformPreview"></div>
 <details id="intakeOptions"><summary>Zelf instellen of knippen</summary><button type="button" id="downloadUrl">Downloaden</button><button id="prepareLink" type="submit">Alleen importeren en zelf bewerken</button><div id="options" class="grid"><label>Doel<select id="cvTarget"><option value="">Beide platforms</option><option value="tiktok">TikTok</option><option value="youtube">YouTube Shorts</option></select></label>
-<label>Selectie<select id="selection"><option value="auto">Automatisch</option><option value="3">Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option><option value="all">Alle boven minimumscore</option></select></label>
+<label>Aantal clips<select id="selection"><option value="auto">Automatisch</option><option value="1">De beste clip</option><option value="3">Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option><option value="all">Alle boven minimumscore</option></select></label>
+<label>Momenten<select id="momentChoice"><option value="mixed">Meespelen, spanning en humor</option><option value="funny">Alleen humor</option><option value="any">Alle momenten</option></select></label>
 <label>Minimumscore<input id="threshold" type="number" min="0" max="100" value="25"></label>
 <label>Clipduur<select id="duration"><option value="story" selected>Automatisch per moment</option><option value="compact">Extra kort</option><option value="auto">Automatisch op inhoud</option><option>10-15</option><option>15-30</option><option>30-60</option><option>60-90</option><option>90-180</option><option value="custom">Eigen streefduur</option><option>30</option><option>15</option><option>45</option><option>60</option><option>90</option></select></label>
 <label hidden id="customSeconds">Streefduur (s)<input id="customClipSeconds" type="number" value="30" min="5" max="180"></label><label>Montage<select id="preset"><option value="context">Auto Clips</option><option value="speaker">Active Speaker · spreker volgen</option><option value="viral-streamer" selected>CLAUGH</option><option value="auto">Automatisch herkadreren</option><option value="gaming">Gaming</option><option value="podcast">Podcast</option><option value="talking">Talking Head</option><option value="reaction">Reaction</option><option value="funny">Funny Moments</option><option value="clean">Clean Viral</option></select></label>
 <label>Taal<select id="language"><option value="auto">Automatisch</option><option value="nl">Nederlands</option><option value="en">Engels</option></select></label>
 <label>Transcriptie<select id="asr"><option value="yes">Whisper</option><option value="no">Uit</option></select></label>
+<label>Ondertitelstijl<select id="styleChoice"><option value="bold">Krachtig</option><option value="minimal">Compact</option></select></label>
 </div></details></form>
 <form id="import">
  <input type="hidden" name="reuse" value="yes">
@@ -173,17 +181,23 @@
 <div id="recovery" hidden><a target="_blank" rel="noreferrer">Origineel openen</a> <button type="button">Opnieuw proberen</button> <button type="button">Eigen bestand kiezen</button></div>
 </header>
 <section class="panel prepare" id="prepare" hidden>
- <div><h2>Bronvideo</h2><video controls playsinline preload="metadata" id="originVideo"></video><h3 id="originName"></h3><p id="originInfo"></p><div id="directActions" class="actions"></div><p id="originError" role="alert"></p></div>
- <div><h2>Automatische hoogtepunten</h2>
+ <div><div class="heading"><h2>Bronvideo</h2><a href="#home">Andere video kiezen</a></div><video controls playsinline preload="metadata" id="originVideo"></video><h3 id="originName"></h3><p id="originInfo"></p><p id="originError" role="alert"></p></div>
+ <div><h2>Wat wil je maken?</h2>
+ <p>De video staat in <button type="button" id="savedSource">Mijn clips › Bronvideo’s</button>. Je kunt hier stoppen of verdergaan.</p>
+ <button class="primary" type="button" id="createSet">Maak clips</button>
+ <details id="prepareOptions"><summary>Zelf instellen</summary>
  <div class="modes"><button data-preset="viral-streamer" aria-pressed="true"><strong>Gameplay + facecam</strong>Camera boven, actie midden. Zonder camera blijft het hele beeld zichtbaar.</button><button data-preset="context" aria-pressed="false"><strong>Volledig + blur</strong>Scherp middenbeeld met meebewegende achtergrond.</button>
  <button data-preset="speaker" aria-pressed="false"><strong>Spreker volgen</strong>Volgt gezichten en toont bij twijfel meer beeld.</button></div>
  <div id="prepareControls"></div><p id="chosen"></p>
- <button id="openCinematic" type="button">Cinematic Beat Edit openen</button>
- <button id="openWatermark" type="button">Watermerk bewerken</button>
- <label>Ondertitelstijl<select id="styleChoice"><option value="bold">Krachtig</option><option value="minimal">Compact</option></select></label>
  <div id="sampleText">Dit is <mark>het</mark> moment</div>
  <small id="wordHint"></small>
- <button id="createSet">Clips genereren</button></div>
+ </details>
+ <h3>Zelf knippen</h3><div id="directActions" class="actions"></div>
+ <button id="wholeSource" type="button">Hele video met titel en ondertitels</button>
+ <details><summary>Meer bewerkingen</summary>
+ <button id="openCinematic" type="button">Cinematic Beat Edit openen</button>
+ <button id="openWatermark" type="button">Watermerk bewerken</button>
+ </details></div>
 </section>
 <div id="importProgress" aria-live="polite"></div><p><a href="#queue">Bekijk alle taken →</a></p></section>
 <section id="home" class="view">
@@ -320,7 +334,7 @@
   </div>
   <aside class="studioPane inspector"><h2>Montage</h2>
    <fieldset id="studioSettings" disabled><div id="hvQuick">
-<div id="shortFromDraft" hidden><small>Je bewerkt een eigen montage.</small><button type="button" class="primary">Maak een Short</button></div><button type="button" id="hvApply">CLAUGH-stijl toepassen</button>
+<div id="shortFromDraft" hidden><small>Je bewerkt een eigen montage.</small><button type="button" class="primary">Meer clips uit deze video</button></div><button type="button" id="hvApply">CLAUGH-stijl toepassen</button>
 <div id="hvFrame"><div id="camOrder" role="group" aria-label="Positie facecam">
 <small>Facecam</small><button type="button" data-cam-order="top">Boven</button><button type="button" data-cam-order="bottom">Onder</button></div>
 <small id="camNote"></small>
@@ -600,9 +614,9 @@
  </div>
 </section>
 </main><dialog id="addClip" aria-labelledby="addHeading">
-<div class="heading"><h2 id="addHeading">Zelf clip toevoegen</h2><button id="leaveClip">Sluiten</button></div>
-<form id="checkClip"><label>Plak een YouTube- of TikTok-link<input required id="clipLink"></label>
-<div class="actions"><button type="button" id="clipPaste">Plakken</button><button>Voorbeeld bekijken</button></div></form>
+<div class="heading"><h2 id="addHeading">Bron bekijken</h2><button id="leaveClip">Sluiten</button></div>
+<form id="checkClip"><label>Bronlink<input required readonly id="clipLink"></label>
+<div class="actions"><button>Voorbeeld vernieuwen</button></div></form>
 <label id="clipDrop">Kies een video of sleep deze hierheen<input id="clipFile" type="file" accept="video/*"></label>
 <div id="clipSample"></div><p role="status" id="clipNote"></p><div class="actions" id="clipChoices"></div></dialog><script src="/queue.js"></script><script defer src="/selection-review.js"></script>
 <script src="/app.js"></script><script src="/five.js" defer></script><script src="/title-reference.js"></script><script src="/studio-captions.js"></script><script src="/framing.js"></script><script src="/quick.js"></script><script src="/learning.js"></script><script src="/batch.js"></script><script src="/youtube-radar.js"></script><script src="/cut-order.js"></script><script src="/preview-layout.js"></script><script src="/editor.js"></script>

@@ -24,21 +24,22 @@
   if(!list.querySelector('[value="'+id+'"]'))list.add(new Option(title,id));
  }
  const duration=document.querySelector('#duration');
- duration.onchange=()=>{document.querySelector('#customSeconds').hidden=duration.value!=='custom'};
+ duration.onchange=()=>{
+  const field=document.querySelector('#customClipSeconds');
+  field.disabled=document.querySelector('#customSeconds').hidden=duration.value!=='custom';
+  field.required=!field.disabled;
+ };
+ duration.onchange();
  const count=document.querySelector('#selection');
- for(let i=1;i<=30;i++)if(![3,5,10].includes(i))count.add(new Option('Top '+i,i));
- for(const s of [10,20,120,150,180])duration.add(new Option(s,s));
+ for(let i=2;i<=30;i++){
+  if([...count.options].some(o=>o.value===String(i)))continue;
+  count.add(new Option('Top '+i,i),[...count.options].find(o=>Number(o.value)>i||o.value==='all')||null);
+ }
+ for(const s of [10,20,120,150,180])if(![...duration.options].some(o=>o.value===String(s)))duration.add(new Option(s,s));
  const upload=document.querySelector('#import');
  upload.addEventListener('dragover',ev=>{ev.preventDefault();upload.classList.add('dropping')});
  upload.addEventListener('dragleave',()=>upload.classList.remove('dropping'));
  upload.addEventListener('drop',()=>upload.classList.remove('dropping'));
- const params=document.querySelector('#options'),prepare=document.querySelector('#prepareControls');
- function placeOptions(){
-  const details=document.querySelector('#linkForm details');
-  const preparing=!document.querySelector('#prepare').hidden;
-  details.hidden=false; (preparing?prepare:details).append(params);
- }
- if(window.MutationObserver)new window.MutationObserver(placeOptions).observe(document.querySelector('#prepare'),{attributes:true,attributeFilter:['hidden']});
  const sample=document.querySelector('#sampleClip'),player=document.querySelector('#samplePlayer'),notice=document.querySelector('#sampleStatus');
  let sampleUrl,controller;
  function clearSample(){

@@ -2049,10 +2049,15 @@ app.patch('/api/clips/:id',(req,res)=>{
  const moved=require('./lib/versions').clockChanged(c,next);
  const protectedTrack=require('./public/versions').trackRestriction(c,input.stageTrack===null?{...next,stageTrack:null}:next,c,moved);
  if(protectedTrack)return res.status(409).json({error:protectedTrack});
+ const cameraLocked=c.locks?.camera&&next.locks.camera;
+ if(cameraLocked&&next.layout!==(c.layout??'fit'))return res.status(409).json({error:'Ontgrendel eerst de camera bij Versies om de beeldindeling te wijzigen.'});
  if(moved||c.stageTrack&&(next.layout!=='track'||input.stageTrack===null)){delete next.tracking;delete next.stageTrack}
  if(input.stageTrack!=null&&next.layout==='track'&&!(moved&&JSON.stringify(input.stageTrack)===JSON.stringify(c.stageTrack))){
-  const track=require('./lib/editor').stageTrack(input.stageTrack,durationOf({segments})/options.speed);
+  const {stageTrack}=require('./lib/editor'),duration=durationOf({segments})/options.speed;
+  const track=stageTrack(input.stageTrack,duration);
   if(!track)return res.status(400).json({error:'Ongeldige volgpunten.'});
+  if(cameraLocked&&!require('node:util').isDeepStrictEqual(track,stageTrack(c.stageTrack,duration)))
+   return res.status(409).json({error:'Ontgrendel eerst de camera bij Versies om de volgpunten te wijzigen.'});
   next.tracking=next.stageTrack=track;
  }
  if(c.camera&&['cropX','cropY','zoom'].some(k=>Number.isFinite(input[k])&&input[k]!== (c[k]??(k==='zoom'?1:.5))))delete next.camera;

@@ -5,6 +5,11 @@
  const {video,canvas}=editor,stage=document.getElementById('previewStage');
  const panel=document.createElement('details'),guide=document.createElement('div');
  const legacy=document.getElementById('hvFrame'),legacyCrop=document.getElementById('adjustCam').closest('details');
+ const layoutChoice=document.querySelector('[data-setting="layout"]'),layoutHint=document.createElement('small');
+ const cameraChoices=[layoutChoice,...legacy.querySelectorAll('[data-side],[data-cam-order]'),document.getElementById('adjustCam')];
+ layoutHint.textContent='Ontgrendel de camera bij Versies om de beeldindeling te wijzigen.';
+ layoutHint.hidden=true;
+ layoutChoice.after(layoutHint);
  const names={camera:'Facecam',gameplay:'Spel / beeld'};
  const by=id=>panel.querySelector('#'+id);
  const fields=[['x','Links',0,1080],['y','Boven',0,1920],['w','Breedte',64,1080],['h','Hoogte',64,1920],
@@ -229,7 +234,8 @@
    let corner='';
    if(selected&&!guide.hidden)corner=handle(state.layers[selected],at);
    const target=corner?selected:['camera','gameplay'].find(k=>{
-    const p=state.layers[k];
+    // Keep handles on the editable frame, but let clicks through its transparent margins.
+    const layer=state.layers[k],p=layer.fit?F.placed(layer,state.ratio):layer;
     return !p.hidden&&at.x>=p.x&&at.x<=p.x+p.w&&at.y>=p.y&&at.y<=p.y+p.h;
    });
    if(!target){deselect();return;}
@@ -278,6 +284,9 @@
   apply({[selected]:transform(state.layers[selected],...delta,'',by('frameAction').value==='pan')});
  });
  window.addEventListener('cv-editor-paint',()=>{
+  const cameraLocked=Boolean(editor.activeDraft()?.locks?.camera);
+  for(const control of cameraChoices)control.disabled=cameraLocked;
+  layoutHint.hidden=!cameraLocked;
   if(state?.clip.id!==editor.currentClip()?.id){
    state=null;deselect();drag=null;panel.open=false;
    by('frameTools').hidden=true;message('Open de bewerkte video om de positie aan te passen.');

@@ -4,7 +4,8 @@ const {captionsFor,claughCaptions,editCaption,estimateCaption,montageCaptions}=r
 const sentence='Take a card';
 const words=sentence.split(' ').map((text,i)=>({text,start:i/2,end:(i+1)/2}));
 const cue={start:0,end:1.5,text:sentence,words};
-const clip={...claughCaptions,start:0,end:2,captions:[cue]};
+// Existing projects retain the original reveal. New projects use focus.
+const clip={...claughCaptions,captionFlow:'reveal',start:0,end:2,captions:[cue]};
 const plain=text=>text.replace(/\{[^}]*\}/g,'').replace(/\\N/g,' ');
 
 test('one spoken word in yellow, invisible future words reserve the final two rows',()=>{
@@ -164,4 +165,64 @@ test('libass keeps the first spoken word still and the second line invisible unt
   assert.ok(Math.abs(mask[0]-firstWord[0][0])<2);
   assert.ok(Math.abs(mask.length-firstWord[0].length)<20);
  }
+});
+
+test('new CLAUGH captions keep the group still and change only the spoken word, never a future or previous word',()=>{
+ const {preview,ass}=captionsFor({...clip,...claughCaptions});
+ assert.equal(claughCaptions.captionFlow,'focus');
+ assert.equal(claughCaptions.color,'FFFFFF');
+ assert.equal(claughCaptions.accent,'FFF400');
+ assert.equal(preview.length,3);
+ assert.ok(!ass.includes('\\alpha&HFF&'));
+ for(const [i,event] of preview.entries()){
+  assert.equal(plain(event.text),'TAKE A CARD');
+  assert.equal(event.reserve,undefined);
+  assert.deepEqual([event.from,event.to],[i/2,(i+1)/2]);
+  assert.ok(ass.includes(event.text));
+  assert.deepEqual([...event.text.matchAll(/\{\\1c&H00F4FF&\}([^{}]+)\{\\1c\}/g)].map(m=>m[1]),[words[i].text.toUpperCase()]);
+ }
+ const saved={...clip};delete saved.captionFlow;
+ assert.deepEqual(captionsFor(saved).preview,captionsFor(clip).preview);
+});
+
+test('colored words never start early at a fractional onset, even across a pause',()=>{
+ const spoken=[{text:'Look',start:5.104,end:5.27},{text:'at',start:5.377,end:5.5},{text:'this',start:5.5,end:5.778}];
+ const caption={start:5,end:5.9,text:'Look at this',words:spoken,timing:'aligned'};
+ const {preview}=captionsFor({...claughCaptions,start:5,end:6,captions:[caption]});
+ assert.ok(preview.every(e=>plain(e.text)==='LOOK AT THIS'));
+ assert.equal(preview[0].text.includes('\\1c'),false);
+ const colored=preview.filter(e=>e.text.includes('\\1c'));
+ assert.deepEqual(colored.map(e=>e.from),[.11,.38,.50]);
+ assert.equal(colored[0].to,.27);
+ assert.ok(preview.some(e=>e.from===.27&&e.to===.38&&!e.text.includes('\\1c')));
+ assert.ok(preview.every((e,i)=>e.to>e.from&&(!i||preview[i-1].to<=e.from)));
+ assert.equal(preview.at(-1).text.includes('\\1c'),false);
+});
+
+test('unsupported guesses stay white, correcting a single word enables that word only',()=>{
+ const raw=estimateCaption({start:0,end:1.5,text:sentence});
+ const render=c=>captionsFor({...clip,...claughCaptions,captions:[c]});
+ const result=render(raw);
+ assert.equal(plain(result.preview[0].text),'TAKE A CARD');
+ assert.ok(result.preview.every(e=>!e.text.includes('\\1c')));
+ assert.match(result.warnings.join(' '),/blijven wit/);
+ const revised=editCaption(raw,'start',.54,1);
+ assert.equal(render(revised).preview.filter(e=>e.text.includes('\\1c')).length,1);
+ assert.equal(render(revised).preview.find(e=>e.text.includes('\\1c')).from,.54);
+ const mixed={...cue,words:words.map((w,i)=>({...w,estimated:i===1}))};
+ const actions=render(mixed).preview.filter(e=>e.text.includes('\\1c'));
+ assert.deepEqual(actions.map(e=>e.from),[0,1]);
+ assert.equal(render({...cue,words:undefined}).preview[0].text.includes('\\1c'),false);
+});
+
+test('focus respects per-word emphasis, color and explicit phrase boundaries',()=>{
+ const separate=editCaption(cue,'breakBefore',true,1);
+ const manual=editCaption(separate,'emphasis',false,2);
+ const {preview}=captionsFor({...clip,...claughCaptions,accent:'00FF11',captions:[manual]});
+ assert.deepEqual(preview.map(e=>plain(e.text)),['TAKE','A CARD','A CARD']);
+ assert.deepEqual(preview.map(e=>e.text.includes('11FF00')),[true,true,false]);
+ const {studioOptions}=require('../lib/editor');
+ assert.equal(studioOptions({captionFlow:'focus'},clip).captionFlow,'focus');
+ assert.equal(studioOptions({captionFlow:'other'},clip).captionFlow,'reveal');
+ assert.equal(require('../lib/versions').snapshot({...clip,captionFlow:'focus'}).captionFlow,'focus');
 });

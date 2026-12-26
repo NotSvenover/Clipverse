@@ -21,7 +21,7 @@ const {app,db}=require('./server');
 const server=app.listen(0,'127.0.0.1',()=>console.log('READY '+server.address().port));
 process.stdin.resume();
 process.stdin.once('end',()=>{server.closeAllConnections();server.close(()=>{db.close();process.exit(0)})});
-setTimeout(()=>process.exit(1),90000).unref();
+setTimeout(()=>process.exit(1),150000).unref();
 """
 
 
@@ -45,7 +45,7 @@ def fixture(api):
             dict(start=2.5, end=4.5, text='Try this one.')]
     saved = api.patch('/api/clips/' + clip_id, data=dict(
         revision=1, start=0, end=5, segments=[dict(start=0, end=5)], layout='blur',
-        captions=cues, captionStyle='claugh', captionFont='Arial Black',
+        captions=cues, captionStyle='claugh', captionFlow='reveal', captionFont='Arial Black',
         captionSize=100, wordsPerGroup=4, emphasis=True, accent='FFF400',
         outputRatio='9:16', hookEnabled=False, titleMode='none'))
     assert saved.ok, saved.text()
@@ -117,6 +117,63 @@ def exercise(page, api, clip_id, words):
           return [white,yellow];
         }""")
 
+    # Upgrade a legacy clip explicitly and compare canvas and actual encoded pixels.
+    flow = page.locator('[data-setting="captionFlow"]')
+    assert flow.input_value() == 'reveal'
+    for _ in range(3):
+        collapsed = flow.locator('xpath=ancestor::details[not(@open)]/summary')
+        if not collapsed.count():
+            break
+        collapsed.first.click()
+    flow.select_option('focus')
+    page.wait_for_function("cvEditor.activeDraft().captionFlow==='focus'")
+    timeline = rendered()['preview']
+    assert all(not e.get('reserve') for e in timeline), timeline
+    times = [.4, .8, 1.2, 1.6]
+    for at in times:
+        white, yellow = colors(at)
+        assert white > 100 and yellow > 100, (at, white, yellow)
+    save()
+    stored = api.get('/api/state').json()['clips'][0]
+    assert stored['captionFlow'] == 'focus'
+    request = api.post('/api/clips/'+clip_id+'/export', data=dict(revision=stored['revision']))
+    assert request.ok, request.text()
+    for _ in range(140):
+        state = api.get('/api/state').json()
+        job = next(item for item in state['jobs'] if item['id']==request.json()['id'])
+        assert job['status'] in ['running','queued','done'], job.get('error')
+        if job['status']=='done':
+            break
+        page.wait_for_timeout(250)
+    else:
+        raise AssertionError('Export did not finish')
+    movie = OUT / 'api' / 'exports' / state['clips'][0]['export']['file']
+    assert movie.is_file()
+    locations = []
+    for at in times:
+        frame = subprocess.run([str(ROOT/'data/tools/ffmpeg.exe'), '-nostdin', '-loglevel', 'error',
+                                '-ss',str(at),'-threads','1','-i',str(movie),'-frames:v','1',
+                                '-filter_threads','1','-vf','scale=360:640','-pix_fmt','rgb24',
+                                '-f','rawvideo','pipe:1'], check=True, stdout=subprocess.PIPE,
+                               creationflags=FLAGS, timeout=15).stdout
+        assert len(frame)==360*640*3
+        whites = 0
+        hot = []
+        for i in range(0,len(frame),3):
+            r,g,b = frame[i:i+3]
+            if min(r,g)>170:
+                if b>180:
+                    whites+=1
+                elif b<80:
+                    hot.append((i//3%360,i//1080))
+        assert whites>40 and len(hot)>40, (at,whites,len(hot))
+        locations.append(tuple(round(sum(vals)/len(hot)) for vals in zip(*hot)))
+    assert len(set(locations))==4, locations
+    print('Active word centres in the rendered MP4 at',times,locations)
+    page.reload(wait_until='networkidle')
+    panel()
+    assert flow.input_value() == 'focus'
+    assert rendered()['preview']==timeline
     expand(row)
     assert row.locator('.cueWord').count() == 4
     enter(field('speaker'), 'Dana')
@@ -202,7 +259,7 @@ def run():
         base = 'http://127.0.0.1:' + str(int(line.split()[1]))
         with sync_playwright() as pw:
             browser = pw.chromium.launch(channel='msedge', headless=True,
-                                         args=['--disable-background-networking', '--mute-audio'])
+                                         args=['--disable-background-networking', '--mute-audio', '--disable-gpu'])
             try:
                 context = browser.new_context(base_url=base, viewport=dict(width=1440, height=900))
                 context.route('**/*', lambda route: route.continue_()

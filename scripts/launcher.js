@@ -50,6 +50,7 @@ async function startWorker() {
    studio = require('../server');
    await studio.startManaged({
     installation, instance, updating: process.env.CLIPVERSE_WORKER_UPDATING === '1',
+    previousInstance: process.env.CLIPVERSE_PREVIOUS_WORKER,
     connected: () => !supervisor.destroyed,
     shutdown: () => {
      // restartControl has drained API work. A stalled browser socket can still block close.
@@ -121,13 +122,14 @@ async function launch({open = false} = {}) {
   control.close();
   lock.close();
  }
- function start(restarting = false) {
+ function start(previous = '') {
+  const restarting = Boolean(previous);
   const instance = randomUUID();
   try {
    child = spawn(process.execPath, [__filename, '--worker'], {
     cwd: root, windowsHide: true, stdio: 'inherit',
     env: {...process.env, CLIPVERSE_WORKER_INSTANCE: instance, CLIPVERSE_CONTROL_PORT: String(control.address().port),
-     CLIPVERSE_WORKER_UPDATING: restarting ? '1' : '0'}
+     CLIPVERSE_PREVIOUS_WORKER: previous, CLIPVERSE_WORKER_UPDATING: restarting ? '1' : '0'}
    });
   } catch (error) {
    release();
@@ -152,7 +154,7 @@ async function launch({open = false} = {}) {
   child.once('error', error => console.error('CLIPVERSE kon niet starten:', error.message));
   child.once('close', code => {
    alive = false;
-   if (!closing && code === exitForUpdate) start(true);
+   if (!closing && code === exitForUpdate) start(instance);
    else {
     release();
     if (!closing) process.exitCode = code ?? 1;

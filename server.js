@@ -65,6 +65,7 @@ const {presets,presetSettings}=require('./lib/short-presets');
 const finishing=require('./lib/finishing');
 const storyTools=require('./lib/story-tools');
 const app=express();
+const monitorResume=require('./lib/monitor-resume');
 let ready=true, lifecycle;
 app.use('/api',(req,res,next)=>ready?next():res.status(503).json({error:'CLIPVERSE herstelt de opgeslagen taken. Probeer het zo opnieuw.'}));
 const restart=require('./lib/update-restart').restartControl(app,{
@@ -1889,7 +1890,7 @@ async function monitorStream(monitor,signal,opening){
     lease?.release?.();
     timeline?.close();
     if(acquired&&broadcasts.get(acquired)===monitor.id)broadcasts.delete(acquired);
-    if(signal.aborted)monitor.enabled=false;
+    if(signal.aborted&&(!monitor.watchlist||signal.reason!==restartReason))monitor.enabled=false;
     monitor.bufferSeconds=0;save('monitor',monitor);
     if(dir&&!liveRetention.protects(dir))await removeScratch(rolling,dir);
    }
@@ -1897,7 +1898,7 @@ async function monitorStream(monitor,signal,opening){
   }
  }catch(error){if(!active.aborted)throw error;}
  finally{clock.close();}
- monitor.enabled=false;
+ if(!monitor.watchlist||signal.reason!==restartReason)monitor.enabled=false;
  status(signal.aborted?'stopped':'done',signal.aborted?'Monitoring gestopt.':'Monitoringduur verstreken.');
 }
 function interruptForRestart(){
@@ -1907,7 +1908,8 @@ function interruptForRestart(){
   if(controller.signal.aborted)continue;
   const m=get(id,'monitor');
   // The group poller will reclaim its own channels on a managed restart.
-  if(m&&!(m.groupRun&&m.minutes==null))save('restart-monitor',{id:'resume-'+id,monitorId:id,until:m.resumeUntil??(m.minutes==null?null:m.startedAt+m.minutes*60000)});
+  const ticket=m&&monitorResume.ticket(m,lifecycle?.instance);
+  if(ticket)save('restart-monitor',ticket);
   controller.abort(restartReason);
  }
  for(const controller of controllers.values())controller.abort(restartReason);
@@ -1916,7 +1918,7 @@ const restartReason=new Error('Herstart aangevraagd');
 function launchMonitor(monitor,opening){
  const controller=new AbortController();
  monitors.set(monitor.id,controller);
- monitor.startedAt=Date.now();delete monitor.finishedAt;
+ monitor.startedAt=Date.now();delete monitor.finishedAt;delete monitor.resumeOnce;
  monitorStatus(monitor,'connecting','Verbinding met de stream controleren.');
  void monitorStream(monitor,controller.signal,opening).catch(error=>{
   monitor.enabled=false;monitorStatus(monitor,'failed',error.message);
@@ -1927,7 +1929,7 @@ function launchMonitor(monitor,opening){
 }
 function restoreWatchlist(){
  if(restart.stopping()||!ingest.hasTool())return;
- for(const monitor of all('monitor').filter(item=>item.watchlist&&item.enabled||item.resumeUntil)){
+ for(const monitor of all('monitor').filter(item=>item.watchlist&&item.enabled||item.resumeUntil||item.resumeOnce)){
   if(monitors.has(monitor.id))continue;
   if(monitor.resumeUntil&&monitor.resumeUntil<=Date.now()){delete monitor.resumeUntil;monitorStatus(monitor,'done','Monitoringduur verstreken.');continue;}
   if(monitors.size>=settings.channels)break;
@@ -1943,7 +1945,7 @@ app.post('/api/monitors',(req,res)=>{
  if(typeof watchlist!=='boolean'||watchlist&&(match.kind!=='channel'||minutes!==null)){
   return res.status(400).json({error:'Een volglijst gebruikt een kanaallink en loopt totdat je stopt.'});
  }
- const existing=all('monitor').find(m=>m.url===match.url&&(monitors.has(m.id)||m.enabled||m.resumeUntil>Date.now()));
+ const existing=all('monitor').find(m=>m.url===match.url&&(monitors.has(m.id)||m.enabled||m.resumeOnce||m.resumeUntil>Date.now()));
  if(existing)return res.status(409).json({error:'Dit kanaal wordt al gemonitord of staat ingeschakeld in de volglijst.'});
  if(monitors.size>=settings.channels&&!watchlist&&minutes===null)return res.status(409).json({error:'Alle opnameplekken zijn bezet. Kies een vaste duur om in de wachtrij te komen of gebruik een kanaallink voor de volglijst.'});
  const saved=watchlist&&all('monitor').find(m=>m.url===match.url&&m.watchlist);
@@ -1988,8 +1990,10 @@ app.post('/api/monitors/:id/chat',(req,res)=>{
 });
 app.post('/api/monitors/:id/stop',(req,res)=>{
  const monitor=get(req.params.id,'monitor'),controller=monitors.get(req.params.id);
- if(!monitor||(!controller&&!monitor.enabled&&!monitor.resumeUntil))return res.sendStatus(404);
- liveFive.exclude(monitor);monitor.enabled=false;delete monitor.resumeUntil;
+ if(!monitor)return res.sendStatus(404);
+ const hadTicket=db.prepare("DELETE FROM records WHERE kind='restart-monitor' AND id=?").run('resume-'+monitor.id).changes;
+ if(!controller&&!monitor.enabled&&!monitor.resumeUntil&&!monitor.resumeOnce&&!hadTicket)return res.sendStatus(404);
+ liveFive.exclude(monitor);monitor.enabled=false;delete monitor.resumeUntil;delete monitor.resumeOnce;
  monitorStatus(monitor,controller?'stopping':'stopped','Monitoring gestopt.');
  controller?.abort();res.json(monitor);
 });
@@ -2648,13 +2652,12 @@ async function recoverState(updating){
  }
  for(const monitor of all('monitor')){
   const pending=get('resume-'+monitor.id,'restart-monitor');
-  if(pending){
-   if(pending.until===null)monitor.enabled=monitor.watchlist=true;
-   else monitor.resumeUntil=pending.until;
-   monitorStatus(monitor,'waiting','Opnieuw verbinden na herstart.');
-   db.prepare("DELETE FROM records WHERE kind='restart-monitor' AND id=?").run(pending.id);
-  }else if(monitor.enabled&&monitor.watchlist)monitorStatus(monitor,'waiting','Wacht op een vrij monitoringslot.');
-  else if(['connecting','live','offline','reconnecting','stopping','paused'].includes(monitor.status)){
+  const action=monitorResume.restore(monitor,pending,updating&&lifecycle?.previousInstance);
+  if(pending)db.prepare("DELETE FROM records WHERE kind='restart-monitor' AND id=?").run('resume-'+monitor.id);
+  if(action==='handoff')monitorStatus(monitor,'waiting','Opnieuw verbinden na herstart.');
+  else if(action==='watchlist')monitorStatus(monitor,'waiting','Wacht op een vrije opnameplek.');
+  else if(action==='expired')monitorStatus(monitor,'done','Monitoringduur verstreken.');
+  else if(action==='interrupted'){
    monitor.enabled=false;
    monitor.finishedAt=Date.parse(monitor.updated)||Date.now();
    monitorStatus(monitor,'interrupted','Applicatie herstart.');

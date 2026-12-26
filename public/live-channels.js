@@ -12,11 +12,11 @@
  function groupTiming(){
   if(!group||failures||Date.now()-lastGood>20000)return {unknown:true};
   if(!active())return {};
-  const end=group.untilShutdown?'tot de pc uitgaat':'tot '+new Date(group.until).toLocaleString('nl-NL',{dateStyle:'short',timeStyle:'short'});
+  const end=group.untilShutdown?'tot je de studio afsluit of de pc uitgaat':'tot '+new Date(group.until).toLocaleString('nl-NL',{dateStyle:'short',timeStyle:'short'});
   return {end,run:group.run,until:group.until};
  }
  function requestedDuration(){
-  if(duration.value==='session')return 'tot de pc uitgaat';
+  if(duration.value==='session')return 'tot je de studio afsluit of de pc uitgaat';
   if(duration.value==='')return 'tot handmatig stoppen';
   const minutes=duration.value==='custom'?Number(custom.value):Number(duration.value);
   return minutes===1?'1 minuut':minutes+' minuten';
@@ -46,6 +46,7 @@
    !youtube&&timing.unknown?'De groepsduur wordt voor het toevoegen gecontroleerd.':
    adding?'De huidige groep loopt '+timing.end+'. De gekozen duur ('+requestedDuration()+') geldt alleen voor een nieuwe sessie. De groepsinstellingen blijven gelijk.':
    youtube?'Je volgt deze YouTube-link apart van de Twitch-groep.':
+   duration.value==='session'?'De groep loopt door bij een update. Bij afsluiten van de studio of de pc stopt de groep.':
    duration.value===''?'Eén kanaal blijft op je volglijst staan tot je het stopt.':'Scheid Twitch-namen met een komma of plak één YouTube-link.';
  }
  function open(){
@@ -107,7 +108,7 @@
   el('previous5').hidden=on||!s.names.length;
   el('previous5').textContent=s.run===undefined?'Suggesties':'Vorige groep';
   el('stop5').hidden=!on;
-  el('status5').textContent=(on?(s.untilShutdown?'Actief tot pc uitgaat':'Groep tot '+new Date(s.until).toLocaleString('nl-NL',{dateStyle:'short',timeStyle:'short'}))+' · ':'')+'Maximaal '+s.limit+' gelijktijdige opnames';
+  el('status5').textContent=(on?(s.untilShutdown?'Actief tot je de studio of pc afsluit':'Groep tot '+new Date(s.until).toLocaleString('nl-NL',{dateStyle:'short',timeStyle:'short'}))+' · ':'')+'Maximaal '+s.limit+' gelijktijdige opnames';
   choice();
   const network=s.network;
   el('liveNetwork5').hidden=!network;

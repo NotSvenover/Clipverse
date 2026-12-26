@@ -8,7 +8,9 @@
  const labels={unknown:'Onbekend',noNotice:'Geen melding gezien',restricted:'Beperkt',eligible:'Expliciet geschikt',pending:'In behandeling',none:'Geen bezwaar',denied:'Afgewezen',granted:'Toegekend',public:'Openbaar en verwerkt',private:'Niet openbaar',processing:'In verwerking',account:'Account',post:'Publicatie',approve:'Goed',reject:'Afgekeurd',youtube:'YouTube Shorts',tiktok:'TikTok'};
  const fmt=n=>n==null?'—':Number(n).toLocaleString('nl-NL',{maximumFractionDigits:2});
  const date=at=>at?new Date(at).toLocaleString('nl-NL'):'—';
- const title=p=>[labels[p.platform],p.title,'v'+p.revision,p.video].filter(Boolean).join(' · ');
+ metrics.feedShare='Aandeel uit Shorts-feed (%)';
+ const version=p=>p.withoutExport?'Zonder export':'v'+p.revision;
+ const title=p=>[labels[p.platform],p.title,version(p),p.video!==p.title?p.video:null].filter(Boolean).join(' · ');
  const label=k=>metrics[k]||(actions[k]+' per 1.000');
  let host;
  function node(tag,parent,text,cls){
@@ -119,25 +121,60 @@
  function reviewLine(box,r){
   node('p',box,[title(r),date(r.at),'Verhaal '+labels[r.story],'Montage '+labels[r.edit],r.correction].filter(Boolean).join(' · '));
  }
+ function storyFields(f){
+  const info=grid(fold(f,'Verhaal en vergelijkingsgroep'));
+  for(const [k,l] of Object.entries({creator:'Maker',topic:'Onderwerp',format:'Format',slot:'Tijdvak',variant:'Openingsvariant',firstLine:'Eerste zin',firstFrame:'Eerste beeld',setup:'Aanloop (s)',reveal:'Onthulling (s)',reaction:'Reactie (s)'}))field(info,k,l,['setup','reveal','reaction'].includes(k)?'number':'text');
+  return info.parentElement;
+ }
+ function exportOptions(data){
+  return data.clips.filter(c=>c.stamp).map(c=>[c.clipId,title(c)+' · '+date(c.created)]);
+ }
+ function attach(data,p){
+  const d=dialog('Export koppelen'),f=node('form',d);
+  node('p',f,title(p)+' · '+date(p.publishedAt));
+  node('p',f,'Kies de exacte montage van deze publicatie. Alle eerdere metingen blijven bewaard. Je kunt deze koppeling daarna niet wijzigen.');
+  field(f,'clipId','Gepubliceerde export',[['','Kies de juiste versie'],...exportOptions(data)],true);
+  storyFields(f);
+  submit(d,f,'attach',input=>{
+   const chosen=data.clips.find(c=>c.clipId===input.clipId);
+   return {...input,platform:p.platform,video:p.video,postId:p.id,revision:chosen.revision,stamp:chosen.stamp};
+  });
+ }
+ function videoId(raw,platform){
+  const value=raw.trim();
+  if(!value.includes('/'))return value;
+  const url=new URL(value),host=url.hostname.replace(/^(www|m|studio)\./,'');
+  if(platform==='youtube'){
+   if(host==='youtu.be')return url.pathname.slice(1).split('/')[0];
+   if(host==='youtube.com')return url.pathname==='/watch'?url.searchParams.get('v'):url.pathname.match(/^\/(?:shorts|video)\/([\w-]{11})(?:\/|$)/)?.[1];
+  }else if(host==='tiktok.com')return url.pathname.match(/\/video\/(\d{15,22})(?:\/|$)/)?.[1];
+  throw Error('Controleer de link en het gekozen platform.');
+ }
  function measurement(data,p,existing){
   const d=dialog(p?'Meting toevoegen':'Koppel een publicatie');
   const f=node('form',d);
   let clip,platform;
   if(p)node('p',f,title(p));
   else{
-   const available=data.clips.filter(c=>c.stamp);
-   if(!available.length){node('p',f,'Exporteer eerst de juiste clipversie.');button(f,'Naar Mijn clips',()=>{d.close();location.hash='#library'});return}
    const g=grid(f);
-   clip=field(g,'clipId','Gepubliceerde export',[['','Kies de juiste versie'],...available.map(c=>[c.clipId,title(c)+' · '+date(c.created)])],true);
    platform=field(g,'platform','Platform',['tiktok','youtube']);platform.value=selectedPlatform;
-   const id=field(g,'video','Video-ID','text',true);
+   const id=field(g,'video','Videolink of ID','text',true);
+   clip=field(g,'clipId','Gepubliceerde export',[['','Zonder export · alleen cijfers'],...exportOptions(data)]);
+   const name=field(g,'postTitle','Naam in Clipverse');
+   name.placeholder='Bijvoorbeeld de titel van de post';
    if(existing){
     platform.value=existing.platform;id.value=existing.video;
-    if(available.some(c=>c.clipId===existing.clipId&&c.revision===existing.revision))clip.value=existing.clipId;
+    name.value=existing.title||'';
+    if(data.clips.some(c=>c.stamp&&c.clipId===existing.clipId&&c.revision===existing.revision))clip.value=existing.clipId;
    }
    field(g,'publishedAt','Geplaatst op (lokale tijd)','datetime-local',true);
-   const info=grid(fold(f,'Verhaal en vergelijkingsgroep'));
-   for(const [k,l] of Object.entries({creator:'Maker',topic:'Onderwerp',format:'Format',slot:'Tijdvak',variant:'Openingsvariant',firstLine:'Eerste zin',firstFrame:'Eerste beeld',setup:'Aanloop (s)',reveal:'Onthulling (s)',reaction:'Reactie (s)'}))field(info,k,l,['setup','reveal','reaction'].includes(k)?'number':'text');
+   const sourceFields=storyFields(f);
+   const help=node('p',f,'Je kunt de juiste montage later koppelen. Tot die tijd gebruikt Clipverse deze metingen alleen om bereik te volgen.');
+   clip.onchange=()=>{
+    name.parentElement.hidden=help.hidden=!!clip.value;
+    sourceFields.hidden=!clip.value;
+   };
+   clip.onchange();
   }
   const main=grid(f);
   const at=field(main,'at','Gemeten op (lokale tijd)','datetime-local',true);
@@ -163,7 +200,10 @@
      end.parentElement.hidden=!end.required;
     };
    }
-   for(const key of (yt?['shown','feedViews','engaged','feedEngaged','stayed','viewed']:['completion','forYou']))field(specific,key,metrics[key],'number');
+   for(const key of (yt?['shown','feedViews','feedShare','engaged','feedEngaged','stayed','viewed']:['completion','forYou'])){
+    const el=field(specific,key,metrics[key],'number');
+    if(['shown','feedViews','engaged','feedEngaged'].includes(key))el.step='1';
+   }
   }
   fields();if(platform)platform.onchange=fields;
   const notice=fold(f,'Melding en bezwaar');
@@ -187,7 +227,7 @@
    field(row,'omit_'+k,'Waarvan zelf of vrienden','number').step='1';
   }
   field(f,'checked','Organisch bereik en tellers gecontroleerd','checkbox');
-  node('p',f,'Alleen lokaal. Een meting blijft gekoppeld aan deze exportversie.');
+  node('p',f,'Alleen lokaal. Deze meting verandert je publicatie niet.');
   submit(d,f,'snapshot',input=>{
    const selected=p||data.clips.find(c=>c.clipId===clip.value);
    const retention=input.points.trim()?input.points.trim().split(/\r?\n/).map(line=>{
@@ -196,7 +236,7 @@
     return {sec:a[0],percent:a[1]};
    }):[];
    const excluded=Object.fromEntries(Object.keys(actions).map(k=>[k,input['omit_'+k]]));
-   return {...input,platform:p?.platform||input.platform,video:p?.video||input.video,postId:p?.id,revision:selected.revision,stamp:selected.stamp,retention,excluded};
+   return {...input,platform:p?.platform||input.platform,video:p?.video||videoId(input.video,input.platform),postId:p?.id,withoutExport:!selected,revision:selected?.revision,stamp:selected?.stamp,retention,excluded};
   });
  }
  function retentionGraph(parent,points){
@@ -209,7 +249,7 @@
   svg.append(line);parent.append(svg);
  }
  function timeline(parent,p){
-  node('p',parent,[p.creator,p.topic,p.format,p.slot,p.variant,fmt(p.seconds)+' s','Geplaatst '+date(p.publishedAt),p.firstFrame,p.firstLine].filter(Boolean).join(' · '));
+  node('p',parent,[p.creator,p.topic,p.format,p.slot,p.variant,p.seconds?fmt(p.seconds)+' s':'','Geplaatst '+date(p.publishedAt),p.firstFrame,p.firstLine].filter(Boolean).join(' · '));
   node('p',parent,'Weergaven rond de meetmomenten · '+p.checkpoints.map(({h,views})=>(h===168?'7 d':h+' u')+' → '+fmt(views)).join(' · '));
   if(p.inconsistent)node('p',parent,'Weergaven zijn gedaald. Controleer de tellers. Deze reeks telt niet mee.','evAlert');
   const yt=p.platform==='youtube';
@@ -221,7 +261,7 @@
    node('p',box,[s.source,s.traffic,labels[s.visibility],labels[s.eligibility],labels[s.scope],'Bezwaar '+labels[s.appeal],s.notice,s.reference].filter(Boolean).join(' · '));
    if(s.firstObserved||s.effectiveAt||s.decisionAt)node('p',box,'Eerst gezien '+date(s.firstObserved)+' · Geldig vanaf '+date(s.effectiveAt)+' · Besluit '+date(s.decisionAt));
    const results=node('dl',box,null,'evResults');
-   for(const k of (yt?['views','shown','feedViews','engaged','feedEngaged','stayed','viewed','watch']:['views','forYou','watch','completion'])){
+   for(const k of (yt?['views','shown','feedViews','feedShare','engaged','feedEngaged','stayed','viewed','watch']:['views','forYou','watch','completion'])){
     node('dt',results,metrics[k]);
     node('dd',results,fmt(s[k]));
    }
@@ -231,7 +271,7 @@
    const markers={setup:'Aanloop',reveal:'Onthulling',reaction:'Reactie',drop:'Uitval'};
    for(const [key,name] of Object.entries(markers)){
     const point=key==='drop'?s.drop:p[key];
-    if(point!=null)button(box,name+' op '+fmt(point)+' s',()=>player(dialog(name+' · '+fmt(point)+' s'),p,point));
+    if(point!=null&&p.stamp)button(box,name+' op '+fmt(point)+' s',()=>player(dialog(name+' · '+fmt(point)+' s'),p,point));
    }
   }
  }
@@ -279,7 +319,7 @@
   button(d,'Meting toevoegen',()=>{d.close();measurement(data,p)}).className='evPrimary';
   timeline(d,p);
  }
- function feature(box,data,p,archived,linkable){
+ function feature(box,data,p,archived){
   const yt=selectedPlatform==='youtube';
   if(!p){
    const sample=archived.find(r=>r.video&&Number.isFinite(r.studio?.ret?.[3])&&Number.isFinite(r.studio?.ret?.[10]));
@@ -289,23 +329,22 @@
     stats(box,[['Weergaven',fmt(sample.views)],['Na 3 s',percent(sample.studio.ret[3])],['Na 10 s',percent(sample.studio.ret[10])]]);
     node('p',box,'Gemeten op '+brief(sample.at)+'. Koppel de juiste export om uitval per scène te bekijken. De publicatieleeftijd is hier onbekend.');
    }else{
-    node('h2',box,linkable?'Volg je eerste publicatie':'Welke clip wil je volgen?');
-    node('p',box,linkable?'Koppel de gepubliceerde video aan de juiste export. Neem daarna de cijfers uit Studio over.':'Exporteer je montage in Mijn clips. Na publicatie kun je hier zien waar kijkers afhaken en dat moment terugkijken.');
+    node('h2',box,'Welke publicatie wil je volgen?');
+    node('p',box,'Plak de videolink en neem de cijfers uit Studio over. Met de juiste export kun je ook terugkijken waar kijkers afhaken.');
    }
-   if(linkable)button(box,'Publicatie koppelen',()=>measurement(data,null,sample)).className='evPrimary';
-   else button(box,'Naar Mijn clips',()=>{location.hash='#library'}).className='evPrimary';
+   button(box,'Publicatie koppelen',()=>measurement(data,null,sample)).className='evPrimary';
    return;
   }
   const s=p.snapshots.at(-1);
   const intro=node('div',box,null,'evIntro');
-  node('span',intro,period(s)+'  ·  '+brief(s.at)+'  ·  v'+p.revision,'evEyebrow');
+  node('span',intro,period(s)+'  ·  '+brief(s.at)+'  ·  '+version(p),'evEyebrow');
   if(p.restricted)node('span',intro,'Beperking of bezwaar gemeld','evAlert');
   node('h2',box,p.title);
   const early=s.retention.find(v=>v.sec===3)?.percent;
   stats(box,[['Weergaven',fmt(s.views)],...(yt?[['Getoond in feed',fmt(s.shown)],['Uit feed',fmt(s.feedViews)],['Bleef kijken',percent(s.stayed)]]:[['Na 3 s',percent(early)],['Uitgekeken',percent(s.completion)],['Gedeeld¹',fmt(s.organic.shares)]])]);
   if(yt){
    const depth=node('div',box,null,'evDepth');
-   for(const [name,value] of [['Betrokken weergaven',fmt(s.engaged)],['Gemiddeld bekeken',percent(s.viewed)],['Kijktijd',s.watch!=null?fmt(s.watch)+' s':'—']]){
+   for(const [name,value] of [...(s.feedShare!=null?[['Aandeel uit feed',percent(s.feedShare)]]:[]),['Betrokken weergaven',fmt(s.engaged)],['Gemiddeld bekeken',percent(s.viewed)],['Kijktijd',s.watch!=null?fmt(s.watch)+' s':'—']]){
     const r=node('div',depth);node('span',r,name);node('b',r,value);
    }
   }
@@ -318,11 +357,46 @@
   if(s.drop!=null){
    const available=data.clips.some(c=>c.clipId===p.clipId&&c.stamp===p.stamp);
    if(available)button(box,'▷  Uitval op '+fmt(s.drop)+' s terugkijken',()=>player(dialog('Uitval op '+fmt(s.drop)+' s'),p,s.drop));
-   else node('p',box,'Uitval gemeld op '+fmt(s.drop)+' s. Deze exportversie is niet meer beschikbaar.');
+   else node('p',box,'Uitval gemeld op '+fmt(s.drop)+' s. '+(p.withoutExport?'Koppel de export om dit terug te kijken.':'Deze exportversie is niet meer beschikbaar.'));
   }
   node('small',box,yt?'Een streepje betekent onbekend. Feedweergaven en vertoningen worden apart gemeten.':'¹ Na gecontroleerde uitsluitingen. Een streepje betekent onbekend.');
  }
- function comparison(root,groups){
+ function reach(root,summary){
+  if(!summary?.total)return;
+  const section=node('section',root,null,'evReach');
+  const header=node('div',section,null,'evBar');
+  node('h2',header,'Bereik in de Shorts-feed');
+  const age=field(header,'age','Leeftijd',summary.reports.map(r=>[String(r.h),r.h===168?'7 dagen':r.h+' uur']));
+  const output=node('div',section);output.setAttribute('aria-live','polite');
+  const has=h=>summary.reports.some(r=>r.h===h&&r.reported>0);
+  age.value=String(has(24)?24:summary.reports.find(r=>r.reported)?.h||24);
+  age.onchange=()=>{
+   output.replaceChildren();
+   const r=summary.reports.find(r=>r.h===Number(age.value));
+   const total=summary.total;
+   const noun=n=>n===1?'1 Short':n+' Shorts';
+   const context=[r.reported+' van '+noun(total)+' meegenomen'];
+   if(r.unusable)context.push(r.unusable+' apart gehouden');
+   const missing=total-r.reported-r.unusable;
+   if(missing)context.push(missing+' zonder meting rond dit moment');
+   node('p',output,context.join(' · '));
+   if(r.reported){
+    stats(output,[['Minstens één vertoning',noun(r.shown)],['Nul vertoningen gemeld',noun(r.zero)],['Aantal onbekend',noun(r.unknown)]]);
+    node('p',output,'Verkeer uit de feed bij '+noun(r.traffic)+'. '+(r.noTraffic?'Bij '+noun(r.noTraffic)+' staat de teller op nul. ':'')+(r.noBreakdown?'Voor '+noun(r.noBreakdown)+' ontbreekt de uitsplitsing.':''));
+    const gaps=[r.zeroViews&&noun(r.zeroViews)+' met nul views',r.missingViews&&noun(r.missingViews)+' zonder totaal',r.unconfirmed&&noun(r.unconfirmed)+' zonder informatie over beperkingen'].filter(Boolean);
+    if(gaps.length)node('p',output,gaps.join(' · '));
+    let advice='Vergelijk eerst hoeveel mensen bleven kijken. Bekijk bij terugkerend verlies de opening zonder uitleg. Is meteen duidelijk wat er kan misgaan?';
+    if(!r.shown)advice=r.traffic?'De verkeersbron bevestigt dat er kijkers uit de feed kwamen. Hoe vaak de video’s zijn aangeboden, weten we nog niet.':r.unknown?'Vul de vertoningen aan waar Studio die geeft. Nul views bewijst niet dat iedereen wegveegde.':'Controleer of de rapporten al compleet zijn. Zonder vertoningen kun je de opening nog niet beoordelen.';
+    else if(!r.traffic)advice='Bekijk de verkeersbron Shorts-feed en de kijkkeuze per video. Alleen een vertoning zegt weinig over de opening.';
+    node('p',output,advice,'evAdvice');
+   }else node('p',output,'Kies een andere leeftijd of voeg per Short de cijfers sinds publicatie toe. Een lege meting telt niet als nul.','evAdvice');
+  };
+  age.onchange();
+  const help=fold(section,'Wat telt mee?');
+  node('p',help,'Elk filmpje telt één keer op de gekozen leeftijd. De dichtstbijzijnde meting sinds publicatie telt, met 10% speling en maximaal 3 uur. Alleen openbare Shorts met consistente cijfers en zonder bekende beperking. Een percentage boven nul bevestigt verkeer, maar geeft geen aantal vertoningen. Een afgeronde 0% blijft onzeker.');
+ }
+ function comparison(root,groups,summary){
+  if(selectedPlatform==='youtube')reach(root,summary);
   node('h2',root,'Vergelijk openingsvarianten');
   node('p',root,'Dezelfde maker, onderwerp, format, tijdvak, duurklasse, status en meetleeftijd. De marge is 10%, maximaal 3 uur. Alleen openbare, verwerkte publicaties zonder bekende beperking. Kleine groepen zijn verkennend.');
   if(!groups.length)node('p',root,'Nog geen vergelijkbare publicaties. Vul bij het koppelen de verhaalgegevens en de openingsvariant in.');
@@ -346,7 +420,19 @@
   if(selectedPlatform==='tiktok')window.cvGoals?.archiveSummary(root,summary,node);
   const metrics=data.metrics.filter(m=>m.platform===selectedPlatform);
   const items=[...rows,...metrics.filter(m=>!rows.some(r=>r.video===m.video))];
-  if(!items.length)node('p',root,'Geen losse metingen voor dit platform.');
+  const earlier=selectedPlatform==='youtube'?data.legacyFeed||[]:[];
+  if(!items.length&&!earlier.length)node('p',root,'Geen losse metingen voor dit platform.');
+  if(earlier.length){
+   const box=fold(root,'Eerdere feedmetingen zonder publicatietijd ('+earlier.length+')');
+   for(const r of earlier){
+    const line=node('p',box,r.video+' · '+date(r.at)+' · '+fmt(r.shown)+' keer getoond · '+percent(r.stayed)+' bleef kijken');
+    if(/^[\w-]{11}$/.test(r.video)){
+     const studio=node('a',line,' Open in Studio ↗');
+     studio.href='https://studio.youtube.com/video/'+r.video+'/analytics/tab-overview';studio.target='_blank';studio.rel='noopener';
+    }
+    if(!data.posts.some(p=>p.platform==='youtube'&&p.video===r.video))button(line,'Publicatie koppelen',()=>measurement(data,null,{...r,platform:'youtube'}));
+   }
+  }
   for(const r of items){
    const metric=metrics.find(m=>m.video===r.video);
    const row=fold(root,[r.title||r.video,brief(r.at),fmt(r.views)+' views'].join(' · '));
@@ -371,7 +457,7 @@
   if(focus===current?.id&&current)node('p',root,'Meting bewaard.','evAdvice').setAttribute('role','status');
   const columns=node('div',root,null,'evColumns');
   const hero=node('div',columns,null,'evHero'+(!current?' evStart':''));
-  feature(hero,data,current,rows,linkable);
+  feature(hero,data,current,rows);
   const rail=node('div',columns,null,'evRail');
   if(current){
    const next=node('div',rail,null,'evNext');
@@ -380,6 +466,7 @@
    const tools=node('div',next,null,'evBar');
    button(tools,'Meting toevoegen',()=>measurement(data,current)).className='evPrimary';
    button(tools,'Alle cijfers',()=>detail(data,current)).className='evText';
+   if(current.withoutExport&&linkable)button(tools,'Export koppelen',()=>attach(data,current)).className='evText';
    hero.querySelector('h2').tabIndex=-1;
   }
   const aside=node('div',rail,null,'evGoals');
@@ -393,7 +480,7 @@
   function show(){
    content.replaceChildren();
    for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.textContent===selectedSection));
-   if(selectedSection==='Vergelijken')return comparison(content,data.cohorts.filter(g=>g.fields[0]===platform));
+   if(selectedSection==='Vergelijken')return comparison(content,data.cohorts.filter(g=>g.fields[0]===platform),data.shortsReach);
    if(selectedSection==='Archief')return archive(content,data,rows,summary,edit);
    if(selectedSection==='Beoordelingen'){
     node('h2',content,'Jouw beoordelingen');
@@ -422,7 +509,7 @@
      root.scrollIntoView({block:'start'});root.querySelector('.evHero h2').focus({preventScroll:true});
     });
     choose.setAttribute('aria-pressed',String(p===current));
-    node('small',choose,'v'+p.revision+' · '+brief(s.at)+' · '+period(s));
+    node('small',choose,version(p)+' · '+brief(s.at)+' · '+period(s));
     node('span',line,fmt(s.views)+' views');
     node('span',line,p.restricted?'Controleer melding':labels[s.eligibility],p.restricted?'evAlert':'');
     button(line,'Meetgeschiedenis',()=>detail(data,p));
@@ -443,7 +530,6 @@
    const refresh=()=>{
     if(switcher){
      for(const b of switcher.children)b.setAttribute('aria-pressed',String(b.value===selectedPlatform));
-     document.getElementById('evShortsLog').hidden=selectedPlatform!=='youtube';
     }
     draw(root,data,goals,legacy?.engagement,focus);
    };

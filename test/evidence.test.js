@@ -187,7 +187,8 @@ test('Shorts separates exposure, attributed traffic, engaged counts and stayed',
  assert.match(guide('youtube',s),/Feedbereik onbekend/);
  assert.match(guide('youtube',obs({shown:0})),/nul vertoningen/);
  assert.match(guide('youtube',obs({shown:210})),/Bleef kijken ontbreekt/);
- assert.match(guide('youtube',obs({shown:3,feedViews:1,stayed:100})),/weinig/);
+ assert.match(guide('youtube',obs({shown:3,feedViews:1,feedEngaged:61,stayed:100})),/passen niet/);
+ assert.match(guide('youtube',obs({shown:3,feedViews:1,feedEngaged:1,stayed:100})),/weinig/);
  assert.match(guide('youtube',obs({shown:210,recognition:'unknown'})),/herkent/);
  assert.match(guide('youtube',obs({visibility:'private'})),/zichtbaarheid/);
  assert.match(guide('youtube',obs({eligibility:'restricted',notice:'reason',scope:'post'})),/beperking/);
@@ -225,4 +226,77 @@ test('Missing Shorts exposure never becomes selector evidence from feed views al
  assert.equal(score(),1);
  rows[0].snapshots[0].period='7d';
  assert.equal(score(),0);
+});
+
+test('Shorts reach comparison at matched ages distinguishes zero, missing, traffic and exposure',()=>{
+ const {shortsReach}=require('../lib/evidence');
+ function entry(n,observations){
+  const post=postInfo({platform:'youtube',video:String(n).padStart(11,'0'),publishedAt:when(0),withoutExport:true});
+  post.snapshots=observations.map(([age,data])=>snapshot({at:when(age),source:'Studio',visibility:'public',recognition:'short',...data},post));
+  return summarize(post);
+ }
+ const rows=[
+  entry(1,[[24.8,{views:0}],[25,{views:12,shown:34,feedViews:3}]]),
+  entry(2,[[24,{views:250,feedShare:96.7}]]),
+  entry(3,[[24,{shown:0,feedViews:0,views:6}]]),
+  entry(4,[[24,{shown:51,views:2,feedShare:0}]]),
+  entry(5,[[24,{views:0,shown:3,feedViews:2}]]),
+  entry(6,[[24,{views:4,period:'7d',periodEnd:'2020-01-02'}]]),
+  entry(7,[[24,{recognition:'unknown',views:1}]]),
+  entry(8,[[24,{shown:20,feedViews:9,eligibility:'restricted',notice:'notice',scope:'post'}]]),
+  entry(9,[[24,{shown:6,feedViews:2,eligibility:'noNotice'}]]),
+  entry(10,[[26.5,{views:1,shown:9}]]),
+  entry(11,[[24,{views:0,period:'item'}]]),
+  row()
+ ];
+ const {total,reports}=shortsReach(rows);
+ assert.equal(total,11);
+ assert.deepEqual(reports.find(r=>r.h===24),{h:24,reported:5,unusable:3,unconfirmed:4,shown:2,zero:1,unknown:2,
+  traffic:2,noTraffic:1,noBreakdown:2,zeroViews:1,missingViews:1});
+ assert.equal(reports.find(r=>r.h===48).reported,0);
+ assert.equal(rows[1].snapshots[0].feedViews,null);
+ assert.equal(rows[1].snapshots[0].shown,null);
+ assert.match(guide('youtube',rows[1].snapshots[0]),/wél kijkers/);
+ assert.equal(compare(rows).length,0);
+ assert.throws(()=>entry(1,[[24,{feedShare:100.01}]]));
+});
+
+test('A Studio-only measurement cannot train on a guessed clip and can bind to the right file exactly once',t=>{
+ const folder=fs.mkdtempSync(path.join(os.tmpdir(),'evidence-link-'));
+ t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+ fs.mkdirSync(path.join(folder,'exports'));
+ fs.writeFileSync(path.join(folder,'exports','sample.mp4'),'original');
+ const c={id:'j',sourceId:'src',revision:4,export:{file:'sample.mp4',revision:4,media:{duration:24}}};
+ const store={clip:{j:c}},get=(id,k)=>structuredClone(store[k]?.[id]);
+ const routes={};
+ register({get:()=>{},post:(url,fn)=>routes[url]=fn},{DATA:folder,get,all:()=>[],save:(k,r)=>{(store[k]??={})[r.id]=r}});
+ function call(type,body){
+  let code=200;
+  routes['/api/evidence/'+type]({body,is:()=>true},{json(){},status(n){code=n;return this}});
+  return code;
+ }
+ const source={platform:'youtube',video:'00000000001',publishedAt:when(0),postTitle:'Example',withoutExport:true,recognition:'short',source:'Studio',at:when(24),drop:13,views:0};
+ assert.equal(call('snapshot',{...source,clipId:c.id}),400);
+ assert.equal(call('snapshot',source),200);
+ const postId='evidence:youtube:'+source.video;
+ const saved=get(postId,'evidence');
+ assert.equal(saved.snapshots[0].shown,null);
+ assert.equal(saved.clipId,undefined);
+ assert.equal(saved.title,'Example');
+ assert.equal(call('snapshot',source),400);
+ const input={platform:source.platform,video:source.video,postId,clipId:'j',revision:4};
+ assert.equal(call('attach',input),400);
+ input.stamp=stamp(c,folder);
+ c.export.media.duration=5;
+ assert.equal(call('attach',input),400);
+ c.export.media.duration=24;
+ assert.equal(call('attach',input),200);
+ assert.equal(call('attach',input),400);
+ const linked=get(postId,'evidence');
+ assert.equal(linked.originalTitle,'Example');
+ assert.deepEqual(linked.snapshots,saved.snapshots);
+ assert.equal(linked.clipId,c.id);
+ assert.equal(linked.publishedAt,saved.publishedAt);
+ assert.equal(call('snapshot',{...source,postId,at:when(48),views:12}),200);
+ assert.equal(get(postId,'evidence').snapshots.length,2);
 });

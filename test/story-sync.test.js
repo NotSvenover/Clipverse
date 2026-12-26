@@ -22,6 +22,20 @@ test('a confident sentence cannot stand in for an unsupported number or ambiguou
   assert.equal(locate(cue('Wait '+t+' seconds please.'),speech('WAITSECONDSPLEASE'),0),undefined);
  }
 });
+test('calendar years use the heard reading and one on-screen clock',()=>{
+ for(const heard of ['TWENTY|FOURTEEN','TWO|THOUSAND|AND|FOURTEEN','TWO|THOUSAND|FOURTEEN']){
+  const words=locate(cue('In 2014, we left.',0,2.9),speech('IN|'+heard+'|WE|LEFT'),0);
+  assert.deepEqual(words.map(w=>w.text),['In','2014,','we','left.']);
+  assert.ok(words[0].end<=words[1].start&&words[1].end<=words[2].start);
+  assert.equal(words[1].start,.32);
+ }
+});
+test('a different year or an account number cannot silently become yellow',()=>{
+ const scores=speech('IN|TWENTY|FIFTEEN|WE|LEFT');
+ for(const text of ['In 2014, we left.','Code 2015, we left.','In $2015, we left.'])
+  assert.equal(locate(cue(text),scores,0),undefined);
+ assert.equal(locate(cue('In 2014, we left.'),speech('IN|WE|LEFT'),0),undefined);
+});
 const audio=new Float32Array(16000*6);
 const rows=[cue('Not yet.'),cue('Now stop.',2,4)];
 const match=async lines=>lines.map((c,i)=>({...c,timing:'aligned',words:i?

@@ -88,6 +88,7 @@ body #edit .studioPane,#edit .wbRail{min-width:0;min-height:0;overflow:auto;back
 #edit .wbPanel #camNote{text-align:center}
 #edit .studio .timeline{grid-area:timeline;border-top:1px solid var(--wb-rule);padding:8px clamp(12px,1.6vw,32px) 12px}
 #edit .timeline .heading{display:flex;gap:13px;margin:0;align-items:center;justify-content:flex-start}
+#edit .timeline .wbJump{width:auto;min-height:38px;max-width:130px;margin:0;padding:6px 8px;font-size:14px}
 #edit .timeline .heading h2{margin:0;font-size:17px;font-weight:600}
 #edit .timeline .heading small{font-variant-numeric:tabular-nums;font-size:13px}
 #edit .wbTimelineTools{display:flex;gap:12px;margin-left:auto;align-items:center}

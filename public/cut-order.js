@@ -9,6 +9,22 @@
  function bounds(parts){
   return {start:Math.min(...parts.map(p=>p.start)),end:Math.max(...parts.map(p=>p.end))};
  }
+ // Keep the 30-second source handles useful on a reordered montage. Small
+ // pauses belong on one ruler. A distant insert has its own source window.
+ function contextBounds(parts,index){
+  const sorted=[...parts].sort((a,b)=>a.start-b.start);
+  const target=parts[index]??parts[0];
+  let first=sorted[0],last=first,unused=0;
+  for(const p of sorted.slice(1)){
+   const gap=p.start-last.end;
+   if(unused+gap>30){
+    if(target.end<=last.end)break;
+    first=p;unused=0;
+   }else unused+=gap;
+   last=p;
+  }
+  return {start:first.start,end:last.end};
+ }
  function validated(parts,start,end){
   const list=parts??[{start,end}];
   if(!Array.isArray(list)||!list.length||list.length>24||!Number.isFinite(start)||start<0||!Number.isFinite(end))return null;
@@ -74,5 +90,5 @@
   const b=bounds(list);
   return validated(list,b.start,b.end);
  }
- return {bounds,validated,adjacent,offset,durationOf,playbackDuration,position,sourceAt,move,replace};
+ return {bounds,contextBounds,validated,adjacent,offset,durationOf,playbackDuration,position,sourceAt,move,replace};
 });

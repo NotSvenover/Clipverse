@@ -945,12 +945,17 @@ function setMode(next,sourceTime){
 }
 $('#previewModes').onclick=event=>{const next=event.target.closest('button')?.dataset.mode;if(current&&next)setMode(next);};
 function player(){return mode==='export'||mode==='proof'?rendered:video;}
+rendered.addEventListener('timeupdate',()=>{
+ if((mode==='proof'||mode==='export')&&activeDraft())
+  followWindow(cvCut.position(activeDraft().segments,sourcePosition()).index);
+});
 function seek(t){
  cancelListen();
  if(mode==='export'||mode==='proof')setMode('edit');
  video.currentTime=clamp(t,0,srcInfo().duration);
  const parts=activeDraft().segments;
  playingPart=parts.findIndex(p=>video.currentTime>=p.start&&video.currentTime<p.end);
+ followWindow(playingPart);
  updatePosition();
 }
 function cover(x,y,w,h,panX=.5,panY=.5,zoom=1){
@@ -1297,7 +1302,7 @@ function cutAction(action,index){
  player().pause();
  if(action==='choose'){
   selectedPart=index;
-  seek(doc.segments[index].start);paintTimeline();return true;
+  seek(doc.segments[index].start);showWindow(doc.segments[index].start);paintTimeline();return true;
  }
  const following=action==='replace'?cvCut.replace(doc.segments,index,sourcePosition(),srcInfo().duration):
   cvCut.move(doc.segments,index,action==='earlier'?-1:1);
@@ -1398,6 +1403,7 @@ function enforceSequence(ended=false){
    return;
   }
   playingPart++;
+  followWindow(playingPart);
   if(ended||Math.abs(playing.end-next.start)>.0001||t>=next.end)video.currentTime=next.start;
   if(ended)video.play().catch(problem=>{$('#previewStatus').textContent=problem.message;});
   return;
@@ -1451,6 +1457,15 @@ function sourcePosition(){
  if(asset)return sourceAt(rendered.currentTime*(asset.speed??1),asset.sourceSegments??activeDraft().segments);
  return video.readyState?video.currentTime:activeDraft()?.segments[0]?.start??0;
 }
+function followWindow(index){
+ if(index<0||drag||windowEnd<=windowStart||$('#timelineZoom').value!=='context')return;
+ const parts=activeDraft()?.segments;
+ if(!parts?.[index]||index===selectedPart)return;
+ const limits=cvCut.contextBounds(parts,selectedPart);
+ if(parts[index].start>=limits.start&&parts[index].end<=limits.end)return;
+ selectedPart=index;
+ paintTimeline();
+}
 function showWindow(t){
  if(['context','full'].includes($('#timelineZoom').value))return;
  if(t<windowStart||t>=windowEnd){windowStart=Math.max(0,t-(+$('#timelineZoom').value)/4);paintTimeline();}
@@ -1464,7 +1479,7 @@ function paintTimeline(){
  if(context){
   // Keep the ruler stable while a trim handle is being dragged.
   const parts=drag?.before?.segments??doc.segments;
-  const limits=cvCut.bounds(parts);
+  const limits=cvCut.contextBounds(parts,selectedPart);
   windowStart=Math.max(0,limits.start-30);
   windowEnd=Math.min(duration,limits.end+30);
  }else if(zoom==='full'){

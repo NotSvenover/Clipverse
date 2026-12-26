@@ -122,6 +122,11 @@
  const timeline=$('#edit .timeline'),strip=timeline.querySelector('.heading');
  const cutBar=tag('div','wbTimelineTools');
  cutBar.append($('#timelineZoom').closest('label'),$('#splitEdit'));
+ const jump=tag('select','wbJump');
+ jump.setAttribute('aria-label','Ga naar een stuk in je montage');
+ jump.hidden=true;
+ jump.onchange=()=>editor.cutAction('choose',Number(jump.value));
+ $('#sourceBounds').before(jump);
  strip.append(cutBar);
  const stripButtons=timeline.querySelectorAll(':scope > .actions');
  const ranges=$('#timelinePan').closest('label');
@@ -139,6 +144,14 @@
   const key=index+JSON.stringify(doc.segments)+(doc.speed||1);
   if(key===partKey)return;
   partKey=key;sequence.replaceChildren();sequenceStatus.textContent='';
+  const range=cvCut.bounds(doc.segments),local=cvCut.contextBounds(doc.segments,index);
+  jump.hidden=range.start===local.start&&range.end===local.end;
+  if(!jump.hidden){
+   if(jump.options.length!==doc.segments.length){
+    jump.replaceChildren(...doc.segments.map((_,i)=>new Option('Stuk '+(i+1)+'/'+doc.segments.length,i)));
+   }
+   jump.value=String(index);
+  }
   const speed=doc.speed||1;
   for(const [i,p] of doc.segments.entries()){
    const row=tag('div');

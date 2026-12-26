@@ -732,7 +732,7 @@ async function analyze(job,source,options,signal){
       const audience=sourceSignals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))||[];
       const arcs=options.language==='nl'?[]:narrative.scan(usable,length,{motion:visuals,audience,laughs:laughs||[],offset,levels,trace,
        openEnd:source.liveWindow?!source.liveWindow.final:offset+length<source.media.duration});
-      const extra=(options.storyMix?require('./lib/interest').detect(usable,length,{motion:visuals,audience}):[])
+      const extra=(options.storyMix?require('./lib/interest').detect(usable,length,{motion:visuals,audience,trace}):[])
        .concat(!source.liveWindow&&!anchor&&options.asr&&options.selection==='auto'&&options.language!=='nl'&&options.range==='story'?
         require('./lib/reported-story').scan(segments,{offset}):[])
        .concat(stories).map(p=>trace.propose(p)).concat(arcs)

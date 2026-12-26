@@ -81,8 +81,10 @@
   let n=Math.max(0,t);
   for(const part of parts){
    const duration=part.end-part.start;
-   if(n<duration)return part.start+n;
-   n-=duration;
+   // A decimal boundary such as 3.2 - 2.4 can exceed the player's 0.8
+   // by a rounding error. The exact boundary belongs to the next shot.
+   if(n<duration-1e-8)return part.start+n;
+   n=Math.abs(n-duration)<1e-8?0:n-duration;
   }
   return parts.at(-1).end;
  }

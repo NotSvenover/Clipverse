@@ -1551,10 +1551,11 @@ function startUrlJob(job,source){
   const link=await ingest.resolveLink(job.url,signal);
   const shared=await transfers.join(ingest.videoKey(link),signal,(sharedSignal,send)=>acquireSource(link,sharedSignal,send),update=>{
    if(update.name)job.name=update.name;
-   if(update.progress){
-    job.downloadProgress=update.progress;
-    save('job',job);
-   }else if(job.stage!==update.stage)event(job,update.stage,update.detail);
+   const measured=Number.isFinite(update.progress);
+   if(measured)job.downloadProgress=update.progress;
+   else if(update.stage!==job.stage)delete job.downloadProgress;
+   if(update.stage&&job.stage!==update.stage)event(job,update.stage,update.detail);
+   else if(measured)save('job',job);
   });
   signal.throwIfAborted();
   const item=get(shared.id,'source');
@@ -1589,8 +1590,11 @@ async function acquireSource(link,signal,send){
     signal.throwIfAborted();
     try{
      disk.check();
-     send({stage:'Video ophalen',detail:'Video wordt lokaal opgeslagen.'});
-     acquired=await ingest.download(meta,dir,signal,progress=>send({progress}),disk.check);
+     // New consumers receive only the last message. A zero-percent tick (also
+     // sent when switching from video to sound) must keep the stage intact.
+     const downloading={name:meta.title,stage:'Video ophalen',detail:'Video wordt lokaal opgeslagen.'};
+     send(downloading);
+     acquired=await ingest.download(meta,dir,signal,progress=>send({...downloading,progress}),disk.check);
     }catch(error){
      if(error.code!=='CLIPVERSE_STORAGE')throw error;
      send({stage:'Opslagpauze',detail:error.message});

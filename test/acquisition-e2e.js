@@ -52,7 +52,7 @@ async function run(){
  ingest.inspect=async url=>({meta:{...ingest.recognize(url),originalUrl:url,title:'same transfer',liveStatus:'video'},raw:{formats:[{format_id:'fixture'}]}});
  ingest.download=async(meta,dir,signal,progress)=>{
   starts++;signal.addEventListener('abort',()=>{stopped=true});
-  pulse=()=>progress({percent:22});
+  pulse=value=>progress(value);
   await gate;
   signal.throwIfAborted();
   const copy=path.join(dir,'sample.mp4');await fs.copyFile(sample,copy);return copy;
@@ -65,11 +65,26 @@ async function run(){
  }
  const first=await submit(false);
  await until(()=>starts===1);
+ pulse(0);
+ const initial=await job(first.id);
+ assert.equal(initial.stage,'Video ophalen');
+ assert.equal(initial.downloadProgress,0);
+ pulse(22);
  const duplicate=await submit(false,'https://www.youtube.com/watch?v=ccccccccccc');
  assert.equal(duplicate.id,first.id);
  const second=await submit(true);
  assert.notEqual(first.id,second.id);
- await until(async()=>{pulse();return (await job(second.id))?.downloadProgress?.percent===22});
+ await until(async()=>(await job(second.id))?.downloadProgress===22);
+ const joined=await job(second.id);
+ assert.equal(joined.stage,'Video ophalen');
+ assert.equal(joined.name,'same transfer');
+ pulse(100);
+ pulse(0);
+ for(const {id} of [first,second]){
+  const audio=await job(id);
+  assert.equal(audio.stage,'Video ophalen');
+  assert.equal(audio.downloadProgress,0);
+ }
  await api('jobs/'+first.id+'/cancel',{});
  await until(async()=>(await job(first.id))?.status==='cancelled');
  assert.equal(stopped,false);

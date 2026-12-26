@@ -1,7 +1,7 @@
 /* One editing surface. The source, live preview and canonical timeline keep their event bindings. */
 body[data-view=edit] .studioNav{display:none}
 body[data-view=edit] main{padding:0;margin:0;max-width:none;width:100%;min-width:0}
-body[data-view=edit] #edit{--wb-rule:#2a2b34;--wb-pane:#13141a;--wb-main:#0d0e12;--wb-tint:#2d263f;--wb-track:202px;--wb-head:70px;color:#f6f5fa;background:var(--wb-main);height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);margin:0;min-height:685px}
+body[data-view=edit] #edit{--wb-rule:#2a2b34;--wb-pane:#13141a;--wb-main:#0d0e12;--wb-tint:#2d263f;--wb-track:202px;--wb-head:70px;color:#f6f5fa;background:var(--wb-main);height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);margin:0;min-height:685px}
 body[data-view=edit] #edit [hidden]{display:none!important}
 #edit .wbTextOnly{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;clip-path:inset(100%);overflow:hidden;white-space:nowrap;border:0}
 #edit .studioHeader{padding:9px 22px;gap:22px;border-bottom:1px solid var(--wb-rule);min-height:var(--wb-head);margin:0;flex-wrap:nowrap}

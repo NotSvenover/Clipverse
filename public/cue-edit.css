@@ -4,6 +4,10 @@
 #edit #captionList .studioPair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #edit #captionList :is(label,input,select,.cueWord) {min-width:0;max-width:100%}
 #edit #captionList .cueWord {border-top:1px solid var(--wb-rule,#383943);padding-top:8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+#edit #captionList .cueActions {display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+#edit #captionList .cueWord .cueActions {grid-column:1/-1}
+#edit #captionList .cuePlay {border:1px solid #675887;background:#2c2540;color:#e5dcff;min-height:36px}
+#edit #captionList .cuePlay:hover {background:#44345e}
 #edit #captionList .cueWord .cueTime {margin:0;justify-self:start}
 #edit #captionList .cueBreak {grid-column:1/-1;display:flex;align-items:center;gap:8px;cursor:pointer}
 #edit #captionList .cueBreak input {width:17px;height:17px;margin:0;accent-color:#c3aaff}

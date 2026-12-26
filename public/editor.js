@@ -632,6 +632,7 @@ window.cvVersionEditor={
  }
 };
 function editDoc(change){
+ cancelListen();
  const next=structuredClone(activeDraft());
  change(next);commit(next);
 }
@@ -767,6 +768,12 @@ function cueBounds(item,attrs){
    ' data-field="'+field+'" value="'+Number(item[field].toFixed(4))+'"></label>';
  }).join('')+'</div>';
 }
+function cuePlay(i,j){
+ const name=srcInfo()?.audio?'Luister':'Bekijk';
+ const label=j==null?'zin '+(Number(i)+1):'woord '+(j+1)+' in zin '+(Number(i)+1);
+ return '<button type="button" class="cuePlay" data-listen="'+i+'"'+(j==null?'':' data-listen-word="'+j+'"')+
+  ' aria-label="'+name+' · '+label+'" title="Speel dit stukje met wat context af en ga terug naar het begin">'+name+'</button>';
+}
 function wordControls(cue,i){
  const words=clipverseCaptions.timedWords(cue);
  const base=' data-cue="'+i+'"';
@@ -781,7 +788,7 @@ function wordControls(cue,i){
   Array.from({length:8},(_,n)=>'<option value="'+(n+1)+'"'+selected(cue.wordsPerGroup,n+1)+'>'+ (n+1)+(n?' woorden':' woord')+'</option>').join('')+'</select></label>';
  return speaker+'<div class="studioPair">'+grouping+mark(cue,base)+'</div>'+words.map((word,j)=>{
   const attrs=base+' data-word="'+j+'"';
-  return '<div class="cueWord"><button type="button" class="cueTime" data-cue-seek="'+i+'" data-word="'+j+'">'+word.start.toFixed(2)+' s</button>'+
+  return '<div class="cueWord"><div class="cueActions"><button type="button" class="cueTime" data-cue-seek="'+i+'" data-word="'+j+'">'+word.start.toFixed(2)+' s</button>'+cuePlay(i,j)+'</div>'+
     (cue.timing==='estimated'||word.estimated===true?'<span class="cueEstimate">Geschat</span>':'')+
     '<div class="studioPair"><label>Woord '+(j+1)+'<input type="text" maxlength="200"'+attrs+' data-field="text" value="'+esc(word.text)+'"></label>'+mark(word,attrs)+'</div>'+
     cueBounds(word,attrs)+(j?'<label class="cueBreak"><input type="checkbox"'+attrs+' data-field="breakBefore"'+(word.breakBefore===true?' checked':'')+'>Nieuwe groep vanaf hier</label>':'')+'</div>';
@@ -794,7 +801,7 @@ function refreshCueControls(row,cue,index){
 }
 function paintCaptions(){
  const list=$('#captionList'),doc=activeDraft();
- list.innerHTML=doc.captions.map((cue,i)=>'<div class="cue"><button type="button" class="cueTime" data-cue-seek="'+i+'">'+cue.start.toFixed(2)+' s</button>'+
+ list.innerHTML=doc.captions.map((cue,i)=>'<div class="cue"><div class="cueActions"><button type="button" class="cueTime" data-cue-seek="'+i+'">'+cue.start.toFixed(2)+' s</button>'+cuePlay(i)+'</div>'+
   '<button type="button" data-cue-remove="'+i+'" aria-label="Verwijder zin">×</button>'+cueBounds(cue,' data-cue="'+i+'"')+
   '<textarea rows="2" maxlength="2000" aria-label="Zin" data-cue="'+i+'" data-field="text">'+esc(cue.text)+'</textarea>'+
   '<details data-cue-options="'+i+'"><summary>'+cueSummary(cue)+'</summary><div class="cueFields"></div></details></div>').join('');
@@ -807,6 +814,12 @@ $('#captionList').addEventListener('toggle',event=>{
  if(item)refreshCueControls(event.target.closest('.cue'),item,index);
 },true);
 $('#captionList').addEventListener('click',event=>{
+ const listen=event.target.dataset.listen;
+ if(listen!==undefined){
+  const cue=activeDraft()?.captions[listen],word=event.target.dataset.listenWord;
+  listenToCaption(word==null?cue:cue?.words?.[word],event.target);
+  return;
+ }
  const estimate=event.target.dataset.estimate;
  if(estimate!==undefined){
   const next=clipverseCaptions.estimateCaption(activeDraft().captions[estimate]);
@@ -912,6 +925,7 @@ $('#addCaption').onclick=()=>{
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 function sourceAt(elapsed,segments){return cvCut.sourceAt(segments,elapsed);}
 function setMode(next,sourceTime){
+ cancelListen();
  const clip=currentClip(),doc=activeDraft();
  const previous=mode==='proof'?clip?.preview:mode==='export'?clip?.export:null;
  const at=sourceTime??(previous?sourceAt(rendered.currentTime*(previous.speed??1),previous.sourceSegments??doc.segments):video.currentTime);
@@ -932,6 +946,7 @@ function setMode(next,sourceTime){
 $('#previewModes').onclick=event=>{const next=event.target.closest('button')?.dataset.mode;if(current&&next)setMode(next);};
 function player(){return mode==='export'||mode==='proof'?rendered:video;}
 function seek(t){
+ cancelListen();
  if(mode==='export'||mode==='proof')setMode('edit');
  video.currentTime=clamp(t,0,srcInfo().duration);
  const parts=activeDraft().segments;
@@ -1326,8 +1341,51 @@ function updatePosition(){
  if(windowEnd>windowStart)$('#playhead').style.left=clamp(pct(at),0,100)+'%';
  $('#togglePlay').textContent=player().paused?'Afspelen':'Pauzeren';
 }
-let playingPart=-1;
+let playingPart=-1,listening;
+function cancelListen(){
+ if(!listening)return;
+ const {button,label,name}=listening;
+ listening=undefined;
+ button.textContent=label;
+ button.setAttribute('aria-label',name);
+ video.pause();
+}
+async function listenToCaption(item,button){
+ if(!current)return;
+ if(listening?.button===button){cancelListen();return}
+ const range=clipverseCaptions.auditionWindow(item,activeDraft().segments);
+ const status=$('#previewStatus');
+ cancelListen();
+ if(!range){status.textContent='Deze tekst valt buiten de montage. Verleng eerst het fragment.';return}
+ if(video.readyState<1){status.textContent='Wacht tot de bronvideo is geladen.';return}
+ if(mode!=='edit')setMode('edit',range.start);
+ video.pause();
+ seek(range.start);
+ const trial=listening={entry:current,button,range,label:button.textContent,name:button.getAttribute('aria-label')};
+ button.textContent='Stop';
+ button.setAttribute('aria-label','Stop dit stukje');
+ status.textContent=range.partial?'De zin loopt door tot buiten dit fragment.':'Je hoort dit stukje met een korte aanloop en afloop.';
+ if(!srcInfo()?.audio)status.textContent='Bekijk dit stukje. Deze bron heeft geen geluid.';
+ try{await video.play()}catch(problem){
+  if(listening===trial){cancelListen();status.textContent=problem.message;}
+ }
+}
+function checkListen(ended=false){
+ if(!listening)return false;
+ const {entry,range}=listening;
+ if(entry!==current||mode!=='edit'){cancelListen();return true}
+ if(!ended&&(video.seeking||video.currentTime<range.end-.0001))return true;
+ cancelListen();
+ seek(range.focus);
+ $('#previewStatus').textContent=range.partial?'De zin loopt door tot buiten dit fragment.':'Terug bij de gekozen tekst.';
+ return true;
+}
+video.addEventListener('pause',()=>{if(video.paused&&!video.ended)cancelListen()});
+video.addEventListener('timeupdate',()=>{if(!video.ended)checkListen()});
+video.addEventListener('error',cancelListen);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelListen()});
 function enforceSequence(ended=false){
+ if(checkListen(ended))return;
  const doc=activeDraft(),t=video.currentTime;
  if(mode!=='edit'||!doc||video.seeking||(!ended&&video.paused))return;
  const segments=doc.segments,playing=segments[playingPart];

@@ -29,6 +29,7 @@ def fixture(api):
     source = OUT / 'input.mp4'
     subprocess.run([str(ROOT / 'data/tools/ffmpeg.exe'), '-loglevel', 'error',
                     '-f', 'lavfi', '-i', 'color=black:s=320x180:r=10:d=6',
+                    '-f', 'lavfi', '-i', 'anullsrc=r=16000:cl=mono:d=6', '-c:a', 'aac',
                     '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast',
                     '-movflags', '+faststart', str(source)], check=True, creationflags=FLAGS, timeout=15)
     uploaded = api.post('/api/sources', multipart={
@@ -176,6 +177,23 @@ def exercise(page, api, clip_id, words):
     assert rendered()['preview']==timeline
     expand(row)
     assert row.locator('.cueWord').count() == 4
+    # Auditioning is bounded on both sides. A second click stops playback
+    # without mutating the draft, its word times or the undo stack.
+    original = captions()
+    listen = row.locator('[data-listen-word="2"]')
+    assert listen.inner_text() == 'Luister'
+    listen.click()
+    page.wait_for_function('!cvEditor.video.paused && cvEditor.video.currentTime>=.45')
+    page.wait_for_function('cvEditor.video.paused && Math.abs(cvEditor.video.currentTime - 1)<.02')
+    assert listen.inner_text() != 'Stop'
+    assert captions() == original
+    phrase = row.locator('[data-listen]:not([data-listen-word])')
+    phrase.click()
+    page.wait_for_function('!cvEditor.video.paused')
+    phrase.click()
+    page.wait_for_function('cvEditor.video.paused')
+    assert phrase.inner_text() != 'Stop'
+    assert captions() == original
     enter(field('speaker'), 'Dana')
     assert 'Dana' in row.locator('summary').inner_text()
     enter(field('text', 2), 'blue')
@@ -234,8 +252,10 @@ def exercise(page, api, clip_id, words):
     assert row.locator('.cueWord .cueEstimate').count() == 1
     assert captions() == saved and rendered() == output
     assert colors(1.2) == accent
-    for width in (1440, 1280):
+    page.locator('#studioTitle').evaluate("el=>el.textContent='Review this entire long sentence from the source recording and listen again before exporting'")
+    for width in (320, 390, 768, 1440, 1280):
         page.set_viewport_size(dict(width=width, height=900))
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+2'), f'page overflow at {width}'
         assert row.evaluate('el=>el.scrollWidth<=el.clientWidth+1'), f'cue overflow at {width}'
     # There is no free time between "Take" and "this". A structural change
     # here must fall back to sentence timing instead of shifting speech.

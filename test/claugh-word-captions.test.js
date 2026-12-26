@@ -1,6 +1,17 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {captionsFor,claughCaptions,editCaption,estimateCaption,montageCaptions}=require('../lib/short-captions');
+test('listen stays in the retained source segment when the story jumps back and forth',()=>{
+ const {auditionWindow}=require('../lib/short-captions');
+ const parts=[{start:0,end:12},{start:687,end:696},{start:12,end:16}];
+ const before=JSON.stringify(parts);
+ assert.deepEqual(auditionWindow({start:687.2,end:687.8},parts),{start:687,end:688.25,focus:687.2,partial:false});
+ assert.deepEqual(auditionWindow({start:11.9,end:12.3},parts),{start:11.9-.55,end:12,focus:11.9,partial:true});
+ assert.equal(auditionWindow({start:12,end:13},parts).start,12);
+ for(const cue of [null,{}, {start:13,end:12}, {start:40,end:40.1}, {start:16,end:17}, {start:NaN,end:1}])
+  assert.equal(auditionWindow(cue,parts),undefined);
+ assert.equal(JSON.stringify(parts),before);
+});
 const sentence='Take a card';
 const words=sentence.split(' ').map((text,i)=>({text,start:i/2,end:(i+1)/2}));
 const cue={start:0,end:1.5,text:sentence,words};

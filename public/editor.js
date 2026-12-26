@@ -386,11 +386,20 @@ function snapshot(item){
   segments:structuredClone(item.segments??[{start:item.start,end:item.end}]),captions:structuredClone(item.captions||[])};
 }
 function activeDraft(entry=current){return entry?.doc;}
+function savedRevision(clip){
+ return clip&&clip.revision===current.revision&&!current.dirty&&!current.pending&&!current.conflict;
+}
+function readyProof(clip=currentClip()){
+ return savedRevision(clip)&&clip.preview?.revision===current.revision;
+}
 function readyDownload(){
  const clip=currentClip();
- return clip&&exported(clip)&&clip.revision===current.revision&&!current.dirty&&!current.pending&&!current.conflict;
+ return savedRevision(clip)&&exported(clip);
 }
 function status(){
+ const clip=currentClip(),proof=readyProof(clip);
+ $('#previewModes [data-mode=proof]').disabled=!proof;
+ if(mode==='proof'&&clip&&!proof)setMode('edit');
  $('#saveState').textContent=current?.message||'';
  $('#recoverDraft').hidden=!current?.conflict;
  $('#reloadDraft').hidden=!current?.conflict;
@@ -398,7 +407,7 @@ function status(){
  const job=current&&state?.jobs?.find(j=>request?j.id===request.id:
   ['export','preview','montage'].includes(j.type)&&j.clipIds?.includes(current.id)&&['queued','running'].includes(j.status));
  const busy=job&&['queued','running'].includes(job.status);
- const disabled=!current||Boolean(current.conflict||request||busy||current.submitting)||!currentClip();
+ const disabled=!current||Boolean(current.conflict||request||busy||current.submitting)||!clip;
  const label=({preview:'Rendercontrole',montage:'Montagecontrole'})[request?.kind||job?.type]||'Export';
  const progress=job?.status==='queued'?'In wachtrij…':'Bezig…';
  $('#studioExport').textContent=busy&&job.type==='export'?progress:current?.submitting?'Even wachten…':readyDownload()?'Download MP4':'Exporteer MP4';
@@ -997,7 +1006,7 @@ $('#retryCaptions')?.addEventListener('click',async event=>{
  finally{button.disabled=false;}
 });
 $('#addCaption').onclick=()=>{
- const start=Math.max(0,Math.min(video.currentTime,srcInfo().duration-.1));
+ const start=Math.max(0,Math.min(sourcePosition(),srcInfo().duration-.1));
  const end=Math.min(srcInfo().duration,start+2);
  editDoc(doc=>doc.captions.push({start,end,text:'',manual:true}));paintCaptions();
  [...document.querySelectorAll('#captionList textarea')].at(-1)?.focus();
@@ -1007,6 +1016,7 @@ $('#addCaption').onclick=()=>{
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 function sourceAt(elapsed,segments){return cvCut.sourceAt(segments,elapsed);}
 function setMode(next,sourceTime){
+ if(next==='proof'&&!readyProof())return;
  cancelListen();
  const clip=currentClip(),doc=activeDraft();
  const previous=mode==='proof'?clip?.preview:mode==='export'?clip?.export:null;
@@ -1693,9 +1703,12 @@ for(const [id,edge] of [['#segmentStart','start'],['#segmentEnd','end']]){
 }
 function splitEdit(){
  const doc=activeDraft();if(!doc||doc.segments.length>=24)return;
- const at=Math.round(video.currentTime*1000)/1000;
+ const at=Math.round(sourcePosition()*1000)/1000;
  const index=doc.segments.findIndex(p=>at-p.start>=.05&&p.end-at>=.05);
- if(index<0)return;
+ if(index<0){
+  if(mode==='proof'||mode==='export')$('#previewStatus').textContent='Kies een moment binnen een huidig segment, minstens 0,05 s van de rand.';
+  return;
+ }
  selectedPart=index+1;
  editDoc(next=>{const {start,end}=next.segments[index];next.segments.splice(index,1,{start,end:at},{start:at,end});});
 }
@@ -1774,14 +1787,13 @@ function refreshBrowser(){
    if(['done','failed','cancelled'].includes(job?.status)){
     const target=kind==='preview'?'proof':'export',asset=clip[kind];
     current.requestedRender=null;
-    const latest=asset?.revision===revision&&current.revision===revision&&!current.dirty;
+    const latest=asset?.revision===revision&&current.revision===revision&&savedRevision(clip);
     current.message=job.status==='done'?(latest?(kind==='preview'?'Controlepreview gereed':'Export gereed · Download je MP4'):'Montage gewijzigd · exporteer de nieuwe versie'):(job.error||'Render geannuleerd');
     if(job.status==='done'&&latest&&location.hash==='#edit')setMode(target);
    }
   }
  }
  $('#forceProxy').disabled=!clip;
- $('#previewModes [data-mode=proof]').disabled=!clip?.preview||clip.preview.revision!==current.revision||current.dirty;
  $('#previewModes [data-mode=export]').disabled=!clip?.export;
  if(clip?.export&&mode==='export'&&rendered.getAttribute('src')!==clipUrl(clip,'last-export')+'?v='+clip.export.revision)setMode('export');
  status();

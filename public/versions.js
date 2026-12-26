@@ -178,8 +178,10 @@ async function compare(){
   by('Then').textContent=part.value==='all'?'Versie '+preview.revision:'Met '+elements[part.value].toLowerCase()+' uit v'+preview.revision;
   by('Now').textContent='Huidig · v'+entry.revision;
   by('OldSummary').textContent=summary(old);by('NewSummary').textContent=summary(live);
-  seek.min=Math.min(old.segments[0].start,live.segments[0].start);
-  seek.max=Math.max(old.segments.at(-1).end,live.segments.at(-1).end);
+  // The slider uses source time, independent of either montage's playback order.
+  const segments=[...old.segments,...live.segments];
+  seek.min=Math.min(...segments.map(p=>p.start));
+  seek.max=Math.max(...segments.map(p=>p.end));
   frame();
   message.textContent=preview.restriction??(locked()?'Ontgrendel dit onderdeel om het terug te zetten.':
    preview.revision===entry.revision?'Dit is je eerste versie. Nieuwe wijzigingen worden automatisch bewaard.':

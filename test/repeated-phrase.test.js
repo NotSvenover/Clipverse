@@ -1,8 +1,8 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {repeated}=require('../lib/repeated-phrase');
-const {alignStory}=require('../lib/alignment');
+const {repeated,rapid}=require('../lib/repeated-phrase');
+const {alignStory,locate}=require('../lib/alignment');
 const alphabet="....|ETAONIHSRDLUMWCFGYPBVK'XJQZ";
 const cue={start:5,end:5.7,text:'Get up!',words:[{text:'Get',start:5.08,end:5.3},{text:'up!',start:5.32,end:5.57}],
  language:'en',timing:'estimated'};
@@ -42,4 +42,40 @@ test('recover one editable timing row from existing logits, no second inference 
  assert.deepEqual(cues.map(c=>c.text),['Get up!','Get up!','Look over here.']);
  assert.ok(cues[1].start>cues[0].end&&cues[1].end<cues[2].start);
  assert.equal(runs,1);
+});
+const fast={start:5,end:7.7,text:'Go left go left go left go left. Next one.',language:'en',timing:'estimated'};
+function sequence(n,weak=false,rewrite='GOLEFT'){
+ const scores=new Float32Array(155*32);
+ for(let i=0;i<155;i++)scores[i*32]=9;
+ const input='GOLEFT'.repeat(3)+rewrite+'GOLEFT'.repeat(n-4)+'|NEXT|ONE|';
+ for(const [j,l] of [...input].entries())
+  scores[32*(4+2*j)+alphabet.indexOf(l)]=weak&&j===20?9.2:24;
+ return scores;
+}
+test('recover dropped repetitions inside a rapid sentence with independent word transitions',async()=>{
+ for(const n of [5,6]){
+  const scores=sequence(n);
+  const match=async(rows,pcm,offset,signal,single,inspect)=>{
+   const words=locate(rows[0],scores,5);
+   inspect(rows[0],words,scores,5);
+   return [{...rows[0],words,timing:'aligned'},rows[1]];
+  };
+  const [out]=await alignStory([fast,{...after,start:7.8}],new Float32Array(48000),5,undefined,false,match);
+  assert.ok(out.spokenRepeat&&out.checkBeforeUse);
+  assert.equal(out.words.length,n*2+2);
+  assert.equal(out.text,out.words.map(w=>w.text).join(' '));
+  assert.equal(out.spokenUntil,undefined);
+  assert.equal(out.words[2*n-1].text,'left.');
+  for(let i=0;i<n;i++)assert.ok(Math.abs(out.words[i*2+1].start-(5.16+i*.24))<.021);
+ }
+});
+test('keep the first pass when counts agree, a speaker changes words or acoustic proof is missing',()=>{
+ for(const scores of [sequence(4),sequence(7),sequence(5,true),sequence(6,false,'GORIGHT'),sequence(5,false,'NOLEFT'),
+                      sequence(4,false,'GOLEFTGOLESS')]){
+  assert.equal(rapid(fast,locate(fast,scores,5),scores,5,alphabet,locate),undefined);
+ }
+ const scores=sequence(6),words=locate(fast,scores,5);
+ for(const skip of [{manual:true},{timing:'native'},{beforeCut:5},{language:'nl'},{loopAdjusted:true},{repetitionDetected:true}])
+  assert.equal(rapid({...fast,...skip},words,scores,5,alphabet,locate),undefined);
+ assert.equal(rapid(fast,words,scores,5,alphabet,()=>undefined),undefined);
 });

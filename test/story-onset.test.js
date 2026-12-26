@@ -78,3 +78,18 @@ test('indexed batch and local story agree on a reversal and preserve existing se
  assert.equal(seen.captions.at(-1).text,lines[5].text);
  assert.equal(indexed(lines,source,[{sourceId:'a',start:3,end:16,captions:[]}]).length,0);
 });
+
+test('a lost full stop needs a complete line, acoustic release and a new subject',()=>{
+ const rows=[...lines.slice(0,5),row(14,'Alright, thank you'),row(20,'Okay, should we try something else?')];
+ const levels=Array(22).fill(.07);levels[16]=.002;
+ const p=scan(rows,22,{levels});
+ assert.equal(p.length,1);
+ assert.equal(p[0].narrative.spokenStop,true);
+ assert.equal(p[0].end,16.55);
+ assert.deepEqual(scan(rows,22),[]);
+ assert.deepEqual(scan(rows.slice(0,6),17,{levels,openEnd:true}),[]);
+ assert.deepEqual(scan([...rows.slice(0,5),row(14,'Alright, thank you but'),rows.at(-1)],22,{levels}),[]);
+ assert.deepEqual(scan([...rows.slice(0,6),row(20,'Because we were waiting for this.')],22,{levels}),[]);
+ levels[16]=.04;
+ assert.deepEqual(scan(rows,22,{levels}),[]);
+});

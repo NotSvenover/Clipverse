@@ -848,7 +848,8 @@ async function syncWords(captions,source,start,end,signal,warnings,refine,candid
   const onset=require('./lib/story-onset');
   const origin=onset.readFrom(start,captions,candidate);
   const {data}=await media.run(['-ss',String(origin),'-i',source.file,'-t',String(end-origin),'-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
-  const timed=await onset.clock({captions,start,origin,samples:media.audioFeatures(data).samples,signal});
+  const timed=await onset.clock({captions,start,origin,samples:media.audioFeatures(data).samples,signal,
+   align:candidate?.narrative&&!candidate.segments?.length?require('./lib/alignment').alignStory:undefined});
   const result=timed.rows;
   const count=result.filter(c=>c.timing==='aligned').length;
   if(count<result.length)warnings.push('Niet alle woorden konden aan de audio worden gekoppeld. Controleer de geschatte tijden.');

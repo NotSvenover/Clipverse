@@ -1,6 +1,6 @@
 (() => {
  'use strict';
- const names={tiktok:'TikTok',youtube:'YouTube Shorts'};
+ const names={tiktok:'TikTok',youtube:'YouTube Shorts',instagram:'Instagram Reels'};
  const eligibility={eligible:'Geschikt volgens melding',restricted:'Beperking',unknown:'Status onbekend',noNotice:'Geen melding gezien'};
  const appeals={unknown:'onbekend',none:'geen',pending:'in behandeling',denied:'afgewezen',granted:'toegekend'};
  const states={unknown:'Onbekend',checked:'Nagekeken',concern:'Probleem'};
@@ -80,9 +80,43 @@
   panel.append(el('small','Maximaal drie voorbeelden per ranglijst uit openbare metingen sinds publicatie. Totale kijktijd onbekend. Voor overlap vergelijken we bronseconden en groepen van drie woorden uit het transcript.'));
   return panel;
  }
+ const choices={unknown:'Nog onbekend',yes:'Ja',no:'Nee'};
+ function disclosureSummary(data){
+  return 'AI-muziek · '+choices[data.music]+' / Ander realistisch AI-materiaal · '+choices[data.media]+' / Label · '+choices[data.label];
+ }
+ function disclosureFields(block,platform,planned,previous){
+  const grid=el('div',null,'pf-declaration');
+  const help=el('p',null,'pf-guidance');
+  help.setAttribute('role','status');
+  const controls={};
+  const read=()=>Object.fromEntries(Object.entries(controls).map(([k,input])=>[k,input.value]));
+  function explain(){
+   const {music,media,label}=read();
+   const notes=[];
+   if(music==='yes')notes.push('Controleer de rechten van de muziek voor '+names[platform]+'.');
+   if(label==='no'&&(media==='yes'||music==='yes'&&platform!=='tiktok'))notes.push('Je kiest geen label. Controleer of dit klopt met de uitleg van '+names[platform]+'.');
+   if(planned)notes.push('YouTube-concept bij deze export · AI-gebruik '+choices[planned]+(label!=='unknown'&&label!==planned?'. Dit wijkt af van je keuze hier.':''));
+   notes.push('Dit is een notitie. Je verandert hiermee geen upload of planning.');
+   help.textContent=notes.join(' ');
+  }
+  for(const [key,prompt] of [['music','Zit er met AI gemaakte muziek in?'],['media','Is ander realistisch beeld of geluid met AI gemaakt of veranderd?'],['label','Wil je voor dit platform het AI-label aanzetten?']]){
+   const input=controls[key]=el('select');
+   for(const [v,name] of Object.entries(choices))input.append(new Option(name,v));
+   input.value=previous?.[key]||'unknown';
+   input.oninput=explain;
+   grid.append(labelled(prompt,input));
+  }
+  const link=el('a','Uitleg van '+names[platform]+' ↗');
+  link.href={youtube:'https://support.google.com/youtube/answer/14328491',tiktok:'https://www.tiktok.com/support/faq_detail?id=7636670084747893268',instagram:'https://help.instagram.com/761121959519495/'}[platform];
+  link.target='_blank';
+  link.rel='noopener noreferrer';
+  explain();
+  block.append(grid,help,link);
+  return read;
+ }
  let active;
  async function open(id){
-  if(active){active.focus();return}
+  if(active?.open){active.focus();return}
   const dialog=active=el('dialog',null,'cv-preflight');
   dialog.setAttribute('aria-labelledby','cv-pf-heading');
   const head=el('header'),title=el('h2','Export controleren');
@@ -102,7 +136,7 @@
    video.removeAttribute('src');
    video.load();
    dialog.remove();
-   active=null;
+   if(active===dialog)active=null;
   };
   head.append(title,close);
   dialog.append(head,status);
@@ -122,9 +156,9 @@
    video.controls=true;
    video.playsInline=true;
    video.preload='metadata';
-   video.src='/api/clips/'+encodeURIComponent(id)+'/video?v='+data.hash;
+   video.src='/api/clips/'+encodeURIComponent(id)+'/video?'+new URLSearchParams({v:data.revision,artifact:data.artifact,review:data.review});
    video.setAttribute('aria-label','Gerenderde export');
-   video.onerror=()=>{if(dialog.open)status.textContent='Deze MP4 kan niet worden afgespeeld. Maak een nieuwe export.'};
+   video.onerror=()=>{if(dialog.open)status.textContent='De MP4 is gewijzigd of kan niet worden afgespeeld. Open de controle opnieuw.'};
    function seek(n){
     return button(time(n),()=>{video.currentTime=Math.max(0,Math.min(info.duration,n));video.focus()});
    }
@@ -190,7 +224,10 @@
       version.append(el('p',[row.origin.name,row.origin.creator,row.hook,row.draft].filter(Boolean).join(' · ')));
       for(const item of row.findings||[])version.append(el('p',(item.start===null?'':time(item.start)+' · ')+item.text));
       for(const text of row.alerts||[])version.append(el('p',text));
-      for(const item of row.items)version.append(el('p',label(item.id)+' · '+states[item.state]+(item.start===null?'':' · '+time(item.start)+' – '+time(item.end))+' '+item.note));
+      for(const item of row.items){
+      version.append(el('p',label(item.id)+' · '+states[item.state]+(item.start===null?'':' · '+time(item.start)+' – '+time(item.end))+' '+item.note));
+      if(item.disclosure)version.append(el('small',disclosureSummary(item.disclosure)));
+     }
       history.append(version);
      }
     }
@@ -222,18 +259,28 @@
      }
      block.firstChild.textContent=q.label+' · '+states[state.value];
      block.oninput=changed;
-     block.append(el('p',q.hint),labelled('Beoordeling',state),labelled('Toelichting of herstelvoorstel',note),range);
+     block.append(el('p',q.hint));
+     const disclosure=q.id==='disclosure'?disclosureFields(block,platform,report.plannedLabel,value?.disclosure):null;
+     block.append(labelled('Beoordeling',state),labelled('Toelichting of herstelvoorstel',note),range);
      if(q.id==='contribution'&&report.contribution){
       const openNote=()=>{block.open=true;note.focus({preventScroll:true});block.scrollIntoView({block:'center'})};
       const showComparison=()=>{compare.open=true;compare.firstChild.focus({preventScroll:true});compare.scrollIntoView({block:'start'})};
       panel.append(sourceCard(report.contribution,openNote,showComparison));
      }
      sections.append(block);
-     fields.push({state,read:()=>({id:q.id,state:state.value,note:note.value,start:pair[0].valueAsNumber,end:pair[1].valueAsNumber})});
+     fields.push({state,block,disclosure,read:()=>({id:q.id,state:state.value,note:note.value,start:pair[0].valueAsNumber,end:pair[1].valueAsNumber,...(disclosure?{disclosure:disclosure()}:{})})});
     }
     const message=el('p');
     message.setAttribute('role','status');
     const save=button('Controle lokaal opslaan',async()=>{
+     const incomplete=fields.find(f=>f.disclosure&&f.state.value==='checked'&&Object.values(f.disclosure()).includes('unknown'));
+     if(incomplete){
+      const {block}=incomplete;
+      block.open=true;
+      message.textContent='Vul de ontbrekende keuze in of laat de controle op Onbekend staan.';
+      [...block.querySelectorAll('.pf-declaration select')].find(input=>input.value==='unknown')?.focus();
+      return;
+     }
      save.disabled=true;
      sections.inert=true;
      message.textContent='Export opnieuw vergelijken…';
@@ -248,7 +295,9 @@
      finally{save.disabled=false;sections.inert=false}
     });
     update();showHistory();
-    panel.append(alert,channelPanel(report.channel),compare,progress,sections,el('p','Noteer bij een probleem het tijdvak en een oplossing. Vermeld voor rechten en eigen bijdrage steeds je onderbouwing.'),save,message,history);
+    panel.append(alert);
+    if(platform!=='instagram')panel.append(channelPanel(report.channel),compare);
+    panel.append(progress,sections,el('p','Noteer bij een probleem het tijdvak en een oplossing. Vermeld voor rechten en eigen bijdrage steeds je onderbouwing.'),save,message,history);
    }
    select('tiktok');
    status.textContent='Alleen lokaal. Een steekproef kan logo’s missen. Geen garantie op toelating of bereik.';

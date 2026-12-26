@@ -88,7 +88,8 @@ const versions=require('./lib/versions').register(app,{db,get});
 const evidence=require('./lib/evidence');
 evidence.register(app,{get,save,all,DATA,desktopRoot});
 require('./lib/blind-review').register(app,{get,save,all,DATA});
-require('./lib/preflight').register(app,{get,save,all,DATA,media});
+const preflight=require('./lib/preflight');
+preflight.register(app,{get,save,all,DATA,media});
 require('./lib/remake').register(app,{get,save,all,enqueue,localLines,inspectSourceTracks});
 require('./lib/delivery').register(app,{DATA,get,save,desktopRoot,recordDownload,checkSpace:disk.check,allowReveal:!testRun&&!process.env.CLIPVERSE_TEST_DATA});
 require('./lib/shorts-trial').register(app,{save,all});
@@ -2619,6 +2620,11 @@ app.get('/api/clips/:id/:asset',(req,res)=>{
  if(!['thumbnail','last-export'].includes(asset)&&c.export.revision!==c.revision)
   return res.status(409).send('Export behoort bij eerdere revisie.');
  const file=asset==='thumbnail'?c.export.thumbnail:c.export.file;
+ if(asset==='video'&&req.query.review!==undefined){
+  res.set('Cache-Control','no-store');
+  const stat=fs.lstatSync(path.join(DATA,'exports',file),{throwIfNoEntry:false});
+  if(!preflight.matchesPlayback(c,stat,req.query.review))return res.status(409).send('Deze export is vervangen. Controleer de nieuwe versie.');
+ }
  if(asset==='download'){
   res.on('finish',()=>{if(res.statusCode===200)recordDownload([c.id]);});
   res.download(path.join(DATA,'exports',file));

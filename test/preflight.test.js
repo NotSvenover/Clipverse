@@ -168,3 +168,69 @@ test('D10 exact historical stamp retains proof after an edit and excludes privat
  db.evidence[0].stamp='mismatch';
  assert.equal((await request()).reports.youtube.channel.compared,0);
 });
+
+test('The review reflects the audible cut, muted pictures still count and off-cut sounds do not',()=>{
+ const sound={kind:'sound',at:2,duration:6,cleared:true,credit:'our cue'};
+ const layers=[sound,{...sound,at:0,volume:0},{...sound,mute:true},{...sound,enabled:false},
+  {...sound,at:4},{...sound,kind:'insert',mute:true,credit:'Interview'}];
+ const checks=audio=>inspectTimeline({...clip,layers},{...info,audio},[]).findings.filter(f=>f.check==='rights');
+ assert.deepEqual(checks(true).map(f=>[f.start,f.end]),[[2,4],[2,4]]);
+ assert.match(checks(false)[0].text,/Interview/);
+ assert.equal(checks(false).length,1);
+});
+test('Music and realistic media declarations are explicit, local and separate for each destination',async t=>{
+ const {request,db}=await fixture(t);
+ db.publicationDraft=[{id:'publication-c',d:{title:'Shared title',synthetic:true}}];
+ const r=await request();
+ assert.equal(r.reports.instagram.draft,'');
+ assert.match(r.reports.instagram.checks.at(-1).hint,/Instagram/);
+ assert.equal(r.reports.youtube.plannedLabel,null);
+ assert.equal(r.reports.tiktok.plannedLabel,null);
+ const item={id:'disclosure',state:'checked',note:'Only the bed',start:null,end:null};
+ const body={platform:'instagram',key:r.reports.instagram.key,previousId:null,items:[item]};
+ await request(body,400);
+ await request({...body,items:[{...item,state:'unknown',disclosure:{music:42}}]},400);
+ const d={music:'yes',media:'no',label:'yes'};
+ const saved=await request({...body,items:[{...item,disclosure:{...d,account:'do not save'}}]});
+ assert.deepEqual(saved.items,[{...item,disclosure:d}]);
+ const again=(await request()).reports;
+ assert.equal(again.instagram.current.id,saved.id);
+ assert.equal(again.youtube.current,null);
+ assert.equal(again.tiktok.current,null);
+ await request({...body,items:[{...item,disclosure:d}]},409);
+ const pending=await request({...body,platform:'tiktok',key:again.tiktok.key,items:[{...item,state:'unknown'}]});
+ assert.deepEqual(pending.items[0].disclosure,{music:'unknown',media:'unknown',label:'unknown'});
+ assert.equal(db.submission.length,0);
+ assert.equal(db.planDraft.length,0);
+ assert.equal(db.publicationDraft[0].d.synthetic,true);
+});
+test('Only show a matching YouTube choice and bind review playback to a specific MP4',async t=>{
+ const {request,db,file}=await fixture(t);
+ db.clip[0].export.artifact='the-take';
+ const first=await request();
+ const key=require('node:crypto').createHash('sha256').update(JSON.stringify(['c',1,clip.export.file,first.hash])).digest('hex');
+ db.planDraft.push({id:'plan-c-youtube',key,d:{synthetic:'yes'}});
+ const current=await request();
+ assert.equal(current.artifact,'the-take');
+ assert.equal(current.reports.youtube.plannedLabel,'yes');
+ assert.equal(current.reports.tiktok.plannedLabel,null);
+ const {matchesPlayback}=require('../lib/preflight');
+ assert.ok(matchesPlayback(db.clip[0],await fs.lstat(file),current.review));
+ db.clip[0].export.artifact='other';
+ assert.ok(!matchesPlayback(db.clip[0],await fs.lstat(file),current.review));
+ db.clip[0].export.artifact='the-take';
+ await fs.writeFile(file,'replaced!');
+ await fs.utimes(file,new Date(1000),new Date(1000));
+ assert.ok(!matchesPlayback(db.clip[0],await fs.lstat(file),current.review));
+ assert.equal((await request()).reports.youtube.plannedLabel,null);
+});
+test('Repeating a replay cannot falsely increase shared source time or use the same second twice',()=>{
+ const loop=[{start:2,end:5},{start:0,end:4},{start:2,end:5}];
+ const a={...story,dialogue:'short cut',segments:[...loop,{start:30,end:42}]};
+ const b={...story,dialogue:'other subject',segments:[...loop,{start:61,end:71}]};
+ const answer=channelReview([post('1')],'youtube',a,()=>b);
+ assert.equal(answer.rows[0].evidence.seconds,5);
+ assert.deepEqual(answer.rows[0].evidence.intervals,[{start:0,end:5}]);
+ assert.deepEqual(answer.groups.similar,[]);
+ assert.equal(a.segments[0].start,2);
+});

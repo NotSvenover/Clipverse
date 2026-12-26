@@ -36,7 +36,17 @@ dialog.cv-preflight {
 .cv-preflight .pf-range button {margin-bottom:6px}
 .cv-preflight .pf-alerts p {padding-left:12px;border-left:3px solid #d5ad75}
 .cv-preflight .pf-choices {margin:12px 0}
-.cv-preflight .pf-choices button {flex:1}
+.cv-preflight .pf-choices {flex-wrap:wrap}
+.cv-preflight .pf-choices button {flex:1 1 124px;min-height:44px}
+.cv-preflight .pf-declaration {display:grid;gap:6px}
+.cv-preflight .pf-declaration select {width:100%;min-height:44px}
+.cv-preflight .pf-guidance {padding:10px 12px;border-radius:10px;background:#242139}
+.cv-preflight a {color:#ccbcff;text-underline-offset:3px}
+.cv-preflight .pf-range {flex-wrap:wrap}
+@media(max-width:440px){
+ .cv-preflight .pf-range {display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .cv-preflight .pf-choices button {flex-basis:100%}
+}
 @media(max-width:720px) {
  .cv-preflight .pf-grid {display:block}
  .cv-preflight .pf-review {max-height:none;overflow:visible;padding:0}

@@ -22,7 +22,11 @@ function options(input,clip){
  const number=(key,min,max)=>Math.min(max,Math.max(min,read(key,Number.isFinite)));
  const color=value=>typeof value==='string'&&/^[\da-f]{6}$/i.test(value);
  const choice=decision(input.titleDecision)??decision(clip.titleDecision);
- const titleMode=modes.includes(input.titleMode)?input.titleMode:
+ // A legacy manual import only supplies the new headline. A fresh, empty
+ // draft has no automatic decision yet. Do not revive a deliberately hidden title.
+ const firstTitle=clip.directDraft&&clip.titleMode==='auto'&&!choice&&!clip.hook&&!clip.locks?.title&&
+  input.hookEnabled===undefined&&typeof input.hook==='string'&&input.hook.trim()&&input.hook.length<=90;
+ const titleMode=modes.includes(input.titleMode)?input.titleMode:firstTitle?'on':
   typeof input.hookEnabled==='boolean'&&input.hookEnabled!==clip.hookEnabled?mode(input):mode(clip);
  const auto=titleMode==='auto'&&choice;
  const start=number('titleStart',0,180);

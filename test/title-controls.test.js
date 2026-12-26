@@ -234,3 +234,13 @@ test('Six synthetic libass frames keep the chosen colors and measured position i
   assert.ok(Math.abs((left+right)/2-225)<8&&Math.abs((top+bottom)/2-210)<8,fonts[i-1]+' should stay centered');
  }
 });
+
+test('legacy import can add a first title without reviving hidden or rejected suggestions',()=>{
+ const empty={...base,directDraft:true,hook:'',hookEnabled:false,titleMode:'auto'};
+ const typed={hook:'An actual title'};
+ assert.equal(studioOptions(typed,empty).hookEnabled,true);
+ for(const blocked of [{titleMode:'off'},{locks:{title:true}},{directDraft:false},{titleDecision:{enabled:false,code:'skip',reason:'Clear from speech'}}]){
+  assert.equal(studioOptions(typed,{...empty,...blocked}).hookEnabled,false);
+ }
+ for(const explicit of [{hookEnabled:false},{titleMode:'auto'},{titleMode:'off'},{hook:' '}])assert.equal(studioOptions({...typed,...explicit},empty).hookEnabled,false);
+});

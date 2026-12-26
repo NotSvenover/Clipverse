@@ -131,6 +131,22 @@ async function run(){
  assert.match(await titles(2),/FFD963/);
  assert.match(await titles(3),/6A7CFE/);
  assert.doesNotMatch(await titles(3),/FFD963/);
+ // Inspect the encoded frames as well. A valid ASS file alone does not ensure the overlay made it into the MP4.
+ const strip=path.join(root,'title-check.png');
+ const frame=revision=>path.join(assets,'clip-'+draft.id+'-'+revision+'.mp4');
+ await media.run(['-y','-threads','1','-ss','0.6','-i',frame(2),'-threads','1','-ss','0.6','-i',frame(3),
+  '-filter_complex','[0:v]scale=540:960,crop=540:154:0:428[left];[1:v]scale=540:960,crop=540:154:0:428[right];[left][right]hstack',
+  '-frames:v','1','-threads','1',strip],undefined,undefined,undefined,undefined,true);
+ const {data:rgb}=await media.run(['-i',strip,'-frames:v','1','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],undefined,540*2*154*3,undefined,undefined,true);
+ const matches=[0,0],swapped=[0,0];
+ for(let y=42;y<120;y++)for(let x=255;x<365;x++)for(let half=0;half<2;half++){
+  const i=(y*1080+x+540*half)*3;
+  const ice=rgb[i]<155&&rgb[i]>55&&rgb[i+1]>164&&rgb[i+1]<244&&rgb[i+2]>197;
+  const coral=rgb[i]>211&&rgb[i+1]>83&&rgb[i+1]<173&&rgb[i+2]>50&&rgb[i+2]<175;
+  if(half?coral:ice)matches[half]++;
+  if(half?ice:coral)swapped[half]++;
+ }
+ for(let half=0;half<2;half++)assert.ok(matches[half]>100&&matches[half]>swapped[half]*3,JSON.stringify({matches,swapped}));
  for(const [asset,key] of [['thumbnail','thumbnail'],['video','file']]){
   const response=await fetch(base+'/api/clips/'+draft.id+'/'+asset+'?v=3');
   assert.deepEqual(Buffer.from(await response.arrayBuffer()),await fs.readFile(path.join(assets,current.export[key])));

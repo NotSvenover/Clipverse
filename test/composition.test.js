@@ -76,7 +76,11 @@ test('HypeVault restores short highlighted groups after a repeated ASR word',()=
  assert.equal(cleanCues([fixed])[0],fixed);
  const clip={...presetSettings('viral-streamer'),layout:'camera',preset:'viral-streamer',start:0,end:6,titleStyle:'gold',hook:'Just let him play chess…'};
  for(const segment of [fixed,{...fixed,words:undefined}]){
-  const events=captionsFor({...clip,captions:[segment]}).preview;
+  const focused=captionsFor({...clip,captions:[segment]}).preview.filter(e=>e.style==='Caption');
+  assert.equal(focused.length,3);
+  assert.ok(focused.every(event=>!event.text.includes('00F4FF')),'an estimate must never flash yellow');
+  // Projects saved before the new style can still use the old reveal.
+  const events=captionsFor({...clip,captionFlow:'reveal',captions:[segment]}).preview;
   const title=events.filter(e=>e.style==='Headline');
   assert.equal(title.length,1);
   assert.ok(title[0].text.includes('18E9FF')&&title[0].to===6);

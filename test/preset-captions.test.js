@@ -23,14 +23,20 @@ for(const [preset,count,accent] of [
   for(const cue of preview)assert.ok(ass.includes(cue.text));
   const plain=cue=>cue.text.replace(/\{[^}]*\}/g,'').replace(/\\N/g,' ');
   if(preset==='viral-streamer'){
-   // Reveal only spoken words while keeping the four-word groups.
+   assert.equal(saved.captionFlow,'focus');
+   const legacy=captionsFor({...saved,captionFlow:'reveal'}).preview;
+   assert.equal(legacy.length,words.length);
    assert.equal(saved.captionStyle,'claugh');
    assert.match(ass,/Style: Caption,Arial Black/);
    assert.equal(preview.length,words.length);
    for(const [i,cue] of preview.entries()){
     assert.equal(cue.from,words[i].start);
     assert.equal(cue.to,words[i].end);
-    assert.equal(plain(cue),words.slice(i-i%count,i+1).map(w=>w.text).join(' ').toUpperCase());
+    const base=i-i%count;
+    assert.equal(plain(cue),words.slice(base,base+count).map(w=>w.text).join(' ').toUpperCase());
+    assert.equal(cue.text.split('00F4FF').length,2);
+    assert.ok(cue.text.includes('00F4FF&}'+words[i].text.toUpperCase()+'{'));
+    assert.equal(plain(legacy[i]),words.slice(base,i+1).map(w=>w.text).join(' ').toUpperCase());
    }
   }else{
    assert.equal(plain(preview[0]),words.slice(0,count).map(w=>w.text).join(' ').toUpperCase());

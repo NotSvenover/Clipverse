@@ -10,6 +10,7 @@
   viewer_context:'Extra context nodig voor de kijker',rank_cutoff:'Viel buiten het gekozen aantal',shortlisted:'Door naar de volgende ronde',
   missing_turn:'De omslag ontbreekt',missing_response:'Geen volledige reactie gevonden',missing_decision:'De keuze of uitkomst ontbreekt',
   missing_context:'De aanloop is onduidelijk',cliffhanger:'Antwoord of reactie ontbreekt nog',open_sentence:'Zin nog niet afgerond',
+  topic_change:'Twee gesprekken lopen door elkaar',
   overlapping_speech:'Stemmen lopen door elkaar',awaiting_tail:'Wacht op de afloop',too_short:'Te weinig materiaal',
   nested_alternative:'Ander begin of einde voor hetzelfde moment',nested_reaction:'Reactie zit al in een langere scène',
   speech_missing:'Geen betrouwbare spraak gevonden',speech_disagrees:'Transcripties verschillen',speech_failed:'Spraakcontrole mislukt',

@@ -22,6 +22,7 @@ const {suspectOutro,repairRepetition,cleanCues,streamerTitle,gameplayMoments,rea
 const {openingQuestion,sparseSegment}=require('./lib/short-captions');
 const {setTimeout:delay}=require('node:timers/promises');
 const {analyzeSpeech}=require('./lib/semantic');
+const discourse=require('./lib/discourse');
 const {speechPass,detectLanguage,estimateWords,assessTranscript,decodeSpeech}=require('./lib/speech');
 const cinematic=require('./lib/cinematic');
 const watermark=require('./lib/watermark');
@@ -333,15 +334,15 @@ function localLines(source){
 function comedyPicks(source,events,hits,existing,batch=false,ranking,mixed=false){
  const model=evidence.selector(all);
  const rows=batch||mixed?events.length?comedySource.turns(events):localLines(source):[];
- const extra=batch||mixed?require('./lib/interest').indexed(rows,source,existing,model):[];
+ const extra=batch||mixed?require('./lib/interest').indexed(rows,source,existing,model,hits):[];
  if(batch){
   const pool=require('./lib/comedy-four').select(source,rows,hits,existing,model);
   pool.push(...extra);
   const {topics,learn}=ranking||five.context();
-  return require('./lib/selection-five').rank(pool,source,topics,learn);
+  return require('./lib/selection-five').rank(discourse.guard(pool,discourse.boundaries(rows)),source,topics,learn);
  }
  const picks=require('./lib/comedy-picks').comedyPicks(source,events,hits,existing,events.length?[]:localLines(source),model);
- return extra.length?[...picks,...extra].sort((a,b)=>b.score-a.score):picks;
+ return extra.length?discourse.guard([...picks,...extra],discourse.boundaries(rows)).sort((a,b)=>b.score-a.score):picks;
 }
 function readIndex(source){
  try{
@@ -483,7 +484,7 @@ async function analyze(job,source,options,signal){
     },job.id);
     job.highlights=job.clipIds.length;
     job.status='done';
-    event(job,job.highlights?'Gereed':'Geen nieuwe grap',job.highlights?job.highlights+(job.highlights===1?' clip':' clips')+' met bronondertiteling.':picks.length?'Geen nieuw moment dat aan de selectie voldoet.':'Geen nieuw sterk moment gevonden. Controleer of er Engelse ondertitels zijn.',100);
+    event(job,job.highlights?'Gereed':'Geen nieuw moment',job.highlights?job.highlights+(job.highlights===1?' clip':' clips')+' met bronondertiteling.':picks.length?'Geen nieuw moment dat aan de selectie voldoet.':'Geen nieuw sterk moment gevonden. Controleer of er Engelse ondertitels zijn.',100);
     return;
    }
    event(job,'Lokale analyse','Geen bruikbare bronreacties. Verder met lokale herkenning.');
@@ -565,13 +566,13 @@ async function analyze(job,source,options,signal){
           captions:first,samples:audio,frames:voices,offset:freshFrom,live:realtime,decode,signal
          });
          if(result.tried){
-          const message=result.inserted?
+          const message=result.interrupted?'Een nieuw onderwerp begint tijdens de onderbreking. De twee stukken blijven apart.':result.inserted?
            'Ontbrekende spraak gevonden. Controleer de aangevulde woorden en timing.':
            'Mogelijk ontbreekt er spraak. Controleer de woorden en de reactie in de opname.';
           notes.push(message);
           event(job,'Spraakcontrole',Math.ceil(result.seconds)+' s opnieuw beluisterd · '+result.inserted+' tekstregels aangevuld.');
          }
-         return result.captions;
+         return require('./lib/speech-gaps').markRestart(result);
         }catch(error){
          signal.throwIfAborted();
          if(error.code==='CLIPVERSE_STORAGE')throw error;
@@ -750,6 +751,10 @@ async function analyze(job,source,options,signal){
        pool.push(trace.propose({...p,sourceComedy:false,fastTitle:p.hook,reviewVersion:5},'live'));
       }
      }
+     if(includeStories&&pool.length){
+      const chapters=discourse.boundaries(segments,{motion:visuals,semantics});
+      if(chapters.length)pool.splice(0,pool.length,...discourse.guard(pool,chapters,trace));
+     }
      if(options.fastLive&&model)for(const p of pool){
       p.learningAdjustment=model(durationOf(p),!!p.components?.laughter,segments,p.start);
       p.score+=p.learningAdjustment;
@@ -837,15 +842,17 @@ async function waitForStorage(job,signal, pause=true){
   }
  }
 }
-async function syncWords(captions,source,start,end,signal,warnings,refine){
+async function syncWords(captions,source,start,end,signal,warnings,refine,candidate){
  if(!source.media.audio||!captions.some(c=>c.language==='en'&&c.timing==='estimated'&&!c.manual))return captions;
  try{
-  const {data}=await media.run(['-ss',String(start),'-i',source.file,'-t',String(end-start),'-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
-  const {samples}=media.audioFeatures(data);
-  const result=await require('./lib/alignment').align(captions,samples,start,signal);
+  const onset=require('./lib/story-onset');
+  const origin=onset.readFrom(start,captions,candidate);
+  const {data}=await media.run(['-ss',String(origin),'-i',source.file,'-t',String(end-origin),'-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
+  const timed=await onset.clock({captions,start,origin,samples:media.audioFeatures(data).samples,signal});
+  const result=timed.rows;
   const count=result.filter(c=>c.timing==='aligned').length;
   if(count<result.length)warnings.push('Niet alle woorden konden aan de audio worden gekoppeld. Controleer de geschatte tijden.');
-  return refine?refine(result,samples):result;
+  return refine?refine(result,timed.samples,timed.start):result;
  }catch(error){
   signal?.throwIfAborted();
   if(error.code==='CLIPVERSE_STORAGE')throw error;
@@ -999,14 +1006,16 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
    const guided=['context','speaker'].includes(options.preset);
    if(options.preset==='viral-streamer'){
     event(job,'Woordtiming','Engelse woorden vergelijken met de opname.');
-    captions=await syncWords(captions,source,candidate.start,candidate.end,signal,clipWarnings,candidate.narrative?(rows,samples)=>{
-     const adjusted=require('./lib/narrative').refine(candidate,rows,samples);
+    captions=await syncWords(captions,source,candidate.start,candidate.end,signal,clipWarnings,candidate.narrative?(rows,samples,begin)=>{
+     const restored=require('./lib/story-onset').move(candidate,begin);
+     const adjusted=require('./lib/narrative').refine(restored,rows,samples);
      if(adjusted.candidate!==candidate){
       candidate=adjusted.candidate;
       trace.mark(candidate,'selected','aligned_edges','speech');
      }
      return adjusted.captions;
-    }:undefined);
+    }:undefined,candidate);
+    if(conflict(job,candidate)){trace.reject(candidate,'interruption','speech');continue;}
    }
    const nativePortrait=Math.abs(source.media.width*(source.media.sar||1)/source.media.height-9/16)<.001;
    const layout=guided&&nativePortrait?'fit':guided?(options.preset==='speaker'?'speaker':'blur'):['viral-streamer','gaming'].includes(options.preset)?'viral':options.preset==='auto'?'auto':['talking','podcast','reaction'].includes(options.preset)?'track':'fit';
@@ -1464,7 +1473,7 @@ app.post('/api/comedy-batch',(req,res)=>{
   schedule(job,signal=>analyze(job,source,options,signal),false);
   ids.push(job.id);
  }
- if(!ids.length)return res.status(400).json({error:'Geen nieuwe grappen gevonden. Voeg via YouTube Radar Engelse opnames van minstens 3 minuten toe.'});
+ if(!ids.length)return res.status(400).json({error:'Geen nieuwe momenten gevonden. Voeg een Engelstalige YouTube-video van minstens 3 minuten toe.'});
  res.status(202).json({ids,roundId});
 });
 app.post('/api/sources/:id/analyze',(req,res)=>{

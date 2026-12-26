@@ -51,6 +51,9 @@ test('never bridge a freshly detected break or overwrite an earlier cue',async()
  const out=await restore({captions:transcriptRows,frames:frames(1),samples:samples(20),align:support,decode:async()=>[line(.1,'I know.'),line(1.2,'Next round!')]});
  assert.equal(out.interrupted,true);assert.equal(out.inserted,0);
  assert.equal(out.captions,transcriptRows);
+  const rows=require('../lib/speech-gaps').markRestart(out);
+  assert.deepEqual(rows,[{...transcriptRows[0],chapterEnd:true},{...transcriptRows[1],chapterStart:true}]);
+  assert.equal(transcriptRows[0].chapterEnd,undefined);
 });
 test('one short live recovery at most, two offline, no retry when canceled',async()=>{
  const rows=[line(0),line(11),line(25)],voice=[...frames(1),...frames(12),...frames(26)];

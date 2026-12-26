@@ -7,6 +7,28 @@ const resources=require('../lib/resources');
 const {createBudget,bitrate}=require('../lib/network-budget');
 const {downloadMeter,sourceFailure}=require('../lib/transfer-meter');
 
+test('a saved CPU preference survives a temporarily smaller processor set',()=>{
+ const cores=require('node:os').availableParallelism();
+ const saved=Object.freeze({cpuThreads:cores+2,networkMbps:17,mode:'balanced'});
+ const runtime=resources.restoreSettings(saved);
+ assert.equal(runtime.cpuThreads,cores);
+ assert.equal(runtime.networkMbps,17);
+ assert.deepEqual(resources.restoreSettings(),resources.defaults);
+ const changed=resources.updateSettings(saved,{gamingMode:true});
+ assert.equal(changed.saved.cpuThreads,cores+2);
+ assert.equal(changed.runtime.cpuThreads,cores);
+ assert.equal(changed.runtime.gamingMode,true);
+ assert.equal(resources.effective(changed.runtime).cpuThreads,Math.min(2,cores));
+ const explicit=resources.updateSettings(changed.saved,{cpuThreads:1});
+ assert.equal(explicit.saved.cpuThreads,1);
+ assert.equal(explicit.runtime.cpuThreads,1);
+ assert.equal(explicit.saved.networkMbps,17);
+ assert.throws(()=>resources.updateSettings(saved,{cpuThreads:cores+1}),/cpuThreads/);
+ for(const bad of [0,null,'2',-1,2.4,Infinity,Number.MAX_SAFE_INTEGER+1])
+  assert.throws(()=>resources.restoreSettings({cpuThreads:bad}),/cpuThreads/);
+ assert.throws(()=>resources.restoreSettings({...saved,networkMbps:0}),/networkMbps/);
+});
+
 function simulation(values={}) {
  const clock={time:0, advance(ms){this.time+=ms}};
  const machine={disk:10*1024**3,ram:8*1024**3};

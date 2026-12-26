@@ -45,7 +45,7 @@ const get=(id,kind)=>{if(typeof id!=='string'||!id)return null;const r=db.prepar
 const save=(kind,o)=>db.prepare('INSERT OR REPLACE INTO records VALUES(?,?,?)').run(o.id,kind,JSON.stringify(o));
 const controllers=new Map(), monitors=new Map(), broadcasts=new Map(), liveAudience=new Map();
 const settingsId='resource-settings';
-let settings=resources.validate(get(settingsId,'settings')?.values);
+let settings=resources.restoreSettings(get(settingsId,'settings')?.values);
 const disk=resources.storage(DATA,()=>settings);
 resources.network.configure(()=>settings,disk.writable,os.freemem,resources.cpuMeter());
 const workSettings=()=>resources.effective(settings);
@@ -1373,8 +1373,8 @@ app.get('/api/state',(req,res)=>{
   storage,settings,network:resources.network.snapshot(),storageBytes:storage.usedBytes,capabilities:{live:ingest.hasTool(),urls:ingest.hasTool(),asr:true,faces:faces.available()}});
 });
 app.put('/api/settings',(req,res)=>{
- const values=resources.validate({...settings,...req.body});
- save('settings',{id:settingsId,values});settings=values;restoreWatchlist();
+ const {runtime,saved}=resources.updateSettings(get(settingsId,'settings')?.values,req.body);
+ save('settings',{id:settingsId,values:saved});settings=runtime;restoreWatchlist();
  res.json(settings);
 });
 app.post('/api/reference',upload.single('video'),async(req,res)=>{

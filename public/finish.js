@@ -218,3 +218,44 @@
  };
  by('copyText').onclick=async()=>{try{await navigator.clipboard.writeText(by('ideas').value);by('copied').textContent='Gekopieerd.'}catch{by('ideas').select();by('copied').textContent='Gebruik Ctrl+C.'}};
 })();
+
+// Keep old Night Shift project files available inside the studio. Load only on
+// demand. Retain the user's edits in each timeline until the studio is closed.
+(function(){
+ const box=document.querySelector('#motionProject');
+ const stage=document.querySelector('#motionStage');
+ const open=document.querySelector('#openMotion');
+ const close=document.querySelector('#closeMotion');
+ if(!box||!open||!stage||!close)return;
+ function pause(){
+  for(const frame of stage.children)frame.contentDocument?.querySelector('audio')?.pause();
+ }
+ function version(original){
+  pause();
+  const id=original?'motionOriginal':'motionLatest';
+  let frame=document.getElementById(id);
+  if(!frame){
+   frame=document.createElement('iframe');
+   frame.id=id;
+   frame.title=original?'Night Shift · oude tijdlijn':'Night Shift · nieuwe tijdlijn';
+   frame.onload=()=>{
+    const doc=frame.contentDocument;
+    const back=doc.querySelector('header a'),toggle=doc.querySelector('#version');
+    if(back)back.hidden=true;
+    if(toggle)toggle.onclick=e=>{e.preventDefault();version(!original)};
+   };
+   frame.src='/motion/index.html'+(original?'?original':'');
+   stage.append(frame);
+  }
+  for(const item of stage.children)item.hidden=item!==frame;
+ }
+ open.onclick=()=>{
+  document.querySelector('#samplePlayer')?.pause();
+  if(!stage.childElementCount)version(false);
+  box.showModal();
+  close.focus();
+ };
+ close.onclick=()=>box.close();
+ box.addEventListener('close',pause);
+ window.addEventListener('hashchange',()=>{if(box.open&&location.hash!=='#templates')box.close()});
+})();

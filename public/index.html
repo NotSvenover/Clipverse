@@ -23,7 +23,7 @@
   <a href="#home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg>Start</a><a href="#library"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h20v15H2zM5 2h14 M10 10l5 3-5 3z"/></svg>Mijn clips</a><a href="#live"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7a6 6 0 0 0 0 10 M15 7a6 6 0 0 1 0 10 M6 4a10 10 0 0 0 0 16 M18 4a10 10 0 0 1 0 16 M12 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4"/></svg>Live volgen</a><a href="#queue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18 M3 12h10 M3 19h8 M17 12l5 4-5 4Z"/></svg><span id="progressLink">Wachtrij</span></a>
   <details id="moreTools"><summary><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h1v1H4zM11 11h1v1h-1zM18 11h1v1h-1z"/></svg>Meer</summary>
    <div><a href="#batch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v13H4z M7 21h10 M10 9l5 2.5L10 14z"/></svg>Opnames zoeken</a><a href="#calendar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3ZM7 3V7M17 3V7 M3 10h18"/></svg>Kalender</a><a href="#insights"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V12M12 20V4M20 20V9"/></svg>Resultaten</a><a href="#edit"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l5 5M3 21l5-1L22 6l-5-5L3 15z"/></svg>Editor</a><a href="#settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3M8.5 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5M15.5 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5"/></svg>Instellingen</a>
-    <hr><a href="#templates">Sjablonen</a><a href="/motion/index.html">Motion Studio</a><a href="#cinematic">Muziekmontage</a><a href="#watermark">Logo toevoegen</a></div>
+    <hr><a href="#templates">Sjablonen</a><a href="#cinematic">Muziekmontage</a><a href="#watermark">Logo toevoegen</a></div>
   </details>
  </nav>
  <a class="studioProfile" href="#settings" title="Studio-instellingen"><span class="localDot" aria-hidden="true"></span>CLAUGH <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3M8.5 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5M15.5 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5"/></svg></a>
@@ -138,7 +138,12 @@
  <p id="queueSummary" role="status">Taken laden…</p>
  <div id="allJobs"></div>
 </section>
-<section class="view" id="templates" hidden><h1>Sjablonen</h1><p>Kies een stijl voor je volgende analyse. Eigen stijlen en referenties beheer je in de editor onder Eigen stijl en referenties.</p><div class="panel styleDemo"><div><label>Proefmontage met een opgeslagen clip<select id="sampleClip"></select></label><small>Bekijk maximaal vijf seconden van het eerste bronsegment. De stijl gebruikt de bestaande tekst. Je montage blijft bewaard.</small><p role="status" id="sampleStatus"></p></div><video controls playsinline hidden id="samplePlayer"></video></div><div id="stylesList" class="projectGrid"></div><a href="#cinematic">Cinematic Beat Edit openen</a></section>
+<section class="view" id="templates" hidden><h1>Sjablonen</h1><p>Kies een stijl voor je volgende analyse. Eigen stijlen en referenties beheer je in de editor onder Eigen stijl en referenties.</p><div class="panel styleDemo"><div><label>Proefmontage met een opgeslagen clip<select id="sampleClip"></select></label><small>Bekijk maximaal vijf seconden van het eerste bronsegment. De stijl gebruikt de bestaande tekst. Je montage blijft bewaard.</small><p role="status" id="sampleStatus"></p></div><video controls playsinline hidden id="samplePlayer"></video></div><div id="stylesList" class="projectGrid"></div><div class="actions"><a href="#cinematic">Muziekmontage openen</a><button type="button" id="openMotion">Oud animatieproject openen…</button></div>
+<dialog id="motionProject" aria-labelledby="motionHeading">
+ <div class="heading"><h2 id="motionHeading">Motion Studio · Night Shift</h2><button type="button" id="closeMotion">Terug naar sjablonen</button></div>
+ <p>Open een eerder opgeslagen projectbestand (.json). Sla je wijzigingen op voordat je Clipverse afsluit.</p>
+ <div id="motionStage"></div>
+</dialog></section>
 <section id="create" class="view" hidden>
 <header id="quickImport">
 <div class="makeBlock">
@@ -441,7 +446,7 @@
  </div>
 </section>
 <section id="cinematic" class="view" hidden>
- <h1>Cinematic Beat Edit</h1>
+ <h1>Muziekmontage</h1>
  <p>Monteer dialoog, reactie en een reeks shots op de muziekdrop.</p>
  <p id="cinStatus" role="status" aria-live="polite"></p>
  <div class="cinematicCompare">

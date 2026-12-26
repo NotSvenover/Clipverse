@@ -173,3 +173,9 @@ body dialog :is(button,select,input:not([type=checkbox],[type=range],[type=radio
 @media(max-width:850px){
  body #batch .batchControl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:14px}
 }
+body #motionProject{width:min(1440px,96vw);height:94dvh;max-width:96vw;max-height:94dvh;padding:clamp(10px,2vw,24px);overflow:auto}
+body #motionProject[open]{display:flex;flex-direction:column;gap:12px}
+#motionProject :is(h2,p){margin:0}
+#motionProject .heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#motionStage{flex:1;min-height:260px}
+#motionStage iframe{border:0;width:100%;height:100%}

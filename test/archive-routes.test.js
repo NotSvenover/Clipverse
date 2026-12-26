@@ -1,0 +1,243 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const service=require('../lib/archive-service'),archive=require('../lib/archive');
+const discovery=require('../lib/archive-discovery'),media=require('../lib/archive-media');
+const matches=require('../lib/archive-match');
+const stat=fs.statSync(__filename);
+const id='47289912',date='2024-01-02T21:15:00Z';
+const base={id,host:'Example',streamId:'1234',date,duration:900,muted:null};
+const signal=new AbortController().signal;
+function source(n,scan){
+ const origin=Math.max(0,scan.start-150),mediaEnd=Math.min(base.duration,scan.end+150);
+ return {id:'source'+n,sha256:'hash'+n,file:__filename,platform:'Twitch',media:{duration:mediaEnd-origin},radar:{
+  origin,mediaEnd,scan,streamId:base.streamId,date,vod:id,format:'480p',mode:'full',version:archive.version,
+  identity:{size:stat.size,mtimeMs:stat.mtimeMs,sha256:'hash'+n}}};
+}
+function application(overrides={}){
+ const handlers=new Map(),records=new Map(),scheduled=[],radarState={results:[],active:false};
+ let acquisitions=0,pages=0,controller;
+ const app={post:(key,handler)=>handlers.set(key,handler),get:(key,handler)=>handlers.set(key,handler)};
+ const save=(k,v)=>records.set(k+':'+v.id,structuredClone(v));
+ const get=(id,k)=>structuredClone(records.get(k+':'+id));
+ const all=k=>[...records.keys()].filter(x=>x.startsWith(k+':')).map(x=>structuredClone(records.get(x)));
+ const dependencies={get,save,all,radarState,DATA:__dirname,optionsFor:opts=>opts,controllers:new Map(),
+  enqueue:fn=>fn(),localLines:()=>[],sourceThumbnail:async()=>{},disk:{check(){}},network:{waitForBackground:async()=>{}},
+  begin(){controller=new AbortController();return controller.signal},stop(){controller.abort()},finish(){},
+  async catalog(){return [{...base}]},
+  async discover(t,opts){
+   pages++;
+   return {...base,mode:opts.mode,range:archive.bounds(base.duration,opts,t.mark)};
+  },
+  newJob(fields){
+   const job={id:'job'+all('job').length,status:'queued',clipIds:[],...fields};
+   save('job',job);return job;
+  },
+  schedule(job,fn){scheduled.push(job.id);fn(signal)},
+  analyze(job,s){
+   Object.assign(job,{status:'done',analysisSeconds:s.media.duration,radarAudit:{seconds:s.media.duration},checkpoint:{blocks:1}});
+   s.transcriptJobId=job.id;s.transcript=[{start:1,end:3,text:'These words were transcribed'}];
+   save('job',job);save('source',s);
+  },
+  radar:{async collect(vod,DATA,signal,launch,{update,before}){
+   update({total:vod.picks.length,format:'480p',bytes:1000});
+   for(const p of vod.picks){await before();await launch(source(acquisitions++,{start:p.start,end:p.end}))}
+   return {failed:[],absent:[]};
+  }},
+  ...overrides};
+ service.register(app,dependencies);
+ async function api(endpoint,body={},json=true){
+  const res={statusCode:200,status(code){this.statusCode=code;return this},json(value){this.value=structuredClone(value)},set(){},once(){},sendStatus(n){this.statusCode=n}};
+  await handlers.get('/api/radar'+endpoint)({body,is:()=>json},res);
+  return {code:res.statusCode,value:res.value};
+ }
+ return {get,save,all,api,radarState,scheduled,get acquisitions(){return acquisitions},get pages(){return pages}};
+}
+test('preview has no media side effects, validates input and rejects concurrent runs',async()=>{
+ const app=application();
+ assert.equal((await app.api('',{},false)).code,400);
+ assert.equal((await app.api('',{source:'example',from:150,to:25})).code,400);
+ const {value:[row]}=await app.api('/preview',{source:id,mode:'full'});
+ assert.equal(row.estimate.windows,3);assert.equal(app.acquisitions,0);
+ app.radarState.active=true;
+ assert.equal((await app.api('',{names:['example']})).code,409);
+});
+test('resume reuses verified files after restart, leaves pending work alone and retries failed checkpoints',async()=>{
+ const app=application();
+ const reply=await app.api('',{source:id,mode:'full',count:'auto',storyMix:true,humorOnly:false});
+ assert.equal(reply.code,202);
+ assert.equal(app.acquisitions,3);assert.equal(app.pages,1);
+ const [first]=(await app.api('/coverage')).value;
+ assert.equal(first.seconds.review,900);assert.equal(first.seconds.media,900);
+ assert.equal(first.seconds.speech,6);assert.equal(first.seconds.render,0);
+ assert.equal(first.seconds.rejected,900);assert.equal(first.state,'complete');
+ const old=app.get('job1','job');
+ assert.equal(old.options.selection,'auto');
+ assert.equal(old.options.storyMix,true);
+ const record=app.get(service.key(id),service.kind);
+ app.save(service.kind,{...record,status:'fetching'});
+ assert.equal((await app.api('/coverage')).value[0].status,'interrupted');
+ app.save('job',{...old,status:'running'});
+ await app.api('',{source:id,mode:'gaps'});
+ assert.equal(app.pages,1);assert.equal(app.acquisitions,3);assert.equal(app.scheduled.length,3);
+ const [waiting]=(await app.api('/coverage')).value;
+ assert.equal(waiting.seconds.pending,300);assert.equal(waiting.seconds.review,600);
+ app.save('job',{...old,status:'failed',checkpoint:{offset:150}});
+ await app.api('',{source:id,mode:'gaps'});
+ assert.equal(app.pages,1);assert.equal(app.acquisitions,3);
+ assert.deepEqual(app.scheduled,['job0','job1','job2','job1']);
+ assert.equal(app.all('job').length,3);assert.equal(app.all('source').length,3);
+ assert.equal((await app.api('/coverage')).value[0].seconds.review,900);
+ const stale=app.get('source1','source');
+ stale.radar.identity.mtimeMs++;
+ app.save('source',stale);
+ const [changed]=(await app.api('/coverage')).value;
+ assert.deepEqual(changed.gaps,[{start:300,end:600}]);
+ assert.equal(changed.seconds.stale,300);
+ await app.api('',{source:id,mode:'gaps'});
+ assert.equal(app.acquisitions,4);assert.equal(app.pages,1);
+ assert.equal((await app.api('/coverage')).value[0].state,'complete');
+});
+test('stopping collection does not cancel the job already scheduled and never counts a missing tail',async()=>{
+ let app;
+ app=application({radar:{async collect(vod,dir,signal,launch){
+  await launch(source(0,{start:0,end:300}));
+  await app.api('/stop');signal.throwIfAborted();
+ }}});
+ await app.api('',{source:id,mode:'full'});
+ assert.equal(app.radarState.active,false);assert.equal(app.radarState.stopped,true);
+ assert.equal(app.get('job0','job').status,'done');
+ const [row]=(await app.api('/coverage')).value;
+ assert.deepEqual(row.gaps,[{start:300,end:900}]);assert.equal(row.status,'stopped');
+ assert.equal(row.seconds.review,300);assert.equal(row.seconds.media,450);
+});
+test('YouTube uploads and previous streams omit active jobs and identify failed imports for retry',async()=>{
+ const active='https://www.youtube.com/watch?v=abcdefghijk',failed='https://www.youtube.com/watch?v=abcdefghij2';
+ const app=application({ingest:{recognize:url=>({platform:'YouTube',url}),archive:async(h,s,{seen})=>[active,failed].filter(x=>!seen?.has(x)).map(url=>({url}))}});
+ app.save('job',{id:'busy',url:active,type:'url',status:'running'});
+ app.save('job',{id:'retry',url:failed,type:'url',status:'failed'});
+ for(const kind of ['videos','streams']){
+  const rows=(await app.api('/youtube',{kind})).value;
+  assert.equal(rows.length,1);assert.equal(rows[0].retryJobId,'retry');
+  const all=(await app.api('/youtube',{kind,includeSeen:true})).value;
+  assert.equal(all[0].queued,true);
+ }
+});
+test('a later successful YouTube import supersedes a stale failed task',()=>{
+ const url='https://www.youtube.com/watch?v=abcdefghijk';
+ const row={url,type:'url',sourceId:'src'};
+ const sources=[{id:'src',platform:'YouTube',originalUrl:url,file:__filename}];
+ const failed={...row,created:'2025-01-02',id:'failed',status:'failed'};
+ const done={...row,created:'2025-01-03',id:'done',status:'done'};
+ const partial=service.youtubeState([failed],sources,x=>x);
+ assert.equal(partial.retry.get(url),'failed');assert.ok(!partial.seen.has(url));
+ const complete=service.youtubeState([failed,done],sources,x=>x);
+ assert.ok(complete.seen.has(url));assert.equal(complete.retry.size,0);
+ const missing=service.youtubeState([failed],[],x=>x);
+ assert.equal(missing.retry.size,0);
+});
+test('media cache fetches overlapping parts once and never stores signed addresses',async t=>{
+ const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'clipverse-archive-'));
+ const uploads=path.join(root,'uploads'),tmp=path.join(root,'tmp');
+ fs.mkdirSync(uploads);fs.mkdirSync(tmp);
+ const files=[];
+ t.after(()=>{
+  for(const file of files)if(path.dirname(file)===uploads)fs.rmSync(file,{force:true});
+  fs.rmdirSync(uploads);fs.rmdirSync(tmp);fs.rmdirSync(root);
+ });
+ const calls=[],updates=[],accepted=[];
+ const playlist=['#EXTM3U','#EXTINF:10,','1.ts?token=redacted','#EXTINF:10,','2.ts?token=redacted','#EXTINF:10,','3.ts?token=redacted'].join('\n');
+ const vod={...base,picks:[{start:0,end:10,mediaStart:0,mediaEnd:20},{start:10,end:30,mediaStart:10,mediaEnd:30}]};
+ const options={
+  load:async()=>({meta:{originalUrl:discovery.url(id)},raw:{id,formats:[{format_id:'480p',url:'https://cdn.test/list.m3u8?secret'}]}}),
+  fetchBytes:async link=>{calls.push(link);return Buffer.from(link.includes('.m3u8')?playlist:'x')},
+  mux:async(w,file,signal,read)=>{
+   files.push(file);
+   const blocks=[];
+   for(const p of w.items)blocks.push(await read(p.url));
+   fs.writeFileSync(file,Buffer.concat(blocks));
+  },
+  probe:async()=>({duration:20}),update:change=>updates.push(change)};
+ await media.collect(vod,root,signal,async s=>accepted.push(s),options);
+ assert.equal(calls.length,4);assert.equal(accepted.length,2);
+ assert.equal(accepted[1].radar.origin,10);
+ assert.doesNotMatch(JSON.stringify({accepted,updates}),/secret|redacted/);
+ assert.deepEqual(fs.readdirSync(tmp),[]);
+ const failed=await media.collect(vod,root,signal,async()=>assert.fail('wrong duration'),{...options,probe:async()=>({duration:10})});
+ assert.equal(failed.failed.length,2);
+ assert.equal(failed.failed[0].code,'timing');
+ assert.equal(fs.readdirSync(uploads).length,2);
+});
+test('real local HLS remux retains audio, segment origin and measured duration without a network request',async t=>{
+ const ff=require('../lib/media');
+ if(!fs.existsSync(ff.ffmpeg))return t.skip('Local FFmpeg is unavailable');
+ const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'clipverse-archive-hls-'));
+ const uploads=path.join(root,'uploads'),tmp=path.join(root,'tmp');
+ fs.mkdirSync(uploads);fs.mkdirSync(tmp);
+ const files=[];
+ t.after(()=>{
+  for(const file of files)if(path.dirname(file)===uploads)fs.rmSync(file,{force:true});
+  for(const name of fs.readdirSync(root))if(/^playlist(?:\d+\.ts|\.m3u8)$/.test(name))fs.rmSync(path.join(root,name));
+  fs.rmdirSync(uploads);fs.rmdirSync(tmp);fs.rmdirSync(root);
+ });
+ await ff.run(['-f','lavfi','-i','testsrc2=size=160x90:rate=15','-f','lavfi','-i','anullsrc=r=16000:cl=mono','-t','8',
+  '-c:v','libx264','-c:a','aac','-g','30','-sc_threshold','0','-f','hls','-hls_time','2','-hls_list_size','0','playlist.m3u8'],
+  undefined,undefined,root,undefined,true);
+ const accepted=[],runs=t.mock.method(ff,'run');
+ const result=await media.collect({...base,picks:[{start:2.5,end:5.5,mediaStart:2,mediaEnd:6}]},root,signal,async s=>{
+  files.push(s.file);accepted.push(s);
+ },{
+  load:async()=>({meta:{originalUrl:discovery.url(id)},raw:{id,formats:[{format_id:'480p',url:'https://cdn.test/playlist.m3u8'}]}}),
+  fetchBytes:async link=>fs.readFileSync(path.join(root,path.basename(new URL(link).pathname)))
+ });
+ assert.deepEqual(result.failed,[]);
+ assert.equal(accepted.length,1);
+ const [s]=accepted;
+ const mux=runs.mock.calls.find(call=>call.arguments[0].at(-1)===s.file).arguments[0];
+ assert.deepEqual(mux.filter((arg,i)=>mux[i-1]==='-map'),['0:V:0','0:a:0?'],'exclude cover art and keep the first audio track');
+ assert.equal(s.radar.origin,2);assert.equal(s.radar.start,.5);assert.equal(s.radar.end,3.5);
+ assert.ok(s.media.audio);assert.ok(Math.abs(s.media.duration-4)<.2);
+});
+test('reconciliation requires the same broadcast, unambiguous cuts, clock agreement and manual confirmation',async()=>{
+ const live={id:'live',file:__filename,platform:'Twitch',broadcastId:'1234',media:{duration:90},
+  liveWindow:{start:0,end:90,estimatedStartedAt:Date.parse(date)+450000}};
+ const clip={sourceId:'live',id:'clip',revision:6,title:'Manual',start:10,end:30,peak:20,
+  captions:[{start:11,end:13,text:'This is a manual correction',words:[{start:11,end:12,text:'This'}]}],
+  export:{revision:6},protected:true,review:'approved',results:{views:450}};
+ const vod=source(1,{start:300,end:600});
+ const timing=matches.clock(clip,live,vod);
+ assert.equal(timing.expected,300);
+ assert.equal(matches.clock(clip,{...live,broadcastId:'987'},vod),null);
+ const choice={start:310,end:330,confidence:'strong',evidence:['sound','image','dialogue'].map(kind=>({kind}))};
+ const span={start:0,end:20,choices:[choice]};
+ assert.equal(matches.classify([span],timing).eligible,true);
+ for(const choices of [[],[choice,choice],[{...choice,evidence:choice.evidence.slice(1)}],[{...choice,start:20,end:40}]]){
+  assert.equal(matches.classify([{...span,choices}],timing).eligible,false);
+ }
+ const app=application({readMatch:async()=>({}),matchMedia:()=>[span]});
+ app.save('source',live);app.save('source',vod);app.save('clip',clip);
+ const report=(await app.api('/compare',{sourceId:vod.id,clipId:clip.id})).value;
+ assert.ok(report.eligible);
+ assert.equal((await app.api('/copy',{id:report.id})).code,400);
+ const copy=await app.api('/copy',{id:report.id,confirmed:true});
+ assert.equal(copy.code,201);
+ const draft=app.get(copy.value.id,'clip');
+ assert.equal(draft.start,310);assert.equal(draft.captions[0].words[0].start,311);
+ assert.equal(draft.export,undefined);assert.equal(draft.results,undefined);assert.equal(draft.review,'pending');
+ assert.deepEqual(app.get('clip','clip'),clip);
+ assert.equal((await app.api('/copy',{id:report.id,confirmed:true})).value.id,draft.id);
+ assert.equal(app.all('clip').length,2);
+});
+test('alignment can recover a known offset independently from moving frames, sound envelope and dialogue',async()=>{
+ const {matchLocal}=require('../lib/remake-match');
+ let seed=5;
+ const random=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/2**32};
+ const duration=10,from=6;
+ const source={start:50,duration:20,levels:Array.from({length:500},()=>4+3*random()),frames:Buffer.from(Array.from({length:20*4*48},()=>Math.floor(255*random()))),
+  lines:[{start:8,end:11,text:'Here is a completely different sentence'}]};
+ const guide={duration,levels:source.levels.slice(from*25,(from+duration)*25),
+  frames:source.frames.subarray(from*4*48,(from+duration)*4*48),lines:[{...source.lines[0],start:2,end:5}]};
+ const result=matches.classify(await matchLocal(guide,source,signal),{reference:{start:0,duration},expected:54});
+ assert.equal(result.eligible,true);assert.equal(result.offset,56);
+ assert.deepEqual(result.evidence.sort(),['dialogue','image','sound']);
+});

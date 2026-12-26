@@ -34,6 +34,12 @@
   for(let i=0;i<index;i++)span+=parts[i].end-parts[i].start;
   return span;
  }
+ function durationOf(clip){
+  return clip.segments?.length?offset(clip.segments,clip.segments.length):clip.end-clip.start;
+ }
+ function playbackDuration(clip){
+  return durationOf(clip)/(clip.speed||1);
+ }
  function position(parts,t){
   const i=parts.findIndex(p=>p.start<=t&&t<p.end);
   if(i>=0)return {index:i,elapsed:offset(parts,i)+(t-parts[i].start),inCut:true};
@@ -68,5 +74,5 @@
   const b=bounds(list);
   return validated(list,b.start,b.end);
  }
- return {bounds,validated,adjacent,offset,position,sourceAt,move,replace};
+ return {bounds,validated,adjacent,offset,durationOf,playbackDuration,position,sourceAt,move,replace};
 });

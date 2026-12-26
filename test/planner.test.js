@@ -4,6 +4,14 @@ const {createPlanner,manage,suggest,validate,reconcile}=require('../lib/planner'
 const {metadata,status,transfer}=require('../lib/publish');
 const media={width:1080,height:1920,duration:20,format:'video/mp4',fps:30};
 const date=()=>Time.local(Date.now()+86400000*7);
+test('a late intro and a moved ending use the edited clock for the cover and omit unused dialogue',()=>{
+ const clip={start:3,end:907,speed:2,segments:[{start:900,end:907},{start:3,end:8}],peak:4,captions:[
+  {start:3,end:4,text:'We found it.'},{start:82,end:85,text:'Secret information?'},{start:902,end:906,text:'Where did it go?'}]};
+ const {values}=suggest(clip);
+ assert.equal(values.cover,'4.00');
+ assert.match(values.title,/Where did it go/);
+ assert.doesNotMatch(JSON.stringify(values),/Secret/i);
+});
 const draft=()=>({title:'Opname',description:'Een test',tags:'test, voorbeeld',language:'nl',category:'22',mode:'later',route:'upload',local:date(),account:'a',cover:'1',privacy:'public',audit:'yes',kids:'no',paid:'no',synthetic:'no'});
 test('Amsterdam weigert gaten, dubbele en verstreken tijd, accepteert beide offsets',()=>{
  const gap='2027-03-28T02:30',fold='2027-10-31T02:30';

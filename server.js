@@ -502,8 +502,8 @@ async function analyze(job,source,options,signal){
      const useFaces=faces.available();
      const voiceRepair=includeStories&&options.asr&&options.preset==='viral-streamer'&&
       workSettings().mode!=='eco'&&(options.fastLive||['compact','story','auto'].includes(options.range));
-     const cache=long&&!source.liveWindow&&await require('./lib/window-cache').open(source,{
-      stride,span,faces:useFaces,language:options.language,threads:workSettings().cpuThreads,wordTiming:wordTimestamps,voiceRepair
+     const cache=!source.liveWindow&&await require('./lib/window-cache').open(source,{
+      stride,span,faces:useFaces,language:options.language,threads:workSettings().cpuThreads,wordTiming:()=>wordTimestamps,voiceRepair
      });
      let visualReuse=0,speechReuse=0,transcriptUntil=Infinity;
      async function readFrames(){
@@ -580,7 +580,7 @@ async function analyze(job,source,options,signal){
          return first;
         }
        };
-       if(cache){
+       if(cache&&(!voiceRepair||voices?.length)){
         const result=await cache.speech(offset,features.samples,readSpeech,signal);
         segments=result.segments;
         speechReuse=result.reused;

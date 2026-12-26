@@ -135,3 +135,41 @@ test('real speech windowing hands off on a quiet cut, preserving absolute timest
  assert.equal(next.segments[1].words[0].start+12,first.completeUntil);
  assert.equal(calls,8);
 });
+
+test('Short uploads keep raw evidence across repeats and an initial ASR capability change, never editor choices',async()=>{
+ const dir=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'clipverse-short-cache-'));
+ const file=path.join(dir,'source');
+ const source={id:'test-short',file,media:{duration:6,width:1080,height:1920}};
+ let mode=true,reads=0,transcripts=0;
+ const opts={stride:150,span:240,faces:true,language:'en',threads:1,wordTiming:()=>mode,voiceRepair:true};
+ const block=async({options=opts,upload=source}={})=>{
+  const cache=await open(upload,options);
+  const a=await cache.visual(0,6,()=>{
+   reads++;
+   return {frames:Buffer.alloc(64*36*6),samples:Array.from({length:6},()=>({faces:[]}))};
+  });
+  const b=await cache.speech(0,new Float32Array(96000),()=>{
+   transcripts++;mode=false;
+   return [{start:.8,end:1.6,text:'Hello everyone.',timing:'estimated',words:[{text:'Hello',start:.8,end:1.2}]}];
+  });
+  return {a,b};
+ };
+ try{
+  await fs.writeFile(file,'test');
+  const first=await block();
+  first.a.frames[0]=255;first.a.samples[0].faces.push({x:4});
+  first.b.segments[0].words[0].text='Test';
+  const warm=await block();
+  assert.equal(warm.a.frames[0],0);
+  assert.deepEqual(warm.a.samples[0].faces,[]);
+  assert.equal(warm.b.segments[0].words[0].text,'Hello');
+  assert.equal(warm.a.reused,6);assert.equal(warm.b.reused,6);
+  assert.equal(reads,1);assert.equal(transcripts,1);
+  assert.equal((await block({options:{...opts,voiceRepair:false}})).b.reused,0);
+  assert.equal((await block({options:{...opts,language:'nl'}})).b.reused,0);
+  assert.equal(await open({...source,temporary:true},opts),undefined);
+  await fs.writeFile(file,'different');
+  const cold=await block();
+  assert.equal(cold.a.reused,0);assert.equal(cold.b.reused,0);
+ }finally{await fs.rm(file,{force:true});await fs.rmdir(dir)}
+});

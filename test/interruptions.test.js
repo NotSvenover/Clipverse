@@ -1,5 +1,18 @@
 ﻿const test=require('node:test'),assert=require('node:assert/strict');
 const {detect,markers,merge,overlap}=require('../lib/interruptions');
+test('only retained source segments can conflict with ads and other clips',()=>{
+ const assembled={start:5,end:850,segments:[{start:5,end:11},{start:842,end:850},{start:11,end:14}]};
+ const gap={start:14,end:842};
+ const {duplicate}=require('../lib/highlights');
+ for(const fn of [overlap,duplicate]){
+  assert.equal(fn(gap,assembled),false);
+  assert.equal(fn(assembled,gap),false);
+  assert.equal(fn(assembled,{start:841,end:845}),true);
+  assert.equal(fn(assembled,{start:12,end:13}),true);
+  assert.equal(fn(assembled,{...gap,signature:'other'}),false);
+  assert.equal(fn({...assembled,start:6},gap),true);
+ }
+});
 const scan=(text,extra={})=>detect({duration:30,segments:[{start:2,end:5,text}],...extra});
 const fixed=Array(22).fill(0),moving=fixed.map(()=>.08);
 test('Verkoop en sponsor in twee talen, ook over een zinsgrens',()=>{

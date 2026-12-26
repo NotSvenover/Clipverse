@@ -91,7 +91,7 @@ require('./lib/preflight').register(app,{get,save,all,DATA,media});
 require('./lib/remake').register(app,{get,save,all,enqueue,localLines,inspectSourceTracks});
 require('./lib/delivery').register(app,{DATA,get,save,desktopRoot,recordDownload,checkSpace:disk.check,allowReveal:!testRun&&!process.env.CLIPVERSE_TEST_DATA});
 require('./lib/shorts-trial').register(app,{save,all});
-require('./lib/calendar').register(app,{DATA,get,save});
+require('./lib/calendar').register(app,{DATA,get,save,desktopRoot});
 const dataAccount=testRun||process.env.CLIPVERSE_TEST_DATA?require('./lib/accounts').accounts(async()=>({}),async()=>{throw Error()}):require('./lib/accounts').accounts();
 const five=require('./lib/five').register(app,{all,get,save,DATA,account:dataAccount,enabled:!testRun&&!process.env.CLIPVERSE_TEST_DATA});
 const liveFive=require('./lib/live-five').register(app,{all,get,save,inspect:ingest.inspect,launch:launchMonitor,monitors,limit:()=>settings.channels,stopping:()=>restart.stopping()||!ready,optionsFor});

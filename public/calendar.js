@@ -84,13 +84,21 @@
   root.querySelector('input').onchange=e=>{day=e.target.value;if(day)from=day;past=false;render()};
   root.querySelector('select').onchange=e=>{filter=e.target.value;render()};
  }
+ function localVideo(r){
+  const receipt=r.hasLocalCopy,clip=r.clip&&state?.clips?.find(c=>c.id===r.clip&&c.export&&!c.exportMissing&&!c.trashedAt);
+  if(!receipt&&!clip)return '<p>Geen lokale video beschikbaar. Bekijk de post in Studio.</p>';
+  const id=encodeURIComponent(receipt?r.id:r.clip);
+  const props=receipt?'src="/api/calendar/'+id+'/preview"':'poster="/api/clips/'+id+'/thumbnail" src="/api/clips/'+id+'/last-export"';
+  return '<div class="calViewer"><video aria-label="Lokale montage" controls playsinline preload="metadata" '+props+'></video><small data-asset>'+(
+    receipt?'Lokale kopie van deze upload':'Laatste lokale export. Deze kan afwijken van de upload.')+'</small></div>';
+ }
  function edit(r){
   const yt=r.platform==='YouTube',changes=r.edit?.changes,v=changes?.action==='change'?changes:r;
   const input=(key,label,max)=>'<label>'+label+'<input name="'+key+'" maxlength="'+max+'" value="'+esc(v[key])+'"></label>';
-  modal.innerHTML='<form><div class="actions"><h2>'+esc(r.name)+'</h2><button type="button" data-close>Sluiten</button></div>'+
+  modal.innerHTML='<form><div class="calHeading actions"><h2>'+esc(r.name)+'</h2><button type="button" data-close>Sluiten</button></div>'+
    '<p>'+r.platform+' · '+local(r).replace('T',' ')+' · '+esc(labels[r.status])+'</p>'+
-   link(studio(r),'Open in Studio')+' <button type="button" data-text>Tekst kopiëren</button> '+(r.clip?'<video aria-label="Lokale montage" controls preload="none" poster="/api/clips/'+encodeURIComponent(r.clip)+'/thumbnail" src="/api/clips/'+encodeURIComponent(r.clip)+'/last-export"></video>':'')+
-   '<p>Een voorstel wijzigt de actieve publicatie niet. Controleer de gegevens en verwerk een goedgekeurd voorstel in Studio.</p>'+
+   link(studio(r),'Open in Studio')+' <button type="button" data-text>Tekst kopiëren</button> '+localVideo(r)+
+   '<p>Een voorstel blijft in Clipverse. Wijzig de planning zelf in Studio.</p>'+
    (r.partial?'<p>Niet alle velden zijn bekend. Controleer ontbrekende gegevens in Studio.</p>':'')+
    '<label>Moment in Amsterdam<input name="local" type="datetime-local" required value="'+local(v)+'"></label><label hidden>Wintertijd<select name="offset"></select></label>'+
    (yt?input('title','Titel',100)+input('tags','Zoektags, gescheiden door komma’s',500)+input('category','Categorie-ID',3):'')+
@@ -100,6 +108,18 @@
    '<label>Actie<select name="action"><option value="change">Aanpassen</option><option value="cancel">Annulering voorstellen</option></select></label>'+
    '<div class="actions"><button class="primary">Voorstel opslaan</button>'+(changes?'<button type="button" data-reset>Voorstel verwijderen</button>':'')+'</div><p role="status"></p></form>';
   const f=modal.querySelector('form'),el=f.elements;
+  const player=f.querySelector('video');
+  if(player){
+   const viewer=player.parentElement,side=document.createElement('div'),heading=f.firstElementChild;
+   side.className='calDetails';
+   side.append(...[...f.children].filter(e=>e!==viewer&&e!==heading));
+   f.append(side);
+   player.addEventListener('error',()=>{
+    player.remove();side.prepend(viewer);
+    viewer.className='';
+    f.querySelector('[data-asset]').textContent='De lokale video ontbreekt of is gewijzigd. Bekijk de post in Studio.';
+   },{once:true});
+  }
   el.privacy.value=v.privacy;el.action.value=changes?.action||'change';
   function offsets(){
    const times=T.options(el.local.value);

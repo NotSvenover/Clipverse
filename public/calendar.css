@@ -21,7 +21,6 @@
 #calendarEdit textarea{width:100%;resize:vertical}
 #calendarEdit [role=status]{color:#ffb8ae}
 @media(max-width:600px){.calCard{flex-wrap:wrap}.calCard img{width:54px;height:96px}}
-#calendarEdit video{display:block;width:145px;aspect-ratio:9/16;margin:12px auto;border-radius:12px;background:black}
 .calCard[data-state=draft] small,.calCard[data-state=uploaded] small{color:#ffcf80}
 .calCard[data-state=failed] small{color:#ff9494}
 .calCard[data-state=vidiq] small{color:#c0b5ff}
@@ -68,7 +67,6 @@
 #calendar .calEmpty{text-align:center;border-radius:15px;border:1px dashed #494952;padding:30px 15px;margin-top:8px}
 #calendar .calEmpty h2{margin-top:0;text-transform:none}
 #calendar .calEmpty p{margin-bottom:0}
-#calendarEdit video{width:100%;max-height:40dvh;background:#050505;border-radius:14px;margin:16px 0}
 @media(max-width:730px){
  #calendar .calTop input{margin-left:0}
  #calendar .calTop{justify-content:center;gap:9px}
@@ -88,4 +86,19 @@
  #calendar .calCard img{display:none}
  #calendar .calCard{grid-template-columns:minmax(0,1fr)}
  #calendar .calRange button{padding-inline:6px}
+}
+#calendarEdit .calHeading{margin:0 0 16px;justify-content:space-between}
+#calendarEdit .calHeading h2{margin:0;line-height:1.28;overflow-wrap:anywhere;flex:1}
+#calendarEdit :is(select,input,textarea,.calDetails){min-width:0;max-width:100%}
+#calendarEdit:has(.calViewer){width:min(980px,95vw);max-height:94dvh;padding:clamp(14px,2vw,24px)}
+#calendarEdit .calDetails{overflow-wrap:anywhere}
+#calendarEdit .calDetails>p:first-child{margin-top:0;color:#e1d4ff;font-weight:600}
+#calendarEdit .calViewer{display:grid;align-content:start;justify-items:center;gap:12px;min-width:0;margin-bottom:16px}
+#calendarEdit .calViewer small{color:#c5c6db;text-align:center;line-height:1.4}
+#calendarEdit .calViewer video{display:block;width:min(100%,36dvh);max-height:64dvh;aspect-ratio:9/16;background:#050505;border-radius:14px;object-fit:contain}
+@media(min-width:780px){
+ #calendarEdit form:has(.calViewer){display:grid;grid-template-columns:minmax(0, .9fr) minmax(0, 1fr);align-items:start;gap:0 28px}
+ #calendarEdit .calHeading{grid-column:1/-1}
+ #calendarEdit .calViewer{position:sticky;top:0}
+ #calendarEdit .calViewer video{width:min(100%,40dvh);max-height:71dvh}
 }

@@ -38,3 +38,42 @@ test('proposal, stale tab and reset never mutate the original schedule',async t=
  assert.equal((await (await edit({...input,version:2,action:'reset'})).json()).changes,null);
  assert.equal(fs.readFileSync(file,'utf8'),snapshot);
 });
+
+test('Studio calendar receipts serve the approved media only and keep local paths out of HTTP data',async t=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const DATA=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'calendar-copy-'));
+ t.after(()=>fs.rmSync(DATA,{recursive:true,force:true}));
+ const file=path.join(DATA,'calendar.json'),root=path.join(DATA,'custom folder');
+ const bytes=Buffer.from('0000ftypisom-verified-mp4'),relative='Plan/Original (first) 03.mp4';
+ const video=path.join(root,relative);
+ fs.mkdirSync(path.dirname(video),{recursive:true});fs.writeFileSync(video,bytes);
+ const localCopy={relative,size:bytes.length,sha256:require('node:crypto').createHash('sha256').update(bytes).digest('hex')};
+ const rows=[{...row,localCopy},{...row,id:'empty',clip:'external-fake'}];
+ for(const [i,p] of ['../other.mp4','/tmp/file.mp4','c:\\root.mp4','a\\..\\clip.mp4','x:stream.mp4','x.wmv'].entries())
+  rows.push({...row,id:'bad'+i,localCopy:{...localCopy,relative:p}});
+ rows.push({...row,id:'wrong',localCopy:{...localCopy,sha256:'1'.repeat(64)}});
+ const snapshot=JSON.stringify({checkedAt:'source',rows});
+ fs.writeFileSync(file,snapshot);
+ const app=require('express')();
+ register(app,{DATA,desktopRoot:root,get:()=>null,save:()=>assert.fail('read only')});
+ const server=app.listen(0,'127.0.0.1');t.after(()=>server.close());
+ await require('node:events').once(server,'listening');
+ const url='http://127.0.0.1:'+server.address().port+'/api/calendar';
+ const body=await (await fetch(url)).text();
+ assert.ok(!body.includes(localCopy.relative)&&!body.includes(localCopy.sha256));
+ assert.equal(JSON.parse(body).rows[0].hasLocalCopy,true);
+ const preview=(id,range)=>fetch(url+'/'+id+'/preview',{headers:range?{range}:{},signal:AbortSignal.timeout(4000)});
+ for(const r of rows.slice(1))assert.equal((await preview(r.id)).status,404,r.id);
+ const partial=await preview('a','bytes=4-7');
+ assert.equal(partial.status,206);
+ assert.equal(partial.headers.get('content-type'),'video/mp4');
+ assert.equal(await partial.text(),'ftyp');
+ const normal=await preview('a');
+ assert.equal(normal.status,200);assert.deepEqual(Buffer.from(await normal.arrayBuffer()),bytes);
+ assert.equal((await preview('a','bytes=400-500')).status,416);
+ const changed=Buffer.from(bytes);changed[9]=32;fs.writeFileSync(video,changed);
+ assert.equal((await preview('a')).status,404);
+ fs.unlinkSync(video);
+ assert.equal((await preview('a')).status,404);
+ assert.equal(fs.readFileSync(file,'utf8'),snapshot);
+});

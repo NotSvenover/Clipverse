@@ -1,0 +1,35 @@
+dialog#versionPanel {
+ width:min(940px,94vw);max-height:92dvh;overflow:auto;box-sizing:border-box;
+ border:1px solid #474052;border-radius:20px;padding:clamp(16px,2.4vw,28px);
+ background:#17151e;color:#f6f3ff;box-shadow:0 24px 80px #04030988
+}
+#versionPanel::backdrop {background:#080710c9}
+#versionPanel [hidden] {display:none!important}
+#versionPanel header,.versionTools {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#versionPanel h2,#versionPanel p,#versionPanel figure {margin:0}
+#versionPanel header {margin-bottom:20px}
+#versionPanel h2 {font-size:clamp(18px,3vw,24px)}
+#versionPanel :is(p,small) {font-size:13px;line-height:1.55;color:#bdb9cf;overflow-wrap:anywhere}
+#versionPanel :is(button,input,select) {margin:0;min-height:40px;min-width:0;max-width:100%;font-size:14px}
+#versionPanel :is(label,input,select) {width:100%;box-sizing:border-box}
+#versionPanel label {display:block;font-size:14px}
+#versionPanel :is(input,select) {margin-top:5px}
+#versionPanel button:not(.primary) {border:1px solid #474257;background:#292633;color:#eeeafc}
+#versionPanel button:not(.primary):enabled:hover {border-color:#bba2ff;background:#372d49}
+#versionPanel button[aria-pressed=true] {border:1px solid #bea5fc;color:#eadfff;background:#3c3057}
+#versionPanel :focus-visible {outline:2px solid #c7afff;outline-offset:3px}
+.versionBody {display:grid;grid-template-columns:minmax(232px,.76fr) minmax(0,1.35fr);gap:clamp(12px,3vw,32px)}
+.versionControls,.versionCompare,#versionNameForm {display:flex;flex-direction:column;gap:12px;min-width:0}
+#versionNameForm {padding-top:16px;border-top:1px solid #3d354c}
+.versionPair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.versionPair figure {display:flex;flex-direction:column;gap:8px;text-align:center;min-width:0}
+.versionPair figcaption {min-height:2.4em;font-size:14px;line-height:1.2;font-weight:600;overflow-wrap:anywhere}
+.versionPair canvas {width:100%;height:auto;max-height:45dvh;object-fit:contain;aspect-ratio:9/16;background:#0b0a10;border-radius:12px}
+#versionPanel #versionMessage {margin-top:14px;color:#dfceff}
+#versionMessage:empty {display:none}
+@media(max-width:670px) {
+ .versionBody {grid-template-columns:minmax(0,1fr)}
+ .versionCompare {order:-1}
+ .versionPair canvas {max-height:28dvh}
+ #versionPanel header {margin-bottom:12px}
+}

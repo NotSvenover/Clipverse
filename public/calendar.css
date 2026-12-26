@@ -29,3 +29,63 @@
 #calendarEdit .actions{margin-top:12px}
 #calendar .actions{flex-wrap:wrap}
 @media(min-width:1450px){.calCard{min-height:196px}}
+
+/* Amsterdam week navigation shares the read-only Studio snapshot. */
+#calendar header{margin:0 0 24px}
+#calendar header h1{font-size:clamp(28px,2.4vw,38px);letter-spacing:-.04em;margin:0}
+#calendar header p{margin:5px 0}
+#calendar .actions{margin:0;gap:14px;align-items:center}
+#calendar .calFilters{border:1px solid var(--cv-line);background:var(--cv-layer);border-radius:18px;padding:clamp(15px,2.1vw,27px)}
+#calendar :is(.calTop,.calLegend,.calLegend span,.calTools){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#calendar .calTop>b{text-transform:capitalize;min-width:145px;text-align:center;font-size:17px}
+#calendar .calTop :is(input,select){margin:0;min-height:44px;font-size:15px}
+#calendar .calTop input{margin-left:auto}
+#calendar .calTop [data-shift]{font-size:25px;padding:0;width:44px;height:44px}
+#calendar .calWeek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin:20px 0}
+#calendar .calWeek button{display:grid;justify-items:center;gap:0;line-height:1.35;padding:9px 5px 12px;color:var(--cv-dim);border-radius:13px;border:1px solid transparent;background:var(--cv-surface)}
+#calendar .calWeek button:is(:hover,[aria-pressed=true]){background:var(--cv-selected);border-color:#7c6ba6}
+#calendar .calWeek button[aria-current=date] strong{color:var(--cv-lilac)}
+#calendar .calWeek button[aria-pressed=true]{box-shadow:inset 0 -3px 0 var(--cv-lilac)}
+#calendar .calWeek button span{font-weight:500;text-transform:capitalize}
+#calendar .calWeek strong{font-size:clamp(18px,2vw,26px);color:var(--cv-text);margin:2px 0 5px;font-weight:625}
+#calendar .calWeek small{display:flex;gap:4px;min-height:8px}
+#calendar .calDot{display:inline-block;width:8px;height:8px;border-radius:20px;background:#67d7c8}
+#calendar .calDot.YouTube{background:#ff948b}
+#calendar .calLegend{font-size:14px;color:var(--cv-dim);gap:16px}
+#calendar .calRange{margin-left:auto}
+#calendar .calRange button{padding:9px 14px;background:none;border:1px solid transparent;font-size:14px;color:var(--cv-dim)}
+#calendar .calRange button[aria-pressed=true]{color:var(--cv-text);background:var(--cv-selected)}
+#calendar .calTools{margin:12px 0 24px;justify-content:space-between}
+#calendar .calTools :is(p,button){font-size:14px}
+#calendar .calTools button{background:transparent;color:var(--cv-focus);padding:6px 12px}
+#calendar .calGrid section{min-width:0}
+#calendar .calGrid h3{display:flex;align-items:center;gap:10px;color:var(--cv-text);font-size:18px}
+#calendar .calMeta{font-size:14px;margin:0 0 15px}
+#calendar .calCard{background:var(--cv-layer);border:1px solid var(--cv-line);border-radius:14px;min-height:0}
+#calendar .calCard p{margin:5px 0 10px}
+#calendar .calCard img{height:109px;width:62px}
+#calendar .calCard .calAlert{color:#ffdc94;font-size:14px;margin-bottom:12px}
+#calendar .calEmpty{text-align:center;border-radius:15px;border:1px dashed #494952;padding:30px 15px;margin-top:8px}
+#calendar .calEmpty h2{margin-top:0;text-transform:none}
+#calendar .calEmpty p{margin-bottom:0}
+#calendarEdit video{width:100%;max-height:40dvh;background:#050505;border-radius:14px;margin:16px 0}
+@media(max-width:730px){
+ #calendar .calTop input{margin-left:0}
+ #calendar .calTop{justify-content:center;gap:9px}
+ #calendar .calTop input,#calendar .calTop select{flex:1 1 43%;min-width:130px}
+ #calendar .calWeek{gap:4px}
+ #calendar .calWeek button{min-width:0;font-size:14px;padding-inline:0;border-radius:9px}
+ #calendar .calRange{margin:0}
+ #calendar .calLegend span{gap:6px}
+ #calendar .calCard{display:grid;grid-template-columns:1fr auto;gap:12px}
+ #calendar .calCard img{grid-column:2;grid-row:1/3}
+ #calendar .calCard>div{grid-column:1;grid-row:2}
+ #calendar .calTools .actions{gap:6px}
+ #calendar .calTools button{padding:7px 8px}
+}
+@media(max-width:380px){
+ #calendar .calFilters{padding:12px 9px}
+ #calendar .calCard img{display:none}
+ #calendar .calCard{grid-template-columns:minmax(0,1fr)}
+ #calendar .calRange button{padding-inline:6px}
+}

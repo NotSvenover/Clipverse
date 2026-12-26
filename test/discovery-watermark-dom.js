@@ -18,7 +18,7 @@ for(const video of document.querySelectorAll('video')){video.load=()=>{};video.p
 window.Option=function(label,value){const option=document.createElement('option');option.textContent=label;option.value=value;return option;};
 const tik={id:'123456789012345',platform:'TikTok',title:'Training',creator:'Maker',url:'https://www.tiktok.com/@maker/video/123456789012345',
  category:'Streams',published:new Date(Date.now()-2*3600000).toISOString(),badge:'100.000+',notes:[],views:125000,preview:'https://www.tiktok.com/player/v1/123456789012345',importable:true};
-const state={sources:[{id:'one',name:'Bron',media:{duration:4}},{id:'two',name:'Schone bron',media:{duration:4}}],
+const state={sources:[{id:'one',name:'Bron',media:{duration:4,streams:{version:2}}},{id:'two',name:'Schone bron',media:{duration:4,streams:{version:2}}}],
  jobs:[{id:'render-test',status:'done'}]};
 const location={hash:'#home'};
 const postCalls=[];
@@ -130,8 +130,9 @@ for(const name of ['quick','source-import','watermark'])vm.runInContext(fs.readF
  $('#mineSearch').value='schone';$('#mineSort').value='rank';$('#mineSearch').oninput();
  assert.equal($('#mineList').children.length,1);
  $('#mineSearch').value='';$('#mineSearch').oninput();
- $('#clipSearch').value='schone';window.renderMine();assert.equal($('#librarySources').children.length,1);
- $('#clipSearch').value='';window.renderMine();
+ $('#mineSearch').value='schone';window.renderMine();assert.equal($('#librarySources #mineList').children.length,1);
+ assert.equal($('#librarySources [data-watchsource]').dataset.watchsource,'two');
+ $('#mineSearch').value='';window.renderMine();
  Object.assign(ctx,{TextEncoder,localStorage:{getItem:()=>null}});
  const exportCheck=fs.readFileSync('public/app.js','utf8').match(/^const exported=.*;$/m)[0];
  vm.runInContext(exportCheck,ctx);
@@ -179,7 +180,7 @@ for(const name of ['quick','source-import','watermark'])vm.runInContext(fs.readF
  await new Promise(resolve=>setImmediate(resolve));
  assert.ok($('#publishDialog').open,$('#planNote')?.textContent);
  assert.equal(calls.filter(r=>r.endsWith('/export')).length,2);
- assert.equal(calls.filter(r=>r.endsWith('/planSave')).length,6);
+ assert.equal(calls.filter(r=>r.endsWith('/planSave')).length,0);
  assert.ok(!calls.some(r=>r.endsWith('/planConfirm')));
  const obsForm=$('#obsConnection');
  Object.defineProperty(obsForm,'elements',{value:{password:obsForm.querySelector('input')}});
@@ -212,7 +213,9 @@ for(const name of ['quick','source-import','watermark'])vm.runInContext(fs.readF
   queued.push(url);
   return queued.length===1?new Promise(r=>resolveJob=r):{id:'second'};
  }});
- vm.runInContext('let inputVersion=0,lookupTimer,lookup,pendingImport,recognized;'+app.slice(app.indexOf("$('#clearUrl').onclick"),app.indexOf('function isRecording')),ctx);
+ const firstHandler=app.indexOf("$('#clearUrl').onclick"),afterLink=app.indexOf("$('#liveForm').onsubmit");
+ assert.ok(firstHandler>=0&&afterLink>firstHandler);
+ vm.runInContext('let inputVersion=0,lookupTimer,lookup,pendingImport,recognized;'+app.slice(firstHandler,afterLink),ctx);
  const submitUrl=url=>{
   $('#url').value=url;$('#url').dispatchEvent(new window.Event('input'));
   return $('#linkForm').onsubmit({preventDefault(){},submitter:$('#generate')});

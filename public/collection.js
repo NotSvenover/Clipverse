@@ -1,0 +1,210 @@
+// Home and Mijn clips share a single card and preview.
+(()=>{
+ 'use strict';
+ const title=(clip,src)=>clip.title||clip.hook||src?.title||src?.name||'Naamloze clip';
+ const playable=clip=>exported(clip)?'video':clip.preview?.file&&clip.preview.revision===clip.revision?'proof':'source';
+ const url=(clip,kind)=>clipUrl(clip,kind)+'?v='+encodeURIComponent(clip.revision);
+ function duration(clip){
+  const seconds=(exported(clip)&&clip.export.media?.duration)||(playable(clip)==='proof'&&clip.preview.media?.duration)||durationOf(clip)/(clip.speed||1);
+  return Number.isFinite(seconds)?time(Math.round(seconds)).replace(/^00:0?/,''):'—';
+ }
+ function destination(clip){
+  return clip.exportMissing?'Bestand zoeken':exported(clip)?'Bestandslocatie':'Exportinstellingen';
+ }
+ function infoButtons(clip){
+  const id=esc(clip.id);
+  const receipt=exported(clip)&&clip.export.delivery?.clipId===clip.id?clip.export.delivery:null;
+  const location=receipt?.desktop==='verified'&&receipt.location?
+   '<p class="cvPath" title="'+esc(receipt.filename)+'">Opgeslagen in '+esc(receipt.location)+'</p>':
+   receipt?.desktop==='failed'?'<p class="cvIssue">Kopiëren is mislukt. De MP4 staat in Mijn clips.</p>':'';
+  return location+'<div class="cvDest">'+(exported(clip)?'<button data-reveal="'+id+'">Toon in map</button>':'')+
+    '<button data-delivery="'+id+'">'+destination(clip)+'</button></div>';
+ }
+ function details(clip,src,pending){
+  const id=esc(clip.id), ready=exported(clip),original=safeUrl(src?.attributionUrl||src?.originalUrl||src?.url);
+  const warnings=[...new Set([...(clip.warnings||[]),...(ready?clip.export.warnings||[]:[])])];
+  const feedback=clip.editorialFeedback?.momentVerdict;
+  const vote=[['keep','Sterk moment'],['reject','Afwijzen'],['clear','Wissen']].map(([value,label])=>
+   '<button data-judge="'+id+'" data-vote="'+value+'" aria-pressed="'+(feedback===value)+'">'+label+'</button>').join('');
+  const shortcuts=Object.entries({hook:'Titel',layout:'Herkadreren',timing:'Knippen',captionStyle:'Ondertitelstijl'}).map(([field,label])=>
+   '<button data-edit="'+id+'" data-focus="'+field+'">'+label+'</button>').join('');
+  const lineage=clip.recutOf||clip.duplicateOf||clip.parentClipId;
+  const suggestions=clip.captions?.find(part=>part.text?.length>=8)?.text||src?.name||clip.title;
+  const hashtags='#TikTok'+(clip.layout==='split'?' #Gaming':'')+(src?.platform==='Twitch'?' #Twitch':'');
+  const media=ready?clip.export.media:null;
+  return `<details data-key="actions"><summary>Meer opties</summary>
+    ${window.clipLibrary.labels(clip.id)}
+    <div class="actions">
+     <button data-rename="${id}">Hernoemen</button><button data-duplicate="${id}">Dupliceren</button>
+     ${clip.sourceComedy&&!clip.shortEnding?'<button data-recut="'+id+'">'+(clip.recutOf?'Korter einde als kopie':'Opnieuw monteren als kopie')+'</button>':''}
+     ${lineage?'<button data-origin-clip="'+esc(lineage)+'">Eerdere montage</button>':''}
+     ${src?'<button data-collection-source="'+esc(src.id)+'">Bron bekijken</button>':''}
+     ${original?'<a href="'+original+'" target="_blank" rel="noreferrer">Open origineel ↗</a>':''}
+    </div>
+    <details data-key="focus"><summary>Direct aanpassen</summary><div class="actions">${shortcuts}<button data-wmclip="${id}">Watermerk</button></div></details>
+    <details data-key="why"><summary>${clip.directDraft?'Montagegegevens':'Waarom geselecteerd?'}</summary>
+     <p>${esc(when(clip.created))} · ${clip.monitorId?'Vanaf opname':'Bronpositie'} ${time(clip.liveStart??clip.start)}</p>
+     ${media?.width&&media?.height?'<p>'+esc(media.width)+' × '+esc(media.height)+' · '+esc(clip.export.layout)+'</p>':''}
+     ${clip.score==null?'':'<p>Selectiescore '+esc(clip.score)+'/100</p>'}
+     <p>${esc(clip.explanation||clip.comedyReason||'')}</p>
+     ${clip.selection5?'<p>Opening '+esc(clip.selection5.opening)+' · gesprekswaarde '+esc(clip.selection5.conversation)+' · leerbonus '+esc(clip.selection5.learned)+'</p>':''}
+     <div class="actions">${vote}</div>
+     ${clip.reviewVersion===4?'<p>Wending op '+time(clip.peak-clip.start)+' · '+esc(clip.turnEvidence)+'</p>'+(clip.preference?'<p>Je eerdere beoordeling · '+esc(clip.preference)+' punten</p>':''):
+      clip.components?reasons(clip)+'<dl><dt>Audioverandering</dt><dd>'+esc(clip.components.audioChange??'—')+'</dd><dt>Beeldverandering</dt><dd>'+esc(clip.components.visualChange)+'</dd><dt>Transcriptgelijkenis</dt><dd>'+esc(clip.components.semanticSimilarity??'—')+'</dd></dl>':''}
+     <p>Titelvoorstel voor YouTube · ${esc(clip.title)}</p><p>Titelvoorstel voor TikTok · ${esc(clip.title?.slice(0,75))}</p>
+     <p>${esc(suggestions)} ${hashtags}</p>
+     ${warnings.length?'<p class="cvIssue">'+esc(warnings.join(' '))+'</p>':''}
+    </details>
+    <div class="actions">
+     ${ready?'<button data-library-check="'+id+'">Export controleren</button><a download href="'+esc(window.clipDelivery?.downloadUrl(clip)||clipUrl(clip,'download'))+'">Download MP4</a><button data-rate="'+id+'">Cijfers</button>':''}
+     <button data-library-review="${id}">Clip beoordelen</button>
+     ${pending?'<a href="#queue">Bekijk voortgang →</a>':src&&!src.missing?'<button data-export="'+id+'" data-revision="'+esc(clip.revision)+'">'+(ready?'Opnieuw exporteren':'MP4 exporteren')+'</button>':''}
+     <button data-prepare="${id}">Plaatsing voorbereiden</button>
+     <button data-trash="${id}">Naar prullenbak</button>
+    </div>
+   </details>`;
+ }
+ function card(clip,compact=false,pending){
+  const src=source(clip.sourceId),id=esc(clip.id),ready=exported(clip),name=esc(title(clip,src));
+  const creator=src?.creator||src?.owner,platform=src?.originPlatform||src?.platform||'Lokaal';
+  const kind=playable(clip),available=kind!=='source'||(src&&!src.missing);
+  const issue=clip.exportMissing?'MP4 ontbreekt':!src||src.missing?'Bron ontbreekt':clip.breakReview||clip.checkBeforeUse&&'Controleer dit moment'||ready&&clip.export.needsReview&&'Controleer de export';
+  const poster=ready&&clip.export.thumbnail?esc(clipUrl(clip,'thumbnail')):src?.localThumbnail?'/api/sources/'+esc(src.id)+'/thumbnail':safeUrl(src?.thumbnail);
+  const image=ready&&poster?'<video playsinline preload="none" poster="'+poster+'" src="'+esc(url(clip,'video'))+'" aria-hidden="true"></video>':
+    poster?'<img loading="lazy" referrerpolicy="no-referrer" alt="" src="'+poster+'">':'';
+  const play=available?'data-library-play="'+id+'" aria-label="Afspelen · '+name+'"':src?'data-replace="'+esc(src.id)+'"':'data-delivery="'+id+'"';
+  return `<article class="cvCard" data-clip="${id}">
+   <button class="cvThumb clip" ${play}>
+    <span class="cvFallback" aria-hidden="true">${esc((creator||platform).slice(0,2).toUpperCase())}</span>${image}
+    <span class="cvKind">${pending?pending.type==='preview'?'Voorbeeld maken':pending.status==='queued'?'In de wachtrij':'MP4 maken':ready?'Geëxporteerd':'Concept'}</span><time>${duration(clip)}</time>
+    <span class="cvWatch">${available?'<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 3l11 7-11 7z"/></svg> Afspelen':'Bestand zoeken'}</span>
+   </button>
+   <h3 title="${name}">${name}</h3>
+   <p class="cvBy">${esc([creator,platform].filter(Boolean).join(' · '))}</p>
+   ${issue?'<p class="cvIssue">'+esc(issue)+'</p>':''}
+   ${compact?'':`<div class="cvCardActions">
+     ${src?.missing?'<button data-replace="'+esc(src.id)+'">Bron koppelen</button>':'<button data-edit="'+id+'">Bewerken</button>'}
+     <button data-favorite="${id}" aria-label="Favoriet · ${name}" title="Favoriet" aria-pressed="${!!clip.favorite}">${clip.favorite?'★':'☆'}</button>
+     <label><input type="checkbox" data-select="${id}" aria-label="Selecteer · ${name}"> Kies</label>
+    </div>
+    ${infoButtons(clip)}
+    ${details(clip,src,pending)}`}
+   </article>`;
+ }
+ // Preserve unchanged cards, keyboard focus and disclosures across status polls.
+ function render(host,clips,compact,empty){
+  const active=new Map();
+  for(const job of state?.jobs||[]){
+   if(['preview','export'].includes(job.type)&&['running','queued'].includes(job.status)){
+    for(const id of job.clipIds||[])active.set(id,job);
+   }
+  }
+  if(!host)return;
+  if(!clips.length){
+   if(host.rendered!==empty){host.innerHTML=empty;host.rendered=empty;}
+   return;
+  }
+  host.rendered=null;
+  const ids=new Set(clips.map(c=>c.id)),existing=new Map();
+  for(const node of [...host.children]){
+   if(ids.has(node.dataset.clip))existing.set(node.dataset.clip,node);
+   else node.remove();
+  }
+  clips.forEach((clip,index)=>{
+   let node=existing.get(clip.id);
+   const html=card(clip,compact,active.get(clip.id));
+   if(node?.rendered!==html){
+    const template=document.createElement('template');template.innerHTML=html;
+    const next=template.content.firstElementChild;
+    next.rendered=html;
+    if(node){
+     for(const open of node.querySelectorAll('details[open]'))next.querySelector('[data-key="'+open.dataset.key+'"]').open=true;
+     const focus=node.contains(document.activeElement)?[...node.querySelectorAll('button,summary,input,a')].indexOf(document.activeElement):-1;
+     node.replaceWith(next);
+     if(focus>=0)next.querySelectorAll('button,summary,input,a')[focus]?.focus({preventScroll:true});
+    }
+    node=next;
+   }
+   if(host.children[index]!==node)host.insertBefore(node,host.children[index]||null);
+  });
+ }
+ const dialog=$('#collectionPlayer');
+ // The same player opens from Home, where the library view is hidden.
+ document.body.append(dialog);
+ let playback;
+ function close(){
+  if(!playback)return;
+  const {video,frame}=playback;
+  playback=null;
+  cancelAnimationFrame(frame);
+  delete video.dataset.loadId;
+  video.onerror=null;video.pause();video.removeAttribute('src');video.load();
+  dialog.replaceChildren();
+ }
+ function sourcePreview(session,clip,src,status){
+  const video=session.video,cuts=clip.segments?.length?clip.segments:[{start:clip.start,end:clip.end}];
+  let index=0,ended=false;
+  const tick=()=>{
+   if(session!==playback||video.paused)return;
+   if(!video.seeking&&video.currentTime>=cuts[index].end){
+    if(index===cuts.length-1){ended=true;video.pause();return;}
+    video.currentTime=cuts[++index].start;
+   }
+   session.frame=requestAnimationFrame(tick);
+  };
+  video.onplay=()=>{
+   if(ended){index=0;ended=false;video.currentTime=cuts[0].start;}
+   cancelAnimationFrame(session.frame);tick();
+  };
+  video.onseeked=()=>{
+   if(session!==playback)return;
+   const found=cuts.findIndex(c=>video.currentTime>=c.start-.01&&video.currentTime<c.end);
+   if(found>=0){index=found;ended=false;}
+   else if(!ended)video.currentTime=cuts[index].start;
+  };
+  video.onloadedmetadata=()=>{
+   if(playback!==session)return;
+   video.playbackRate=clip.speed||1;
+   video.currentTime=cuts[0].start;
+  };
+  playSource(video,src,status);
+ }
+ function preview(clip){
+  const kind=playable(clip),src=source(clip.sourceId),id=esc(clip.id);
+  close();
+  dialog.innerHTML=`<div class="heading"><h2 id="collectionName">${esc(title(clip,src))}</h2><button data-library-close>Sluiten</button></div>
+   <video controls playsinline></video>
+   <p>${kind==='source'?'Bronfragment · zonder tekst of effecten':kind==='proof'?'Controlepreview · concept':'Geëxporteerd'} · ${duration(clip)}</p>
+   <p role="status"></p><div class="actions">
+    ${src?.missing?'<button data-replace="'+esc(src.id)+'">Bron koppelen</button>':'<button class="primary" data-edit="'+id+'">Bewerken</button>'}
+    ${kind==='video'?'<button data-reveal="'+id+'">Toon in map</button><button data-library-check="'+id+'">Export controleren</button>':''}
+    <button data-delivery="${id}">${destination(clip)}</button>
+   </div>`;
+  const video=dialog.querySelector('video'),status=dialog.querySelector('[role=status]');
+  const session=playback={video};
+  dialog.showModal();
+  if(kind==='source')sourcePreview(session,clip,src,status);
+  else{
+   video.onerror=()=>{status.textContent='Voorbeeld niet beschikbaar. Controleer het bestand of open de editor.'};
+   video.src=url(clip,kind);
+  }
+  video.play().catch(()=>{if(session===playback&&!status.textContent)status.textContent='Druk op afspelen om de video te starten.'});
+ }
+ dialog.onclose=()=>{if(!dialog.open)close()};
+ window.addEventListener('hashchange',()=>{if(dialog.open)dialog.close();});
+ document.addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if(!button)return;
+  const d=button.dataset;
+  if(dialog.contains(button))dialog.close();
+  if(d.libraryPlay){
+   const clip=state?.clips.find(c=>c.id===d.libraryPlay);
+   if(clip)preview(clip);
+  }
+  if(d.libraryCheck)window.cvPreflight.open(d.libraryCheck);
+  if(d.libraryReview)window.cvEvidence.review(d.libraryReview);
+  if(d.collectionSource)window.clipLibrary.open({view:'sources',sourceId:d.collectionSource});
+  if(d.originClip)window.clipLibrary.open({clipIds:[d.originClip]});
+ });
+ window.cvCollection={render,playable,duration};
+})();

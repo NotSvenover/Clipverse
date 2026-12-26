@@ -1,4 +1,12 @@
 (()=>{
+ // Local profiles may predate the current editor. Keep timing, media, rights
+ // declarations and per-project locks out of both new and saved styles.
+ function styleSettings(doc={}){
+  const {segments,captions,hook,hookAccent,review,speed,layers,sourceAudio,locks,frameLayers,stageTrack,
+   titleDecision,titleMode,titleStart,titleEnd,noteText,noteAt,cutawayExtra,hideCutaway,cutawayStart,cutawayLimit,hideGroupShot,...settings}=doc;
+  return settings;
+ }
+ if(typeof module!=='undefined'&&module.exports){module.exports={styleSettings};return;}
  async function usage(){
   if(document.hidden||document.querySelector('#settings').hidden)return;
   const meter=document.querySelector('#measuredUsage');
@@ -88,9 +96,14 @@
   ['brightness','Helderheid',[-.25,.25,.01]],['contrast','Contrast',[.5,1.5,.01]],['saturation','Verzadiging',[0,2,.01]]]){
   const l=document.createElement('label'),range=values.length===3,c=controls[key]=document.createElement(range?'input':'select');
   l.textContent=name;c.id='finish-'+key;
-  if(range)Object.assign(c,{type:'range',min:values[0],max:values[1],step:values[2]});
+  if(range){
+   Object.assign(c,{type:'range',min:values[0],max:values[1],step:values[2]});
+   c.oninput=()=>{window.cvPreviewLayout?.previewColor(e.activeDraft(),key,+c.value);e.drawFrame()};
+   c.onblur=()=>{window.cvPreviewLayout?.previewColor();e.drawFrame()};
+  }
   else for(const v of values)c.add(new Option(v==='original'?'Bronformaat':v||'Automatisch',v));
   c.onchange=()=>{
+   if(range)window.cvPreviewLayout?.previewColor();
    if(key==='speed'&&durationOf(e.activeDraft())/+c.value>180){paint();error(Error('De montage zou langer dan 180 s worden.'));return}
    e.editDoc(d=>d[key]=key==='outputRatio'?c.value:+c.value);
   };
@@ -115,7 +128,7 @@
  }
  by('saveStyle').onclick=()=>{
   try{
-   const {segments,captions,hook,review,speed,...settings}=e.activeDraft();
+   const settings=styleSettings(e.activeDraft());
    save(by('profileName').value.trim(),{settings,summary:'Eigen montage-, kleur- en uitvoerinstellingen'});
   }catch(err){msg.textContent=err.message}
  };
@@ -139,7 +152,7 @@
  };
  by('applyStyle').onclick=()=>{
   const p=saved()[profiles.selectedIndex];if(!p){msg.textContent='Bewaar eerst een profiel.';return}
-  const settings={...p.settings};
+  const settings=styleSettings(p.settings);
   if(p.samples&&by('matchRatio').checked){
    const ratio=p.samples[0]?.aspect;
    if(!ratio||!p.samples.every(s=>s.aspect===ratio)){msg.textContent='Geen gedeeld standaardformaat. Schakel formaatmatching uit.';return}
@@ -147,7 +160,7 @@
    if(ratio!=='9:16')settings.layout='fit';
   }
   for(const k of ['brightness','contrast','saturation'])settings[k]=defaults[k]+((settings[k]??defaults[k])-defaults[k])*by('strength').value/100;
-  e.editDoc(d=>Object.assign(d,settings));msg.textContent='Profiel toegepast op het concept.';
+  e.editDoc(d=>cvTitles.preset(d,settings));msg.textContent='Profiel toegepast op het concept.';
  };
  by('suggest').onclick=()=>{
   const q=by('command').value.trim().toLowerCase(),draft=e.activeDraft(),d=structuredClone(draft);
@@ -155,7 +168,7 @@
   const desc=by('proposal');by('accept').disabled=true;
   if(!q||/^(niet|geen|don't)\b/.test(q)){desc.textContent='Geef één opdracht.';return}
   const profile=saved().find(p=>q==='gebruik '+p.name.toLowerCase()||q==='use '+p.name.toLowerCase());
-  if(profile){Object.assign(d,profile.settings);desc.textContent='Gebruik opgeslagen instellingen van '+profile.name+'.'}
+  if(profile){cvTitles.preset(d,styleSettings(profile.settings));desc.textContent='Gebruik opgeslagen instellingen van '+profile.name+'.'}
   else if(/rood|red highlight/.test(q)){d.accent='FF3434';d.emphasis=true;desc.textContent='Gesproken woorden rood markeren waar woordtijdcodes bestaan.'}
   else if(/kleiner|smaller/.test(q)){d.captionSize=Math.max(38,(d.captionSize||76)-10);desc.textContent='Ondertitels naar '+d.captionSize+' px.'}
   else if(/stiltes|silence/.test(q)){
@@ -183,10 +196,13 @@
   }else{
    const id=/cinema|filmisch/.test(q)?'cinema':/clean viral/.test(q)?'clean':/funny/.test(q)?'funny':/original|origineel/.test(q)?'original':/viral streamer/.test(q)?'viral-streamer':/podcast/.test(q)?'podcast':/high.energy/.test(q)?'high-energy':/spreker|speaker/.test(q)?'speaker':'';
    if(id==='cinema'){
-    Object.assign(d,{brightness:-.065,contrast:1.16,saturation:.82,captionSize:46,captionOutline:3,accent:'EF3434',emphasis:true,wordsPerGroup:2});
+    cvTitles.preset(d,{brightness:-.065,contrast:1.16,saturation:.82,captionSize:46,captionOutline:3,accent:'EF3434',emphasis:true,wordsPerGroup:2});
     desc.textContent='Donkerder beeld, meer contrast en korte ondertitels met rood accent. Voor muziek en shots gebruik je Cinematic Beat Edit.';
    }else if(!id||!studioPresets[id]){desc.textContent='Opdracht niet herkend. Probeer een van de voorbeelden.';return}
-   else {Object.assign(d,studioPresets[id].settings,{preset:id});desc.textContent='Pas '+studioPresets[id].label+' toe.';}
+   else {cvTitles.preset(d,{...studioPresets[id].settings,preset:id});desc.textContent='Pas '+studioPresets[id].label+' toe.';}
+  }
+  if(Object.keys(d).some(key=>window.cvVersions?.isProtected?.(draft,key)&&JSON.stringify(d[key])!==JSON.stringify(draft[key]))){
+   desc.textContent='Ontgrendel eerst het onderdeel dat je wilt aanpassen.';return;
   }
   if(JSON.stringify(d)===JSON.stringify(draft)){desc.textContent='Geen wijziging mogelijk.';return}
   by('accept').disabled=false;by('accept').onclick=()=>{if(e.activeDraft()===draft)e.commit(d)};

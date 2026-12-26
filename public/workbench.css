@@ -1,0 +1,215 @@
+/* One editing surface. The source, live preview and canonical timeline keep their event bindings. */
+body[data-view=edit] .studioNav{display:none}
+body[data-view=edit] main{padding:0;margin:0;max-width:none;width:100%;min-width:0}
+body[data-view=edit] #edit{--wb-rule:#2a2b34;--wb-pane:#13141a;--wb-main:#0d0e12;--wb-tint:#2d263f;--wb-track:202px;--wb-head:70px;color:#f6f5fa;background:var(--wb-main);height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);margin:0;min-height:685px}
+body[data-view=edit] #edit [hidden]{display:none!important}
+#edit .wbTextOnly{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;clip-path:inset(100%);overflow:hidden;white-space:nowrap;border:0}
+#edit .studioHeader{padding:9px 22px;gap:22px;border-bottom:1px solid var(--wb-rule);min-height:var(--wb-head);margin:0;flex-wrap:nowrap}
+#edit :is(.wbReturn,.studioHeader button,.wbTools button,.wbListening summary,#studioFullscreen){display:inline-flex;align-items:center;justify-content:center;gap:9px;font-weight:600;line-height:1.28;text-decoration:none}
+#edit .wbReturn{white-space:nowrap;min-height:44px;font-size:15px;color:#ccc7dc}
+#edit .wbReturn:hover{color:white}
+#edit .wbProject{flex:1;min-width:0}
+#edit #studioTitle{font-weight:620;font-size:16px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--cv-text);margin:0}
+#edit .studioHeader .actions{gap:7px;flex-shrink:0;align-items:center;justify-content:flex-end;margin:0;max-width:70%}
+#edit .studioHeader.wbInactive .actions{display:none}
+#edit #saveState{font-size:13px;font-weight:400;color:#bbb9ca;max-width:230px;margin-right:8px;line-height:1.35}
+#edit .studioHeader button,#edit .studioPane button:not(#timelineTracks *),#edit .wbRail button,#edit .wbListening summary{background:#24252c;border:1px solid #363640;color:#eeedf6;font-size:14px;min-height:41px;margin:0;border-radius:10px;padding:8px 12px;box-shadow:none;font-weight:600}
+#edit .studioHeader :is(#undoEdit,#redoEdit),#edit .wbListening>summary,#edit .transport #studioFullscreen{padding:8px;min-width:42px}
+#edit .studioPane :is(input:not([type=checkbox],[type=range],[type=radio]),select,textarea){background:#101116;border:1px solid #444450;box-shadow:none;font-size:15px;min-height:42px;padding:8px 10px;color:#f0effa;min-width:0;border-radius:9px}
+#edit .studioPane input[type=color]{height:42px;width:100%;padding:4px}
+#edit .studioPane input[type=file]{font-size:13px;width:100%}
+#edit .studioPane label,#edit .studioPane small{font-size:14px;line-height:1.4;color:#c1c0cf}
+#edit .studioPane :is(input,textarea,select){max-width:100%}
+#edit :is(.studioPane,.wbRail,.studioHeader) button:enabled:hover:not(#timelineTracks *),#edit .wbListening summary:hover{border-color:#565364;background:#32323e}
+#edit .studioPane button[aria-pressed=true]:not(#timelineTracks *),#edit .wbTools button[aria-pressed=true]{color:#e0d5ff;background:var(--wb-tint);border-color:#716391}
+#edit .studioHeader #studioExport,#edit .studioPane button.primary:not(#timelineTracks *),#edit .wbEmpty .primary{background:#baabff;border-color:#baabff;color:#18122b;font-size:15px;font-weight:680;min-height:44px;padding-inline:16px}
+#edit .studioHeader #studioExport:enabled:hover,#edit .studioPane button.primary:enabled:hover:not(#timelineTracks *){color:#130e24;background:#d3c8ff}
+#edit .studio{display:grid;grid-template-columns:clamp(195px,16vw,285px) minmax(0,1fr) clamp(325px,24vw,446px);grid-template-areas:'tools monitor properties' 'timeline timeline timeline';grid-template-rows:minmax(0,1fr) var(--wb-track);min-height:0;gap:0;max-height:none;align-items:stretch}
+body #edit .studioPane,#edit .wbRail{min-width:0;min-height:0;overflow:auto;background:var(--wb-pane);margin:0;border:none;border-radius:0;padding:16px;position:relative;max-height:none}
+#edit .wbRail,#edit .studio>.browser{grid-area:tools;border-right:1px solid var(--wb-rule)}
+#edit .wbRail{display:flex;flex-direction:column;justify-content:flex-start;gap:14px;padding:16px clamp(10px,1.3vw,23px)}
+#edit .studio:not(.focusCut) .wbRail{display:none}
+#edit .studio.focusCut .browser{display:none}
+#edit .wbOther{margin-top:auto}
+#edit .wbOther button,#edit .browser>button{width:100%}
+#edit .browser>button{margin-bottom:10px!important}
+#edit .wbSource{display:flex;align-items:center;gap:11px;padding-bottom:15px;border-bottom:1px solid var(--wb-rule)}
+#edit .wbSource>div{min-width:0}
+#edit .wbSource img{width:46px;height:53px;object-fit:cover;border-radius:7px}
+#edit .wbSource strong,#edit .wbSource small{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#edit .wbSource small{font-size:13px;color:#aeafbf}
+#edit .wbTools{display:grid;gap:5px}
+#edit .wbRail .wbTools button{justify-content:flex-start;font-size:15px;min-height:44px;padding:10px 12px;font-weight:550;gap:12px;background:none;border-color:transparent;color:#d9d8e6;white-space:nowrap}
+#edit .wbRail .wbTools button[aria-pressed=true]{background:var(--wb-tint);border-color:transparent}
+#edit .wbTools button svg{flex:none;color:#b8aee3}
+#edit .studio .monitor{grid-area:monitor;display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);background:var(--wb-main);padding:10px 14px;overflow:visible}
+#edit #previewWell{display:flex;justify-content:center;align-items:center;min-height:0;margin:9px 0;padding:0;overflow:hidden;border-radius:10px;background:var(--wb-main)}
+#edit #previewStage{height:100%;width:auto;aspect-ratio:var(--cv-aspect,9/16);max-width:100%;border-radius:8px;background:var(--wb-main);overflow:hidden}
+
+#edit #previewStage[data-mode=edit]{height:var(--cv-stage-height,100%)}
+#edit #previewStage:not([data-mode=edit]){width:100%}
+#edit #previewStage #liveCanvas{cursor:default}
+#edit #previewWell:fullscreen{background:#07070a;margin:0;border-radius:0}
+#edit #previewModes,#edit .transport{display:flex;justify-content:center;align-items:center;gap:6px;margin:0;padding:0;min-height:42px}
+#edit #previewModes label{margin:0 6px}
+#edit .monitor #previewStatus{font-size:13px;line-height:1.3;min-height:0;margin:0;flex-basis:100%;text-align:center;max-height:52px;overflow:auto;color:#f1d5a6}
+#edit .monitor #previewModes button:not(#timelineTracks *),#edit .monitor .transport button:not(#timelineTracks *),#edit .monitor .wbListening>summary{background:#1b1c23;border:1px solid transparent;padding:8px 12px}
+#edit .monitor #previewModes button[aria-pressed=true]:not(#timelineTracks *){background:#322c44;color:#ede8ff;border-color:#625579}
+#edit .monitor .transport button#togglePlay:not(#timelineTracks *){background:#302b41;padding-inline:19px;color:#ece6ff;min-width:102px}
+#edit #playPosition{min-width:70px;text-align:center;font-size:14px;color:#e9e9ee;font-variant-numeric:tabular-nums}
+#edit .wbListening{position:relative;display:block;padding:0;border:0;margin:0;width:auto}
+#edit .wbListening[open]{background:#191a23}
+#edit .wbListening>summary{list-style:none;padding:8px}
+#edit .wbListening[open] label{position:absolute;z-index:5;right:0;bottom:calc(100% + 65px);width:225px;background:#1f2029;border:1px solid #393a46;padding:12px 15px;border-radius:10px 10px 0 0;height:65px;margin:0}
+#edit .wbListening[open] label+label{bottom:100%;border-radius:0 0 10px 10px;border-top:0}
+#edit .wbListening input,#edit .wbListening select{width:100%}
+#edit .studio .inspector{grid-area:properties;border-left:1px solid var(--wb-rule);padding:0 clamp(16px,1.45vw,28px) 25px;overflow-wrap:anywhere;scroll-padding-top:64px}
+#edit .inspector #wbStep{position:sticky;z-index:4;top:0;background:var(--wb-pane);padding:17px 0;margin:0 0 16px;font-weight:620;font-size:21px;border-bottom:1px solid var(--wb-rule);letter-spacing:-.03em}
+#edit .wbPanel,#edit .wbPrimary{display:flex;flex-direction:column;align-items:stretch;gap:14px;min-width:0}
+#edit .wbPanel>*,#edit .wbPrimary>*{margin:0;min-width:0;max-width:100%}
+#edit .wbPanel .wbIntro{margin:0;color:#bdbbcc;font-size:14px;line-height:1.5}
+#edit .wbPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#edit .wbPair label{display:grid;gap:7px}
+#edit .wbPair input{width:100%}
+#edit .wbPanel details{border:none;margin:0;padding:0;min-width:0;max-width:100%}
+#edit .wbPanel details:not(.wbPrimary)>summary{min-height:43px;line-height:1.45;color:#e9e4fa;font-size:15px;font-weight:550;border-top:1px solid var(--wb-rule);padding:10px 0}
+#edit .wbPanel details[open]:not(.wbPrimary)>summary{color:#d0bcff}
+#edit .wbPanel details[open]:not(.wbPrimary)>:is(label,button,div,p){margin-block:8px}
+#edit .inspector #captionList{display:grid;gap:11px}
+#edit .wbPanel .cue{background:#1a1b22;border-radius:12px;gap:9px;padding:11px;border:1px solid #31323b}
+#edit .wbPanel .cue:focus-within{border-color:#b9a5ff}
+#edit .wbPanel .cue textarea{resize:vertical;min-height:60px;width:100%}
+#edit .wbPanel .cue .studioPair input{width:100%}
+#edit .wbPanel .cue input{font-variant-numeric:tabular-nums}
+#edit .wbPanel button,.wbPanel select{white-space:normal;overflow-wrap:anywhere}
+#edit .wbPanel input[type=range]{width:100%}
+#edit .wbPanel #camOrder{margin:0;padding-top:10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));text-align:center;gap:8px}
+#edit .wbPanel #camOrder small{grid-column:1/-1}
+#edit .wbPanel #camNote{text-align:center}
+#edit .studio .timeline{grid-area:timeline;border-top:1px solid var(--wb-rule);padding:8px clamp(12px,1.6vw,32px) 12px}
+#edit .timeline .heading{display:flex;gap:13px;margin:0;align-items:center;justify-content:flex-start}
+#edit .timeline .heading h2{margin:0;font-size:17px;font-weight:600}
+#edit .timeline .heading small{font-variant-numeric:tabular-nums;font-size:13px}
+#edit .wbTimelineTools{display:flex;gap:12px;margin-left:auto;align-items:center}
+#edit .wbTimelineTools label{margin:0}
+#edit .timeline #timelineZoom{width:auto;margin:0;min-height:38px;line-height:1.3;font-size:14px}
+#edit .timeline #timelineTracks{background:#101115;margin-top:8px;border-color:#31323b}
+#edit #segmentTrack,#edit #subtitleTrack,#edit #markerTrack{height:30px}
+#edit #waveTrack{height:18px}
+#edit #filmTrack{height:39px}
+#edit :is(#subtitleTrack,#markerTrack):empty{display:none}
+#edit #segmentTrack .segment{background:#473b67;border-color:#9c82e3;border-radius:4px}
+#edit #segmentTrack .segment.chosen{background:#594688;border-color:#c4b1f9}
+#edit #segmentTrack .trim{width:10px;padding:0;min-width:0;min-height:0;background:#c5adff;border-radius:3px}
+#edit #segmentTrack .segmentName{height:100%;font-size:13px;color:white}
+#edit #subtitleTrack button{padding:3px 4px;line-height:1.3;font-size:13px;height:100%;min-height:0;border-radius:4px;color:#daf7f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#edit .timeline .wbExtend{flex-wrap:wrap}
+#edit .timeline .actions:empty{display:none}
+#edit:has(#markerTrack:not(:empty)) .studio{--wb-track:232px}
+#edit .wbEmpty{max-width:500px;align-self:center;justify-self:center;padding:24px;text-align:center;border-radius:20px;border:1px solid var(--wb-rule);background:var(--wb-pane)}
+#edit .wbEmpty a{display:inline-flex;align-items:center;min-height:44px;margin:6px;padding:10px 16px;border-radius:12px;background:#252530;text-decoration:none}
+@media(min-height:980px) and (min-width:1100px){
+ #edit .wbSource{display:grid;gap:10px}
+ #edit .wbSource img{width:100%;height:auto;max-height:120px;aspect-ratio:16/9}
+}
+@media(max-height:820px) and (min-width:970px){
+ body[data-view=edit] #edit{--wb-head:60px;--wb-track:184px}
+ #edit .wbRail{gap:9px;padding:10px}
+ #edit .wbSource{padding-bottom:8px}
+ #edit .wbSource img{height:38px;width:38px}
+ #edit .wbTools{gap:1px}
+ #edit .wbTools button{min-height:40px;padding-block:6px}
+ #edit #filmTrack{height:27px}
+ #edit .studio .monitor{padding:6px}
+}
+@media(max-width:1110px){
+ #edit .studioHeader{gap:12px;padding:9px 14px}
+ #edit .studioHeader #saveState{max-width:160px}
+ #edit .studio{grid-template-columns:166px minmax(0,1fr) 315px}
+ #edit .studio:not(.focusCut){grid-template-columns:230px minmax(0,1fr) 315px}
+ #edit .wbRail{padding:13px 10px}
+ #edit .wbTools button{font-size:14px;gap:8px;padding:9px}
+ #edit .wbSource img{display:none}
+ #edit #previewModes button:not(#timelineTracks *){padding-inline:7px;font-size:13px}
+}
+@media(max-width:970px){
+ body[data-view=edit] #edit{height:auto;min-height:100dvh}
+ #edit .studioHeader{display:flex;flex-wrap:wrap;gap:9px;min-height:0}
+ #edit .studioHeader .actions{flex:1 0 100%;max-width:100%;flex-wrap:wrap}
+ #edit .studioHeader :is(#saveState){margin-right:auto;max-width:none}
+ #edit .studio{grid-template-columns:minmax(0,1fr) minmax(302px,39%);grid-template-rows:auto max(460px,57dvh) auto;grid-template-areas:'tools tools' 'monitor properties' 'timeline timeline'}
+ #edit .studio:not(.focusCut){grid-template-columns:minmax(0,1fr) minmax(302px,39%)}
+ #edit .wbRail{display:flex;flex-direction:row;align-items:center;gap:5px;padding:8px 12px;border-block:1px solid var(--wb-rule);overflow:auto}
+ #edit .wbSource{display:none}
+ #edit .wbTools{display:flex;align-items:center;justify-content:flex-start;gap:6px;flex-shrink:0}
+ #edit .wbOther{margin:0}
+ #edit .wbOther button{white-space:nowrap}
+ #edit .studio>.browser{max-height:44vh}
+ #edit .timeline .heading{flex-wrap:wrap;gap:7px 12px}
+ #edit .wbTimelineTools{gap:8px}
+ #edit .wbTimelineTools button:not(#timelineTracks *){font-size:13px;padding:7px}
+ #edit .studio .monitor{padding-inline:7px}
+ #edit .studio .monitor .transport :is(button,summary):not(#timelineTracks *){padding-inline:8px;font-size:13px;min-width:37px}
+}
+@media(max-width:730px){
+ #edit .studio,#edit .studio:not(.focusCut){grid-template-columns:minmax(0,1fr);grid-template-areas:'monitor' 'tools' 'properties' 'timeline';grid-template-rows:clamp(385px,56dvh,580px) auto auto auto}
+ #edit .studio .inspector{max-height:58dvh;min-height:140px;padding-bottom:15px;overflow:auto}
+ #edit .studioHeader .actions{gap:5px}
+ #edit #saveState{flex:1 0 100%;font-size:13px}
+ #edit .studioHeader .actions>button{min-height:40px;margin:0;white-space:nowrap;font-size:13px;padding:9px}
+ #edit .studioHeader #studioExport{min-height:42px;padding-inline:10px;font-size:14px}
+ #edit .studioHeader #openVersions span{display:none}
+ #edit .studioHeader .actions #studioProof{margin-left:auto;padding-inline:8px;font-size:13px}
+ #edit .studioHeader .actions #studioExport{padding-inline:9px;font-size:13px}
+ #edit .studioHeader{padding:10px;gap:5px 13px}
+ #edit .studioHeader #studioTitle{font-size:14px}
+ #edit .wbRail{position:sticky;top:0;z-index:6}
+ #edit .wbTools button{padding:10px 12px;min-height:44px}
+ #edit .studio .monitor .transport{gap:4px}
+ #edit .studio .inspector #wbStep{padding:10px 0;font-size:18px}
+ #edit .wbTimelineTools{margin:0;width:100%;justify-content:space-between}
+ #edit .wbTimelineTools label{font-size:0}
+ #edit #rulerTrack{font-size:10px}
+ #edit .timeline #sourceBounds{font-size:12px;white-space:normal}
+ #edit .monitor #previewModes{gap:3px}
+ #edit .monitor #previewModes label{font-size:12px}
+ #edit .monitor .transport #togglePlay:not(#timelineTracks *){min-width:70px;font-size:13px;padding-inline:9px}
+ #edit #playPosition{font-size:13px;min-width:53px}
+}
+@media(max-width:365px){
+ #edit .studioHeader .actions{gap:4px}
+ #edit .studioHeader #studioProof{margin-left:0;padding-inline:5px;font-size:12px}
+ #edit .studioHeader :is(#undoEdit,#redoEdit,#openVersions),#edit .studioHeader #studioExport{min-width:34px;padding-inline:4px}
+ #edit .studio .monitor .transport :is(button,summary):not(#timelineTracks *){min-width:33px;padding-inline:5px}
+ #edit .transport #playPosition{min-width:48px;font-size:12px}
+}
+@media(max-width:970px){
+ #edit .wbRail{padding:7px 8px;display:grid;grid-template-columns:1fr;overflow:visible}
+ #edit .wbTools{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+ #edit .wbRail .wbTools button{flex-direction:column;justify-content:center;gap:4px;font-size:13px;font-weight:600;min-height:54px;padding:4px 1px}
+ #edit .wbOther{display:none}
+ #edit .studioHeader #toggleClips{margin-left:auto;display:inline-flex;min-width:42px;padding:8px}
+ #edit .studioHeader.wbInactive #toggleClips{display:none}
+ #edit .studioHeader #studioProof svg{display:none}
+}
+@media(max-width:730px){
+ #edit .wbTools{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #edit .studioHeader .actions #studioProof{width:42px;padding:8px}
+ #edit .studioHeader #studioProof svg{display:block}
+ #edit .studioHeader #studioProof span{display:none}
+ #edit .studioHeader .actions{gap:5px}
+ #edit .studioHeader{padding:6px 10px 10px;gap:4px 10px}
+ #edit .studioHeader #saveState{margin:0 0 4px;line-height:1.4}
+ #edit .studio .monitor{min-height:0}
+ #edit .studio,#edit .studio:not(.focusCut){grid-template-rows:clamp(332px,52dvh,566px) auto auto auto}
+}
+@media(max-width:365px){
+ #edit .wbRail .wbTools button{font-size:12px}
+ #edit .studioHeader .actions :is(#undoEdit,#redoEdit,#openVersions,#studioProof){min-width:40px;width:40px}
+ #edit .studioHeader .actions #studioExport{padding-inline:6px}
+}
+#edit .wbSequence{display:grid;gap:6px;max-height:232px;overflow:auto}
+#edit .wbSequence>div{display:grid;grid-template-columns:1fr 44px 44px;gap:6px}
+#edit .wbSequence button[data-move]:not(#timelineTracks *){display:grid;place-items:center;padding:6px}
+#edit #sourceTime{font-size:14px;color:#c5c6cf}
+#edit .wbIntro:empty{display:none}

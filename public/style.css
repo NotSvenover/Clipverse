@@ -54,8 +54,7 @@ button{border-radius:8px;transition:background .15s ease,border-color .15s ease}
 @media(max-width:530px){.urlRow{flex-direction:column}.hero details .grid{grid-template-columns:1fr 1fr}.projectGrid{grid-template-columns:1fr}.clip video{height:380px}}
 
 /* Editing workspace */
-body:has(#edit:not([hidden])) main{max-width:none;padding:20px 24px 34px}
-body:has(#edit:not([hidden])) main>header{display:none}
+
 .studioHeader{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:16px}
 .studioHeader h1{font-size:27px;margin:0;letter-spacing:-.03em}.studioHeader p{margin:2px 0 0}
 #saveState{font-size:12px;color:#c4c6de;max-width:300px}
@@ -115,10 +114,9 @@ button#studioExport{background:#a99aff;color:#131226;padding:9px 13px}
 #playhead{position:absolute;top:0;bottom:0;width:2px;background:#f5dc8e;pointer-events:none;box-shadow:0 0 5px #f5dc8e88}
 .trashRow{display:flex;gap:8px;align-items:center;margin:9px 0}.trashRow label{flex:1}
 .clip .actions{flex-wrap:wrap}
-@media(max-width:1120px){body:has(#edit:not([hidden])) main{margin-left:164px;padding:12px}body:has(#edit:not([hidden]))>aside{width:164px}.studio{grid-template-columns:minmax(140px,190px) minmax(230px,1fr) minmax(170px,220px)}}
-@media(max-width:900px){body:has(#edit:not([hidden])) main{margin:0}body:has(#edit:not([hidden]))>aside{width:auto}.studio{grid-template-columns:minmax(140px,1fr) minmax(240px,2fr)}.studio .inspector{grid-column:1/-1;max-height:none}.studioHeader{flex-wrap:wrap}}
+@media(max-width:1120px){.studio{grid-template-columns:minmax(140px,190px) minmax(230px,1fr) minmax(170px,220px)}}
+@media(max-width:900px){.studio{grid-template-columns:minmax(140px,1fr) minmax(240px,2fr)}.studio .inspector{grid-column:1/-1;max-height:none}.studioHeader{flex-wrap:wrap}}
 @media(max-width:530px){.studio{display:flex;flex-direction:column}.studio .browser{max-height:245px}.monitor{order:-1}.studioHeader .actions{width:100%}}
-
 
 #liveForm label[hidden]{display:none}
 .prepare,.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
@@ -210,9 +208,7 @@ h1,h2{letter-spacing:-.028em}
 #libraryStats .panel strong{font-size:26px}
 @media(max-width:530px){.hero .uploadLabel{min-width:0}.hero details .grid,.clips{grid-template-columns:minmax(0,1fr)}.stat{padding:12px}.stat strong{font-size:20px}}
 @media(min-width:901px) and (max-width:1120px){
- body:has(#edit:not([hidden]))>aside .brand{clear:both;font-size:14px}
- body:has(#edit:not([hidden])) #primaryNav{margin-top:12px}
- body:has(#edit:not([hidden])) #primaryNav a{padding:9px 4px;gap:7px}
+
 }
 
 .styleDemo{display:flex;align-items:center;gap:20px;flex-wrap:wrap}

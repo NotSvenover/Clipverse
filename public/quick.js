@@ -40,18 +40,25 @@ function playSource(player,item,status){
  const original='/api/sources/'+item.id+'/video';
  const generation=player.dataset.loadId=crypto.randomUUID();
  player.onerror=null;player.pause();player.removeAttribute('src');player.load();
- let tried=false;
- async function proxy(){
+ let tried=false,canRetry=false;
+ async function proxy(verify=false,forceTranscode=false){
   if(generation!==player.dataset.loadId)return;
-  if(tried){status.textContent='Deze video kan niet worden afgespeeld. Kies een eigen MP4.';return}
-  tried=true;status.textContent='Afspeelkopie maken…';
+  if(tried&&!forceTranscode){status.textContent='Deze video kan niet worden afgespeeld. Kies een eigen MP4.';return}
+  tried=true;canRetry=false;status.textContent=verify===true?'Videobeeld controleren…':'Afspeelkopie maken…';
   try{
-   const copy=await post('/api/sources/'+item.id+'/browser-copy',{});
-   if(generation===player.dataset.loadId){player.src=copy.url;status.textContent='Afspeelkopie gereed.'}
+   const copy=await post('/api/sources/'+item.id+'/browser-copy',{onlyIfNeeded:verify===true,forceTranscode});
+   if(generation===player.dataset.loadId){
+    if(copy.media)Object.assign(item.media,copy.media);
+    canRetry=copy.canRetry===true&&!forceTranscode;
+    if(copy.original)tried=false;
+    player.src=copy.url;status.textContent=copy.original?'':copy.multiAudio?'Afspeelkopie gereed. Je hoort het eerste audiospoor.':'Afspeelkopie gereed.';
+   }
   }catch(e){if(generation===player.dataset.loadId)status.textContent=e.message}
  }
- player.onerror=()=>{if(player.error)void proxy()};
- if(item.media.needsProxy)void proxy();else player.src=original;
+ player.onerror=()=>{if(player.error)void proxy(false,canRetry)};
+ if(item.media.needsProxy)void proxy();
+ else if(item.media.streams?.version!==2)void proxy(true);
+ else player.src=original;
  return proxy;
 }
 function recoverLink(url,reason,prepareOnly=false){
@@ -104,8 +111,8 @@ function offerPreview(match){
  const box=document.createElement('dialog');
  box.id='shortWizard';
  box.innerHTML=`<form class="grid" style="grid-template-columns:1fr">
- <small>HYPEVAULT &nbsp; / &nbsp; 9:16</small><h2>Maak een Short</h2>
- <p data-about></p>
+ <small>CLAUGH &nbsp; / &nbsp; 9:16</small><h2>Maak een Short</h2>
+ <p data-about></p><label>Doel<select name="platform"><option value="">Beide platforms</option><option value="tiktok">TikTok</option><option value="youtube">YouTube Shorts</option></select></label>
  <div data-auto>
  <label>Hoeveel clips?<select name="count"><option value="auto" selected>Automatisch</option><option value="1">De beste clip</option><option value="3">Tot 3 clips</option><option value="5">Tot 5 clips</option></select></label>
  <label>Selectie<select name="humorOnly"><option value="mixed">Meespelen, spanning en humor</option><option value="funny">Alleen humor</option><option value="any">Alle momenten</option></select></label>
@@ -113,7 +120,7 @@ function offerPreview(match){
  <p>Je ziet de voortgang in Wachtrij. De clips komen in Mijn clips. Je origineel blijft bewaard.</p>
  </div>
  <label class="inline" data-whole><input name="whole" type="checkbox"> Hele video houden en zelf instellen</label>
- <div data-custom hidden><label>Beeld<select name="style"><option value="auto">Automatisch</option><option value="viral">HypeVault · gameplay en facecam</option><option value="speaker">Spreker volgen</option><option value="blur">Volledig beeld met blur</option></select></label>
+ <div data-custom hidden><label>Beeld<select name="style"><option value="auto">Automatisch</option><option value="viral">CLAUGH · gameplay en facecam</option><option value="speaker">Spreker volgen</option><option value="blur">Volledig beeld met blur</option></select></label>
  <div data-short>
  <label>Titel in beeld (optioneel)<input name="intro" maxlength="90" placeholder="Wat valt jou op aan dit moment?"></label>
  <label>Ondertiteling<select name="speech"><option value="auto">Taal herkennen</option><option value="nl">Nederlands</option><option value="en">Engels</option><option value="off">Geen nieuwe ondertitels</option></select></label>
@@ -136,15 +143,16 @@ function offerPreview(match){
   if(!item?.media)throw Error('Koppel eerst het videobestand.');
   form.reset();note.textContent='';
   const tiny=item.media.duration<8;
-  fields.whole.checked=tiny;
+  fields.whole.checked=tiny;fields.platform.value=$('#cvTarget').value;
   fields.style.value=item.platform==='Twitch'?'viral':'auto';
   box.querySelector('[data-whole]').hidden=tiny||item.media.duration>180;
   fields.whole.onchange=fields.count.onchange=()=>{
    const whole=fields.whole.checked;
+   fields.platform.closest("label").hidden=whole;
    box.querySelector('[data-auto]').hidden=whole;
    box.querySelector('[data-custom]').hidden=!whole;
    box.querySelector('[type=submit]').textContent=whole?'Open in de editor':fields.count.value==='1'?'Maak mijn Short':'Maak mijn Shorts';
-   box.querySelector('[data-about]').textContent=whole?'Je houdt alle '+Math.ceil(item.media.duration)+' seconden. Je kiest zelf de titel en het beeld.':'Clipverse kiest het moment, de titel en de ondertitels. Een herkende facecam komt boven de gameplay.';
+   box.querySelector('[data-about]').textContent=whole?'Je houdt alle '+Math.ceil(item.media.duration)+' seconden. Je kiest zelf de titel en het beeld.':'Clipverse zoekt complete momenten en maakt ondertitels. Je kunt alles daarna aanpassen.';
   };
   fields.whole.onchange();
   box.showModal();
@@ -168,7 +176,7 @@ function offerPreview(match){
   try{
    note.textContent='Montage voorbereiden…';
    if(!fields.whole.checked){
-    await post('/api/sources/'+id+'/analyze',{...options(),preset:'viral-streamer',humorOnly:fields.humorOnly.value==='funny',storyMix:fields.humorOnly.value==='mixed',selection:fields.count.value,asr:true,range:fields.pace.value,style:'bold',language:'auto',threshold:25});
+    await post('/api/sources/'+id+'/analyze',{...options(),platform:fields.platform.value,preset:'viral-streamer',humorOnly:fields.humorOnly.value==='funny',storyMix:fields.humorOnly.value==='mixed',selection:fields.count.value,asr:true,range:fields.pace.value,style:'bold',language:'auto',threshold:25});
     box.close();location.hash='queue';return;
    }
    const draft=await post('/api/sources/'+id+'/draft',{newVersion:true});

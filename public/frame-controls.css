@@ -1,0 +1,19 @@
+#frameControls {min-width:0; text-align:left; margin:0;}
+#frameControls summary {cursor:pointer; font-weight:650; color:#f1edff; padding:8px 0;}
+#frameTools, #frameEdit, #frameTrack {display:grid; gap:9px; min-width:0;}
+#frameControls [hidden], #frameOutline[hidden], #previewStage:not([data-mode="edit"]) #frameOutline,
+#studioSettings .frameReplaced {display:none!important;}
+#frameControls p {margin:4px 0 8px; font-size:13px; line-height:1.45; color:#ded6f1;}
+#frameControls .framePair {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; min-width:0;}
+#frameControls .framePair label {min-width:0; font-size:13px;}
+#frameControls button, #frameControls select, #frameControls input[type="number"] {font:inherit; font-size:13px; line-height:1.3; min-height:36px; min-width:0; width:100%; padding:8px; margin:0;}
+#frameControls button {background:#242036; color:#eeeaff; border:1px solid #625878;}
+#frameControls button:hover:not(:disabled) {border-color:#c9b8ff;}
+#frameControls button[aria-pressed="true"] {background:#c9b8ff; color:#1e123a; border-color:#c9b8ff;}
+#frameControls :focus-visible, #liveCanvas:focus-visible {outline:2px solid #d5c8ff; outline-offset:2px;}
+#frameOutline {pointer-events:none; position:absolute; box-sizing:border-box; border:2px solid #c5a6ff; box-shadow:inset 0 0 0 1px #110c2577;}
+#frameOutline i {position:absolute; width:12px; height:12px; border:2px solid #6c46c4; border-radius:3px; background:white;}
+#frameOutline i:nth-child(odd) {left:-4px;}
+#frameOutline i:nth-child(even) {right:-4px;}
+#frameOutline i:nth-child(-n+2) {top:-4px;}
+#frameOutline i:nth-child(n+3) {bottom:-4px;}

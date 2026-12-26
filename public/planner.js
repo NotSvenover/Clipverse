@@ -10,13 +10,14 @@ const stamp=ms=>new Intl.DateTimeFormat('nl-NL',{timeZone:T.zone,dateStyle:'medi
 const thumb=id=>'<img alt="" width="44" height="70" src="/api/clips/'+encodeURIComponent(id)+'/thumbnail">';
 const button=(a,title,data='')=>'<button type="button" data-action="'+a+'" data-arg="'+esc(data)+'">'+esc(title)+'</button>';
 const note=s=>{if($('#planNote'))$('#planNote').textContent=s};
-let items=[],jobs=[],drafts=[],current,session=0,review,calendar=false,month=T.local(Date.now()).slice(0,7);
+let items=[],jobs=[],drafts=[],current,session=0,review;
 let pending=Promise.resolve();
 function body(x){return {id:x.id,p:x.p,d:x.d,version:x.version,key:x.key,locks:x.locks}}
 function save(x){
  const copy=structuredClone(body(x));
  pending=pending.then(async()=>{
-  const r=await send('planSave',{...copy,version:x.version});x.version=r.version;x.failed=null;
+  const r=await send('planSave',{...copy,version:x.version});x.version=r.version;x.unsaved=false;x.failed=null;
+  if(current===x)$('#planProposal')?.remove();
  }).catch(e=>{x.failed=e.message;note(e.message)});
  return pending;
 }
@@ -26,7 +27,7 @@ function invalidate(){
 }
 function shell(){
  if(!box.open)box.showModal();
- box.innerHTML='<div class="actions">'+button('close','Sluiten')+button('list','Lijst')+button('calendar','Kalender')+(items.length?button('edit','Concepten'):'')+'</div><h2>Publicatieplanner</h2><p>Europe/Amsterdam · Houd pc en CLIPVERSE actief voor lokale herinneringen en TikTok-inboxlevering gedurende de gekozen minuut. YouTube voert een bevestigde planning zelf uit.</p><strong role="status" id="planNote"></strong><div id="planPanel"></div>';
+ box.innerHTML='<div class="actions">'+button('close','Sluiten')+button('list','Alle lokale taken')+button('calendar','Kalender')+(items.length?button('edit','Concepten'):'')+'</div><h2>Lokale taken en concepten</h2><p>Europe/Amsterdam · Houd pc en CLIPVERSE actief voor lokale herinneringen en TikTok-inboxlevering gedurende de gekozen minuut. YouTube voert een bevestigde planning zelf uit.</p><strong role="status" id="planNote"></strong><div id="planPanel"></div>';
 }
 async function load(){
  await pending;
@@ -50,23 +51,15 @@ function card(j){
  (j.waiting||j.running||remote?button('cancel',j.running?'Overdracht stoppen':'Annuleren'):'')+
  (j.waiting||remote?button('move','Verzetten'):'')+button('open',j.retryable?'Opnieuw beoordelen':'Concept openen',j.clip)+'</article>';
 }
-async function list(){
+async function list(jobId){
+ ++session;
  invalidate();shell();const panel=$('#planPanel');await load();
  if(panel!==$('#planPanel'))return;
- const records=jobs.sort((a,b)=>(a.at||Date.parse(a.created))-(b.at||Date.parse(b.created)));
- let html='';
- if(calendar){
-  const first=new Date(month+'-01T00:00Z');
-  html=button('prev','←')+' '+month+' '+button('next','→')+'<div class="planGrid">'+['Ma','Di','Wo','Do','Vr','Za','Zo'].map(s=>'<b>'+s+'</b>').join('')+'<div></div>'.repeat((first.getUTCDay()+6)%7);
-  for(let n=1;n<=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();n++){
-   const day=month+'-'+String(n).padStart(2,'0');
-   html+='<div>'+n+records.filter(j=>T.local(j.at||Date.parse(j.created)).startsWith(day)).map(card).join('')+'</div>';
-  }
-  html+='</div>';
- }else html=records.map(card).join('')||'<p>Nog geen opdrachten.</p>';
- panel.innerHTML=html+'<h3>Opgeslagen concepten</h3>'+drafts.map(r=>button('open-'+r.p,names[r.p]+' · '+(r.d.title||r.d.hook||r.clip)+' · '+(r.d.local||''),r.clip)).join('');
+ const records=jobs.filter(j=>!jobId||j.id===jobId).sort((a,b)=>(a.at||Date.parse(a.created))-(b.at||Date.parse(b.created)));
+ const html=records.map(card).join('')||(jobId?'<p>Deze taak bestaat niet meer. Herlaad de kalender.</p>':'<p>Nog geen opdrachten.</p>');
+ panel.innerHTML=jobId?html:html+'<h3>Opgeslagen concepten</h3>'+drafts.map(r=>button('open-'+r.p,names[r.p]+' · '+(r.d.title||r.d.hook||r.clip)+' · '+(r.d.local||''),r.clip)).join('');
  if(records.some(j=>j.running||j.waiting||j.status==='Gepland bij YouTube'||j.status.startsWith('TikTok verwerkt')||j.status.startsWith('Upload voltooid'))){
-  setTimeout(()=>{if(panel===$('#planPanel')&&!panel.querySelector('details[open]'))list().catch(e=>note(e.message))},records.some(j=>j.running)?2000:30000);
+  setTimeout(()=>{if(panel===$('#planPanel')&&!panel.querySelector('details[open]'))list(jobId).catch(e=>note(e.message))},records.some(j=>j.running)?2000:30000);
  }
 }
 function offsets(d){
@@ -94,6 +87,8 @@ function edit(){
  '<p>Revisie '+x.revision+' · '+m.width+' × '+m.height+' · '+m.duration.toFixed(2)+' s'+'</p><h3>'+names[x.p]+'-voorbeeld</h3><pre id="copyPreview"></pre><p id="limits"></p>'+button('copy','Tekst kopiëren')+' <a download href="/api/clips/'+encodeURIComponent(x.id)+'/download">MP4 downloaden</a> · <a target="_blank" rel="noreferrer" href="'+uploadPages[x.p]+'">Zelf uploaden</a>'+
  '<details><summary>Wekelijkse tijdsloten</summary>'+['Zo','Ma','Di','Wo','Do','Vr','Za'].map((day,i)=>'<label class="inline"><input type="checkbox" class="weekDay" value="'+i+'" '+(slots.days.includes(i)?'checked':'')+'>'+day+'</label>').join('')+'<label>Aantal per dag<input id="dailyCount" type="number" min="1" max="24" value="'+slots.times.length+'"></label><div id="weekTimes">'+slots.times.map(t=>'<input type="time" value="'+esc(t)+'">').join('')+'</div>'+button('slots','Tijden verdelen')+'</details></div>'+
  '<div><h3>'+names[x.p]+' · '+esc(x.title)+'</h3><p>'+(x.missing?'Geen transcript. Controleer de tekst extra goed. ':'Citaten blijven in de brontaal. ')+(u?esc(account.status):esc(account.status||'Geen account')+'. Koppel via Instellingen → Accounts voor API-overdracht.')+'</p>'+
+ (x.unsaved?'<p id="planProposal">Voorstel · nog niet opgeslagen. Kies Concept opslaan om dit voorstel te bewaren.</p>':'')+
+ (jobs.some(j=>j.clip===x.id&&j.platform===x.p&&j.waiting)?'<p>Dit platform heeft een wachtende opdracht. Bij een wijziging vervalt die opdracht. Velden worden automatisch opgeslagen zodra je ze aanpast.</p>':'')+
  (jobs.some(j=>j.clip===x.id&&j.platform===x.p)?'<details><summary>Overdrachten voor dit platform</summary>'+jobs.filter(j=>j.clip===x.id&&j.platform===x.p).map(card).join('')+'</details>':'')+
  (!ready?'<p>'+(g?'Koppel je YouTube-kanaal.':'Registreer je TikTok-app, stel de omleidings-URL in en vraag toegang tot video.upload. Zonder toegang kun je zelf uploaden of een herinnering kiezen.')+'</p>'+button('setup','Accounts instellen'):'')+
  '<form id="planForm">'+field(x,'route',route)+field(x,'account',u?{[u.id]:u.name+' '+(u.handle||u.id)}:{})+fields(['mode','local'])+'<div id="offsets">'+field(x,'offset',offsets(d))+'</div>'+button('sync','Moment ook voor ander platform')+(items.length>2?button('batch','Account, route en voorkeuren naar andere '+names[x.p]+'-concepten'):'')+
@@ -131,20 +126,22 @@ function preview(){
  if(d.mode==='later')try{info+=' · '+stamp(T.resolve(d.local,d.offset))}catch(e){info+=' · '+e.message}
  $('#limits').textContent=info;
 }
-async function open(ids){
+async function open(ids,platform,draftId){
  ids=[...new Set([ids].flat())];
  if(!ids.length)return error(Error('Selecteer eerst een geëxporteerde clip.'));
  const token=++session;items=[];invalidate();shell();note('Lokale voorstellen voorbereiden…');
  await load();
+ if(token!==session)return;
+ if(draftId&&!drafts.some(r=>r.id===draftId&&r.clip===ids[0]&&r.p===platform))return note('Dit concept bestaat niet meer. Herlaad de kalender.');
  const week=JSON.parse(localStorage.getItem('cv-week')||'null');
  const slots=T.slots(ids,week?.days||[0,1,2,3,4,5,6],week?.times||['19:00'],used());
  const missed=[];
  for(const id of ids){
-  let r;try{r=await send('preview',{id})}catch(e){missed.push(e.message);continue}
+  let r;try{r=await send('preview',{id,readOnly:true})}catch(e){missed.push(e.message);continue}
   if(token!==session)return;
   for(const p of Object.keys(names)){
    const {old,values,pref,missing}=r.plans[p],same=old?.key===r.key;
-   const locks=old?.locks||{};
+   const locks={...old?.locks};
    const d={...values,local:slots.get(id)};
    for(const [k,v] of Object.entries(old?.d||{}))if(same||locks[k]&&!['kids','paid','synthetic','audit','mode','route','account'].includes(k))d[k]=v;
    if(same&&d.account&&d.account!==r.accounts[p].profile?.id){
@@ -152,21 +149,25 @@ async function open(ids){
    }
    if(!old&&r.draft)for(const k of ['title','caption','description','hashtags'])if(k in d&&r.draft[k]){d[k]=r.draft[k];locks[k]=true}
    const x={...r,id,p,values,pref,missing,locks,d,version:old?.version||0,variant:0};
-   items.push(x);if(!same||JSON.stringify(d)!==JSON.stringify(old.d))await save(x);
+   x.unsaved=!same||JSON.stringify(d)!==JSON.stringify(old.d);
+   items.push(x);
   }
  }
  if(token!==session)return;
- if(items.length){current=items[0];edit()}
+ if(items.length){current=items.find(x=>x.p===platform)||items[0];edit()}
  note(missed.join(' ')||current?.failed||'');
 }
 window.openPublication=ids=>open(ids).catch(e=>note(e.message));
 box.onclose=()=>{session++;invalidate();box.replaceChildren()};
-$('#planner').onclick=()=>{items=[];list().catch(e=>note(e.message))};
+window.openLocalPlan=({jobId,draftId,clip,platform}={})=>{
+ items=[];current=null;
+ return (draftId?open(clip,platform,draftId):list(jobId)).catch(e=>note(e.message));
+};
 async function alerts(){
  const rows=await send('planAlerts');
  const btn=$('#planAlert');btn.hidden=!rows.length;
  btn.textContent=rows.length+' herinnering(en) · '+rows.map(j=>names[j.platform]+' '+j.title).join(', ');
- btn.onclick=$('#planner').onclick;
+ btn.onclick=()=>window.openLocalPlan();
 }
 if(typeof setInterval==='function'){setInterval(()=>alerts().catch(()=>{}),15000);alerts().catch(()=>{})}
 document.addEventListener('click',e=>{
@@ -180,19 +181,12 @@ box.onclick=async e=>{
  const j=jobs.find(v=>v.id===b.closest('[data-job]')?.dataset.job);
  b.disabled=true;
  try{
-  if(a==='setup'){await pending;if(x.failed)return;box.close();location.hash='settings';requestAnimationFrame(()=>$('#connections').scrollIntoView());return}
+  if(a==='setup'){await pending;if(x.failed)return;box.close();location.hash='settings';requestAnimationFrame(()=>{if($('#connections').hidden)document.querySelector('[aria-controls="connections"]').click();$('#connections').scrollIntoView({block:'nearest'})});return}
   if(a==='close')return box.close();
-  if(['list','calendar','prev','next'].includes(a)){
-   calendar=a!=='list';
-   if(a==='prev'||a==='next'){
-    const date=new Date(month+'-01T00:00Z');date.setUTCMonth(date.getUTCMonth()+(a==='next'?1:-1));month=date.toISOString().slice(0,7);
-   }
-   await list();return;
-  }
+  if(a==='calendar'){box.close();location.hash='#calendar';return}
+  if(a==='list'){await list();return}
   if(a==='open'||a.startsWith('open-')){
-   await open(arg);
-   const target=items.find(y=>y.p===(j?.platform||a.slice(5)));
-   if(target){current=target;edit()}return;
+   await open(arg,j?.platform||a.slice(5));return;
   }
   if(a==='seen'){await send('planSeen',{jobId:j.id});await list();await alerts();return}
   if(a==='check'){await send('planCheck',{jobId:j.id});await list();return}
@@ -208,7 +202,7 @@ box.onclick=async e=>{
     }
    }else if(confirm(j.waiting?'Lokale opdracht annuleren? Bij verzetten moet je opnieuw goedkeuren.':j.running?'Overdracht stoppen? Controleer daarna of de dienst de video al heeft ontvangen.':'YouTube-planning annuleren en video privé laten? Controleer de bevestiging.')){
     await send('planCancel',{jobId:j.id});
-    if(a==='move'){await open(j.clip);current=items.find(y=>y.p===j.platform);if(current)edit()}else await list();
+    if(a==='move')await open(j.clip,j.platform);else await list();
    }
    return;
   }
@@ -285,6 +279,7 @@ box.onclick=async e=>{
   }
   if(a==='review'){
    invalidate();await pending;if(x.failed)throw Error(x.failed);
+   if(x.unsaved)throw Error('Kies eerst Concept opslaan om dit voorstel te controleren.');
    const snapshot=JSON.stringify(body(x));
    const r=await send('planReview',body(x));
    if(current!==x||snapshot!==JSON.stringify(body(x))||!$('#planReview'))return;
@@ -296,7 +291,7 @@ box.onclick=async e=>{
   if(a==='confirm'){
    if(!review||!$('#planConsent').checked||review.snapshot!==JSON.stringify(body(x)))throw Error('Controleer en bevestig dit item.');
    const ticket=review.ticket;invalidate();
-   await send('planConfirm',{...body(x),ticket,confirm:true});calendar=false;await list();
+   await send('planConfirm',{...body(x),ticket,confirm:true});await list();
   }
  }catch(err){note((j?names[j.platform]+': ':x?names[x.p]+': ':'')+err.message)}finally{b.disabled=false}
 };

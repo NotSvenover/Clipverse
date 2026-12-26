@@ -1,53 +1,46 @@
 (()=>{
- const key='clipverse.library.v1',navKey='clipverse.navigation.collapsed';
+ 'use strict';
+ const key='clipverse.library.v1';
  let records={},editing=[],busy=false;
  function load(){
   try{records=JSON.parse(localStorage.getItem(key)||'{}')||{};}
   catch{error(Error('De lokale clipindeling kan niet worden gelezen.'));}
  }
  load();
- function collapse(value){
-  document.body.classList.toggle('compactNav',value);
-  $('#primaryNav').hidden=value;
-  const btn=$('#navToggle');
-  btn.setAttribute('aria-expanded',String(!value));
-  btn.title=value?'Navigatie uitklappen':'Navigatie inklappen';
-  btn.setAttribute('aria-label',btn.title);
- }
- try{collapse(localStorage.getItem(navKey)==='1');}catch{}
- $('#navToggle').onclick=()=>{
-  const value=!$('#primaryNav').hidden;
-  collapse(value);
-  try{localStorage.setItem(navKey,value?'1':'0');}catch{}
- };
  const split=value=>[...new Set(value.split(',').map(s=>s.trim().toLocaleLowerCase()).filter(Boolean))];
  const values=(id,field)=>Array.isArray(records[id]?.[field])?records[id][field]:[];
  const visible=()=>state?filtered(state.clips,'#clipFilters',true):[];
  const chosen=()=>visible().filter(c=>selected.has(c.id));
- function redraw(){if(state){renderCollections();refreshBrowser();}}
+ function redraw(){if(state)renderCollections();}
  window.addEventListener('storage',e=>{if(e.key===key){load();redraw();}});
  const normalize=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('nl');
- $('#clipSearch').placeholder='Titel, bron, maker, platform, tag of collectie';
- const round=$('#roundFilter');
- let roundJobs=new Map();
- round.onchange=redraw;
- $('#latestRound').onclick=()=>{
-  $('#clearFilters').click();
-  round.selectedIndex=1;
-  redraw();
-  location.hash='library';
- };
- $('#reviewRound').onclick=()=>$('#planSelection').click();
- function matches(c){
-  if(round.value&&roundJobs.get(c.analysisJobId)!==round.value)return false;
-  const search=normalize($('#clipSearch').value.trim()),tag=$('#clipTag').value,collection=$('#clipCollection').value;
-  const tags=values(c.id,'tags'),collections=values(c.id,'collections');
-  if((tag&&!tags.includes(tag))||(collection&&!collections.includes(collection)))return false;
-  if(!search)return true;
-  const src=source(c.sourceId);
-  const text=normalize([c.title,c.hook,...(c.categories||[]),src?.name,src?.creator,src?.owner,src?.platform,...tags.map(t=>'#'+t),...collections].join(' '));
-  return search.split(/\s+/).every(word=>text.includes(word));
+ const round=$('#roundFilter'),picker=$('#projectClipPicker');
+ const page=16;
+ let view='clips',limit=page,scope={},roundJobs=new Map(),roundClips=new Map(),latest;
+ const aliases=['#mine','#projects'];
+ const isLibrary=()=>location.hash==='#library'||aliases.includes(location.hash);
+ function belongs(c){
+  if(scope.ids&&!scope.ids.has(c.id))return false;
+  if(scope.jobId&&scope.jobId!==c.analysisJobId&&!scope.jobIds?.has(c.id))return false;
+  if(scope.sourceId&&scope.sourceId!==c.sourceId)return false;
+  return !round.value||c.roundId===round.value||roundJobs.get(c.analysisJobId)===round.value||roundClips.get(round.value)?.has(c.id);
  }
+ function predicate(sources){
+  const search=normalize($('#clipSearch').value.trim()),tag=$('#clipTag').value,collection=$('#clipCollection').value;
+  const words=search.split(/\s+/),sourceId=picker.value;
+  return c=>{
+   if(!belongs(c))return false;
+   if(view==='drafts'&&exported(c)||view==='exports'&&!exported(c)||view==='favorites'&&!c.favorite)return false;
+   if(view==='sources'||view==='trash'||sourceId&&c.sourceId!==sourceId)return false;
+   const tags=values(c.id,'tags'),collections=values(c.id,'collections');
+   if((tag&&!tags.includes(tag))||(collection&&!collections.includes(collection)))return false;
+   if(!search)return true;
+   const src=sources?sources.get(c.sourceId):source(c.sourceId);
+   const text=normalize([c.title,c.hook,...(c.categories||[]),src?.title,src?.name,src?.creator,src?.owner,src?.platform,src?.originPlatform,...tags.map(t=>'#'+t),...collections].join(' '));
+   return words.every(word=>text.includes(word));
+  };
+ }
+ const matches=c=>predicate()(c);
  function labels(id){
   const chips=[...values(id,'collections'),...values(id,'tags').map(t=>'#'+t)];
   return '<div class="clipLabels">'+chips.map(t=>'<span>'+esc(t)+'</span>').join('')+'<button data-label-id="'+esc(id)+'">+ Indelen</button></div>';
@@ -55,46 +48,67 @@
  const undo=document.createElement('button');
  undo.type='button';undo.hidden=true;
  $('#showTrash').after(undo);
- let previous=new Set(),recent=[];
+ let previous=new Set(),lastMoved=[];
  function syncTrash(clips,trash){
   const moved=trash.filter(c=>previous.has(c.id)).map(c=>c.id);
   previous=new Set(clips.map(c=>c.id));
-  recent=moved.length?moved:recent.filter(id=>trash.some(c=>c.id===id));
-  undo.hidden=!recent.length;
-  undo.textContent='Verplaatsing naar prullenbak ongedaan maken ('+recent.length+')';
+  lastMoved=moved.length?moved:lastMoved.filter(id=>trash.some(c=>c.id===id));
+  undo.hidden=!lastMoved.length;
+  undo.textContent='Verplaatsing naar prullenbak ongedaan maken ('+lastMoved.length+')';
  }
  undo.onclick=async()=>{
-  if(!recent.length||undo.disabled)return;
+  if(!lastMoved.length||undo.disabled)return;
   undo.disabled=true;
   try{
-   const ids=recent;
+   const ids=lastMoved;
    await post('/api/clips/restore',{ids});
-   if(recent===ids){recent=[];undo.hidden=true;}
+   if(lastMoved===ids){lastMoved=[];undo.hidden=true;}
    await refresh();
   }catch(problem){error(problem);}
   finally{undo.disabled=false;}
  };
+ const stamp=new Intl.DateTimeFormat('nl-NL',{dateStyle:'medium',timeStyle:'short'});
+ function stampOf(value){
+  const at=Date.parse(value);
+  return Number.isFinite(at)?stamp.format(at):'';
+ }
  function sync(){
   const clips=state.clips;
   syncTrash(clips,state.trash||[]);
-  const rounds=new Map(),oldRound=round.value;
-  roundJobs=new Map();
+  const rounds=new Map(),oldRound=round.value||scope.roundId;
+  roundJobs=new Map();roundClips=new Map();
+  if(scope.jobId)scope.jobIds=new Set(state.jobs?.find(j=>j.id===scope.jobId)?.clipIds||[]);
   for(const job of state.jobs||[]){
    if(!job.roundId)continue;
    roundJobs.set(job.id,job.roundId);
-   if(!rounds.has(job.roundId))rounds.set(job.roundId,job.created);
+   if(!rounds.has(job.roundId)){
+    rounds.set(job.roundId,job.created);
+    roundClips.set(job.roundId,new Set());
+   }
+   for(const id of job.clipIds||[])roundClips.get(job.roundId).add(id);
   }
-  update('#roundFilter','<option value="">Alle clips</option>'+[...rounds].map(([id,date])=>'<option value="'+esc(id)+'">'+esc(when(date))+'</option>').join(''));
-  if(rounds.has(oldRound))round.value=oldRound;
-  $('#latestRound').hidden=!rounds.size;
+  for(const c of clips)if(c.roundId&&!rounds.has(c.roundId))rounds.set(c.roundId,c.created);
+  const recentRounds=[...rounds].sort((a,b)=>Date.parse(b[1])-Date.parse(a[1]));
+  latest=recentRounds[0]?.[0];
+  const pending=oldRound&&!rounds.has(oldRound)?'<option value="'+esc(oldRound)+'">Gekozen ronde</option>':'';
+  update('#roundFilter','<option value="">Alle rondes</option>'+pending+recentRounds.map(([id,date],i)=>'<option value="'+esc(id)+'">Ronde '+(recentRounds.length-i)+' · '+esc(stampOf(date))+'</option>').join(''));
+  if(oldRound)round.value=oldRound;
+  $('#latestRound').hidden=!latest;
+  const sourceIds=new Set(clips.map(c=>c.sourceId)),oldSource=picker.value;
+  const sources=(state.sources||[]).filter(s=>sourceIds.has(s.id));
+  update('#projectClipPicker','<option value="">Alle bronnen</option>'+sources.map(s=>'<option value="'+esc(s.id)+'">'+esc([s.creator||s.owner,s.title||s.name,stampOf(s.created)].filter(Boolean).join(' · '))+'</option>').join(''));
+  if(sourceIds.has(oldSource))picker.value=oldSource;
   for(const [field,selector,title] of [['collections','#clipCollection','Alle collecties'],['tags','#clipTag','Alle tags']]){
    const names=[...new Set(clips.flatMap(c=>values(c.id,field)))].sort((a,b)=>a.localeCompare(b,'nl'));
    const select=$(selector),old=select.value;
    update(selector,'<option value="">'+title+'</option>'+names.map(n=>'<option>'+esc(n)+'</option>').join(''));
    if(names.includes(old))select.value=old;
   }
-  $('#showTrash').textContent='Prullenbak ('+(state.trash?.length||0)+')';
-  $('#onlyStars').setAttribute('aria-pressed',String($('#clipFilters [name=status]').value==='favorite'));
+  const removed=(state.trash?.length||0)+(state.sources||[]).filter(s=>s.mineHidden).length+(state.savedLinks||[]).filter(s=>s.mineHidden).length;
+  $('#showTrash').textContent='Prullenbak'+(removed?' ('+removed+')':'');
+  if(!$('#insights').hidden)stats(clips);
+ }
+ function stats(clips){
   const ready=clips.filter(exported),scores=clips.map(c=>c.score).filter(Number.isFinite);
   const metrics=[['Clips',clips.length],['Favorieten',clips.filter(c=>c.favorite).length],['Actuele MP4’s',ready.length],['Totale clipduur',time(clips.reduce((s,c)=>s+(durationOf(c)||0),0))]];
   const platforms=Map.groupBy(clips,c=>source(c.sourceId)?.platform||'Lokaal');
@@ -104,41 +118,112 @@
  }
  function counts(clips){
   const picked=clips.filter(c=>selected.has(c.id));
-  const jobs=(state.jobs||[]).filter(j=>round.value&&j.roundId===round.value);
+  const jobs=(state.jobs||[]).filter(j=>round.value?j.roundId===round.value:scope.jobId===j.id);
   const pending=jobs.filter(j=>active(j.status)).length;
-  const failed=jobs.filter(j=>j.status==='failed').length;
-  const ready=state.clips.filter(c=>roundJobs.get(c.analysisJobId)===round.value&&exported(c)).length;
-  $('#reviewRound').hidden=!round.value||!picked.length;
-  $('#reviewRound').disabled=!picked.every(exported);
-  $('#roundCount').textContent=round.value?ready+' klaar · '+picked.length+' gekozen (doel 4–6)'+(pending?' · '+pending+(pending===1?' opname bezig':' opnames bezig'):ready<10?' · Voeg meer bronnen toe via YouTube Radar':'')+(failed?' · '+failed+' mislukt, zie Wachtrij':''):'';
-  $('#clipCount').textContent=clips.length+' van '+state.clips.length+' clips · '+picked.length+' geselecteerd in beeld';
+  const failed=jobs.filter(j=>j.status==='failed'||j.status==='interrupted').length;
+  const ready=state.clips.filter(c=>belongs(c)&&exported(c)).length;
+  $('#roundCount').textContent=round.value||scope.jobId?ready+' klaar · '+picked.length+' gekozen'+(pending?' · '+pending+(pending===1?' opname bezig':' opnames bezig'):'')+(failed?' · '+failed+' mislukt of onderbroken, zie Wachtrij':''):'';
+  $('#clipCount').textContent=clips.length+' van '+state.clips.length+' clips'+(picked.length?' · '+picked.length+' geselecteerd':'');
+  $('#libraryTools').hidden=!picked.length;
+  $('#chooseAll').disabled=!clips.length;
+  $('#chooseAll').textContent=picked.length&&picked.length===clips.length?'Deselecteer alles':'Selecteer alles ('+clips.length+')';
+  $('#planSelection').disabled=!picked.length||!picked.every(exported);
   $('#bulkLabels').disabled=!picked.length;
+  window.cvBlindReview?.sync($('#blindReview'),picked);
   $('#bulkStars').disabled=busy||!picked.length;
   $('#bulkStars').textContent=picked.length&&picked.every(c=>c.favorite)?'Uit favorieten halen':'Selectie favoriet maken';
   const n=(picked.length?picked:clips).filter(exported).length;
-  $('#downloadAll').textContent=(picked.length?'Download selectie':'Download zichtbare MP4’s')+' ('+n+')';
-  $('#downloadAll').disabled=!n;
+  $('#downloadAll').textContent=(picked.length?'Download selectie':'Download MP4’s')+' ('+n+')';
+  if(n>250)$('#downloadAll').textContent='Kies maximaal 250 MP4’s';
+  $('#downloadAll').disabled=!n||n>250;
   document.querySelectorAll('[data-select]').forEach(box=>box.checked=selected.has(box.dataset.select));
  }
- window.clipLibrary={matches,labels,sync,counts,downloadIds(){
+ function recent(){
+  if(!state||$('#home').hidden)return;
+  window.cvCollection.render($('#recentClips'),state.clips.slice(0,4),true,'<p>Hier verschijnen je eerste clips en concepten.</p>');
+ }
+ function render(){
+  if(!state)return;
+  if(!isLibrary()){
+   syncTrash(state.clips,state.trash||[]);
+   latest=state.jobs?.find(j=>j.roundId)?.roundId||state.clips.find(c=>c.roundId)?.roundId;
+   $('#latestRound').hidden=!latest;
+   if(!$('#insights').hidden)stats(state.clips);
+   return;
+  }
+  sync();
+  for(const button of document.querySelectorAll('[data-library-view]'))button.setAttribute('aria-pressed',String(button.dataset.libraryView===view));
+  const sources=view==='sources',trash=view==='trash';
+  $('#collectionClips').hidden=sources||trash;
+  $('#projects').hidden=!sources;
+  $('#recycle').hidden=!trash;
+  $('#collectionSelection').hidden=!(scope.sourceId||scope.ids||scope.jobId);
+  const src=scope.sourceId&&source(scope.sourceId);
+  $('#collectionScope').textContent=scope.sourceId?'Bron · '+(src?.title||src?.name||'Onbekend'):scope.ids?
+   'Gekozen groep · '+scope.ids.size+(scope.ids.size===1?' clip':' clips'):scope.jobId?'Resultaten van deze taak':'';
+  if(sources||trash){window.renderMine?.({trash,sourceId:scope.sourceId});return;}
+  const search=$('#clipSearch').value.trim();
+  $('#resetSearch').hidden=!search;
+  const filtered=!!(round.value||[...document.querySelectorAll('#collectionFilters select,#collectionFilters input')].some(element=>element.tagName==='SELECT'?element.selectedIndex>0:element.value));
+  $('#clearFilters').hidden=!filtered;
+  const clips=visible();
+  const empty=round.value||scope.ids||scope.jobId||scope.sourceId?'Deze selectie bevat nog geen zichtbare clips.':view==='favorites'?'Je hebt nog geen favorieten. Gebruik de ster bij een clip.':view==='drafts'?'Geen concepten gevonden.':view==='exports'?'Geen actuele MP4’s gevonden.':'Hier verschijnen je clips. Kies een video om te beginnen.';
+  window.cvCollection.render($('#clips'),clips.slice(0,limit),false,search||filtered&&!round.value?'<p>Geen clips gevonden. Wis de filters of zoekopdracht.</p>':'<p>'+empty+'</p>');
+  $('#moreClips').hidden=limit>=clips.length;
+  counts(clips);
+ }
+ function reset(){
+  scope={};
+  limit=page;
+  round.value='';
+  $('#clipSearch').value='';
+  document.querySelectorAll('#collectionFilters input').forEach(el=>el.value='');
+  document.querySelectorAll('#collectionFilters select').forEach(el=>el.selectedIndex=0);
+ }
+ function open({view:next='clips',sourceId,roundId,jobId,clipIds}={}){
+  reset();
+  view=next;
+  scope={sourceId,roundId,jobId,ids:Array.isArray(clipIds)?new Set(clipIds):null};
+  if(view==='sources')window.clearSourceFilters?.();
+  location.hash='library';
+  redraw();
+  $('#library h1').focus?.();
+ }
+ window.clipLibrary={matches,predicate,labels,sync,counts,open,render,recent,downloadIds(){
   const picked=chosen();
   return (picked.length?picked:visible()).filter(exported).map(c=>c.id);
  }};
- $('#clipSearch').oninput=redraw;
- $('#resetSearch').onclick=()=>{$('#clipSearch').value='';redraw()};
- $('#organizeFilters').oninput=redraw;
- $('#onlyStars').onclick=()=>{
-  const status=$('#clipFilters [name=status]');
-  status.value=status.value==='favorite'?'':'favorite';redraw();
+ $('#latestRound').onclick=()=>open({roundId:latest});
+ $('#moreClips').onclick=()=>{limit+=page;redraw()};
+ $('#moreFilters').onclick=()=>{
+  const filters=$('#collectionFilters');
+  filters.hidden=!filters.hidden;
+  $('#moreFilters').setAttribute('aria-expanded',String(!filters.hidden));
  };
- $('#clearFilters').onclick=()=>{
-  round.value='';
-  $('#clipSearch').value='';
-  document.querySelectorAll('#organizeFilters input,#clipFilters input').forEach(el=>el.value='');
-  document.querySelectorAll('#organizeFilters select,#clipFilters select').forEach(el=>el.selectedIndex=0);
+ $('#releaseScope').onclick=()=>open();
+ $('#clipSearch').oninput=()=>{limit=page;redraw()};
+ $('#resetSearch').onclick=()=>{$('#clipSearch').value='';redraw();$('#clipSearch').focus()};
+ $('#organizeFilters').oninput=()=>{limit=page;redraw()};
+ $('#clearFilters').onclick=()=>{const group=scope;reset();scope={...group,roundId:''};redraw()};
+ round.onchange=()=>{
+  const current=round.value;
+  if(scope.ids||scope.jobId||scope.sourceId)reset();
+  scope.roundId=current;round.value=current;limit=page;
   redraw();
  };
- $('#showTrash').onclick=()=>{const el=$('#recycle');el.open=true;el.scrollIntoView();el.querySelector('summary').focus();};
+ for(const button of document.querySelectorAll('[data-library-view]')){
+  button.onclick=()=>{
+   const next=button.dataset.libraryView;
+   if(next==='sources'||next==='trash'||view==='sources'||view==='trash'||next==='clips'&&view==='clips')return open({view:next});
+   view=next;limit=page;redraw();
+  };
+ }
+ function route(){
+  if(aliases.includes(location.hash)){reset();view='sources';window.clearSourceFilters?.();}
+  if(isLibrary()||location.hash==='#insights')redraw();
+ }
+ window.addEventListener('hashchange',route);
+ if(typeof location!=='undefined'&&aliases.includes(location.hash))view='sources';
  function edit(ids){
   if(!ids.length)return;
   editing=ids;
@@ -152,7 +237,14 @@
  }
  $('#planSelection').onclick=()=>window.openPublication(chosen().map(c=>c.id));
  $('#bulkLabels').onclick=()=>edit(chosen().map(c=>c.id));
- document.addEventListener('click',e=>{if(e.target.dataset.labelId)edit([e.target.dataset.labelId]);});
+ $('#blindReview').onclick=()=>window.cvBlindReview.open(chosen());
+ document.addEventListener('click',e=>{
+  if(e.target.dataset.labelId)edit([e.target.dataset.labelId]);
+  const link=e.target.closest('a[href="#library"]');
+  if(link&&!e.defaultPrevented&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){
+   e.preventDefault();open();
+  }
+ });
  $('#cancelLabels').onclick=()=>$('#labelDialog').close();
  $('#labelForm').onsubmit=e=>{
   e.preventDefault();

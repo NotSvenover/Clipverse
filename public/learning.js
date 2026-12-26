@@ -21,7 +21,7 @@ else (()=>{
  let rows=[],target='';
  function draw(data){
   rows=data.rows.sort((a,b)=>b.views-a.views);
-  $('#learnSummary').textContent=(data.active?'Selectie aangepast':'Nog geen scorewijziging')+' · '+data.samples+' gekoppelde retentiemetingen met 100+ views. Per platform zijn minstens 3 clips per vergelijkingsgroep nodig.'+(data.engagement?.preferred?' TikTok-interacties tellen apart mee bij Doelen.':'');
+  $('#learnSummary').textContent=data.samples+' gekoppelde metingen met minstens 100 weergaven. Deze import is een overzicht. Controleer de versie en cijfers bij Resultaten om ze mee te laten wegen.';
   $('#learnRows').innerHTML=rows.map((r,i)=>'<button data-row="'+i+'">'+esc(r.platform+' · '+r.video+' · '+r.views+' views · '+Number(r.percent.toFixed(2))+'% · '+(r.clipId?'gekoppeld':'koppelen'))+'</button>').join('')||'Nog geen cijfers.';
  }
  function label(){

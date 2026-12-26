@@ -56,7 +56,9 @@ test('Windows-launcher herstart alleen de eigen studio na een actieve upload', {
   stop = await require('../scripts/launcher').launch();
   const first = await until(async () => (await state())?.available && state());
   assert.equal(first.phase, 'idle');
-  assert.match(await (await fetch(base)).text(), /Herstarten voor updates/);
+  const page = await (await fetch(base)).text();
+  assert.match(page, /<button[^>]+id="updateRestart"[^>]*>Herstart na taken<\/button>/);
+  assert.match(page, /<button[^>]+id="restartNow"[^>]*>Nu herstarten<\/button>/);
   const duplicate = start('duplicate.log');
   assert.equal(await new Promise(resolve => duplicate.once('close', resolve)), 0);
   assert.match(await fs.readFile(path.join(dir, 'duplicate.log'), 'utf8'), /draait al/);

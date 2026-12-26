@@ -38,6 +38,6 @@ cards.onclick=async e=>{
   showAccounts(result);msg.textContent=op==='check'?names[p]+' · verbinding en account gecontroleerd.':'';
  }catch(e){await refresh();msg.textContent=names[p]+' · '+e.message}
 };
-function settings(){if(location.hash==='#settings')refresh()}
+function settings(){if(location.hash==='#settings'&&!$('#connections').hidden)refresh()}
 window.addEventListener('hashchange',settings);settings();
 })();

@@ -20,8 +20,8 @@
   const live=$('#ytKind').value==='live';
   for(const key of ['ytDepth','ytSeenLabel','ytOrderLabel','ytRun'])$('#'+key).hidden=live;
   $('#ytMinutesLabel').hidden=!live;$('#ytRun').textContent='Analyseer selectie';
-  $('#ytLookup button[type=submit]').textContent=live?'Start monitoring':'Zoeken';
-  message(live?'Monitoring start pas als je op Start monitoring klikt.':'Zoek een kanaal of plak een videolink.');
+  $('#ytLookup button[type=submit]').textContent=live?'Open Live volgen':'Zoeken';
+  message(live?'Controleer de link en start daar het volgen.':'Zoek een kanaal of plak een videolink.');
  }
  for(const id of ['ytInput','ytKind','ytLimit','ytSeen'])$('#'+id).addEventListener('input',reset);
  $('#ytFavorites').onclick=e=>{
@@ -82,7 +82,7 @@
   const rows=checked(),seconds=rows.reduce((n,el)=>n+results[+el.value].duration,0);
   $('#ytRun').disabled=busy||!rows.length||rows.length>3;
   $('#ytRun').textContent='Analyseer selectie ('+rows.length+')';
-  message(rows.length>3?'Kies maximaal drie bronnen tegelijk.':rows.length?(seconds?Math.ceil(seconds/60)+' min bronmateriaal. ':'')+'Clipverse haalt de hele video op.':'Kies maximaal drie bronnen. Duur volgt de instelling bovenaan.');
+  message(rows.length>3?'Kies maximaal drie bronnen tegelijk.':rows.length?(seconds?Math.ceil(seconds/60)+' min bronmateriaal. ':'')+'Clipverse hergebruikt de lokale bron of haalt de hele video op.':'Kies maximaal drie bronnen. Duur volgt de instelling bovenaan.');
  }
  function draw(){
   const order=$('#ytOrder').value,selected=new Set(checked().map(el=>el.value));
@@ -91,7 +91,8 @@
   if(order==='short')indices.sort((a,b)=>results[a].duration-results[b].duration);
   $('#ytReplays').innerHTML=indices.map(i=>{
    const r=results[i];
-   return '<label class="ytRow"><input type="checkbox" value="'+i+'" '+(selected.has(String(i))?'checked ':'')+(r.queued?'disabled':'')+'><span>'+esc(r.title)+'</span><small>'+(r.queued?'In wachtrij':(r.duration?Math.ceil(r.duration/60)+' min':'')+(r.views!=null?' · '+r.views.toLocaleString('nl-NL')+' views':''))+'</small></label>';
+   const detail=r.queued?'In wachtrij':r.retryJobId?'Hervatten':r.processed?'Al opgehaald':(r.duration?Math.ceil(r.duration/60)+' min':'')+(r.views!=null?' · '+r.views.toLocaleString('nl-NL')+' views':'');
+   return '<label class="ytRow"><input type="checkbox" value="'+i+'" '+(selected.has(String(i))&&!r.queued?'checked ':'')+(r.queued?'disabled':'')+'><span>'+esc(r.title)+'</span><small>'+esc(detail)+'</small></label>';
   }).join('');
   selection();
   if(!results.length)message('Geen passende resultaten. Probeer meer bronnen of vink Ook verwerkt aan.');
@@ -108,12 +109,18 @@
    if(kind==='live'){
     const minutes=$('#ytMinutes').value;
     if(!minutes&&match.kind!=='channel')throw Error('Kies een kanaal voor de volglijst of stel een tijdslimiet in.');
-    await post('/api/monitors',{...options(),url:match.url,minutes:minutes?Number(minutes):null,watchlist:!minutes});
-    return message('Monitoring gestart. Beheer deze via Live volgen.');
+    window.liveChannels.prefill(match.url,minutes?Number(minutes):null,options());
+    return message('Controleer de instellingen bij Live volgen.');
    }
    const rows=match.kind==='channel'?await list(match.url,kind):[{url:match.url,title:match.url,duration:0}];
    if(token!==lookup)return;
-   results=rows;draw();
+   results=rows.map(row=>{
+    const jobs=state?.jobs?.filter(j=>j.type==='url'&&j.url===row.url)||[];
+    const previous=jobs.find(j=>!j.prepareOnly);
+    const retry=previous&&['failed','cancelled'].includes(previous.status)&&(!previous.sourceId||state.sources.some(s=>s.id===previous.sourceId&&!s.missing&&!s.trashedAt));
+    const processed=row.processed||state?.sources?.some(s=>s.originalUrl===row.url&&!s.missing&&!s.trashedAt);
+    return {...row,processed,queued:row.queued||jobs.some(j=>active(j.status)),retryJobId:row.retryJobId||(retry&&(!processed||previous.sourceId)&&previous.id)};
+   });draw();
   }catch(err){if(token===lookup)message(err.message)}
  };
  $('#ytRun').onclick=async()=>{
@@ -122,11 +129,16 @@
   const opts=options(),errors=[],token=lookup;
   busy=true;$('#ytRun').disabled=true;
   for(const r of rows){
-   try{await post('/api/urls/generate',{...opts,url:r.url});r.queued=true}
+   try{
+    if(r.retryJobId)await post('/api/jobs/'+encodeURIComponent(r.retryJobId)+'/retry',{});
+    else await post('/api/urls/generate',{...opts,url:r.url});
+    r.queued=true;
+   }
    catch(err){errors.push(err.message)}
   }
   busy=false;if(token!==lookup){selection();return}
   $('#ytReplays').replaceChildren();draw();
   message((rows.length-errors.length)+' bronnen in de wachtrij. '+errors.join(' '));
  };
+ reset();
 })();

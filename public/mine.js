@@ -3,10 +3,9 @@
  const field=$('#clipLink'), file=$('#clipFile'), form=$('#checkClip');
  const origin=s=>s.attributionUrl||s.originalUrl||s.url;
  const original=s=>safeUrl(origin(s))?'<a target="_blank" rel="noopener noreferrer" href="'+safeUrl(origin(s))+'">Origineel openen ↗</a>':'';
- const video=id=>'/api/sources/'+id+'/video';
  const name=s=>esc(s.title||s.name||s.url);
  const info=s=>esc([s.originPlatform||s.platform,s.creator,(s.media?.duration??s.duration)?time(s.media?.duration??s.duration):''].filter(Boolean).join(' · '));
- const download=s=>'<a download href="/api/sources/'+s.id+'/download">Downloaden</a>';
+ const download=s=>'<a download href="/api/sources/'+esc(s.id)+'/download">Downloaden</a>';
  window.downloadSource=s=>{
   const box=document.createElement('div');box.innerHTML=download(s);box.firstChild.click();
  };
@@ -17,60 +16,69 @@
   if(u.hostname.endsWith('.tiktok.com')&&u.pathname.includes('/video/'))return 'tt:'+u.pathname.split('/').filter(Boolean).pop();
   return u.hostname.endsWith('youtube.com')?'yt:'+(u.searchParams.get('v')||u.pathname.split('/').pop()):url;
  }
- function actions(s,mine=false){
+ function actions(s){
   const latest=state.clips.find(c=>c.sourceId===s.id&&c.directDraft);
-  const mp4=latest&&exported(latest)?'<a download href="/api/clips/'+latest.id+'/download">Bewerkte MP4 downloaden</a>':'';
-  return '<div class="actions">'+directButtons(s.id)+'<button class="primary" data-place-source="'+s.id+'">Plaatsen</button>'+download(s)+(mine?'':mp4)+'<button data-wmsource="'+s.id+'">Watermerk</button></div>';
+  const mp4=latest&&exported(latest)?'<a download href="/api/clips/'+esc(latest.id)+'/download">Bewerkte MP4 downloaden</a>':'';
+  return '<div class="actions">'+directButtons(s.id)+'<button data-place-source="'+esc(s.id)+'">Plaatsing voorbereiden</button>'+download(s)+mp4+'<button data-wmsource="'+esc(s.id)+'">Watermerk</button></div>';
  }
- window.renderMine=()=>{render(false);render(true)};
- let removed=false;
- $('#mineBin').onclick=()=>{removed=!removed;$('#mineBin').textContent=removed?'Terug naar Mijn clips':'Prullenbak';render(true)};
- function render(mine){
-  const urls=new Set(), entries=[];
-  const normalize=v=>v.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-  const field=$(mine?'#mineSearch':'#clipSearch');
-  const query=normalize(field.value.trim());
-  const words=query.split(/\s+/);
-  const filter=mine?'':$('#mineAvailability').value;
-  function card(s,html){
-   if(mine&&(s.media||s.mineId)){
-    if(Boolean(s.mineHidden)!==removed)return;
-    const controls=(!removed&&s.media&&!s.missing?'<button data-auto-source="'+esc(s.id)+'">Automatisch clips maken</button>':'')+'<button data-hide-source="'+esc(s.mineId||s.id)+'">'+(removed?'Terugzetten':'Naar prullenbak')+'</button>'+(removed?'<button data-erase-mine="'+esc(s.mineId||s.id)+'">Definitief verwijderen</button>':'');
-    html=html.replace('</article>',controls+'</article>');
-   }
-   if(filter&&filter!==(s.media?(s.missing?'missing':'local'):'link'))return;
-   const text=normalize([s.title,s.name,s.creator,s.owner,s.platform,origin(s)].join(' '));
-   if(words.every(w=>text.includes(w)))entries.push({rank:query?(normalize(s.title||s.name||'').startsWith(query)?3:text.includes(query)?2:1):0,at:Date.parse(s.savedAt||s.created)||0,html});
-  }
-  state.sources.filter(s=>s.media&&!s.liveWindow).forEach(s=>{
-   if(!filter&&!s.missing&&!s.watermarkParent){
-    const id=key(origin(s));
-    if(mine&&id&&urls.has(id)&&!s.attributionUrl)return;
-    if(id)urls.add(id);
-   }
-   const thumb=s.localThumbnail?'/api/sources/'+s.id+'/thumbnail':thumbnail(s);
-   card(s,'<article class="panel">'+(thumb?'<img loading="lazy" alt="" src="'+esc(thumb)+'">':'')+'<small>'+when(s.created)+' - '+info(s)+'</small><h3>'+name(s)+'</h3>'+original(s)+
-    '<p>Toestemming: '+(s.authorization==='user-confirmed'||s.authorized===true?'Bevestigd door gebruiker':'Niet vastgelegd')+'</p>'+
-    (s.missing?'<p>Lokaal bestand ontbreekt. Opgeslagen montages blijven behouden.</p><button data-replace="'+s.id+'">Bestand opnieuw koppelen</button>':
-    '<p>'+(s.watermarkParent?'Watermerkkopie':'Lokaal beschikbaar')+'</p><button data-watchsource="'+s.id+'">Voorbeeld</button>'+actions(s,mine))+'</article>');
-  });
-  (state.savedLinks||[]).forEach((s,i)=>{
-   const id=key(s.url);if(urls.has(id))return;urls.add(id);
-   card(s,
-   '<article class="panel"><small>Alleen link · '+when(s.savedAt)+' '+info(s)+'</small><h3>'+name(s)+'</h3>'+original(s)+' <button data-linkpreview="'+i+'">Voorbeeld openen</button></article>');});
-  if(mine)for(const c of (removed?state.trash:state.clips.filter(exported))){
-   const src=source(c.sourceId);
-   if(removed){
-    card({...src,media:null,title:c.title||c.hook,created:c.trashedAt},'<article class="panel"><small>Montage</small><h3>'+esc(c.title||c.hook||'Montage')+'</h3><button data-restore="'+esc(c.id)+'">Terugzetten</button><button data-purge="'+esc(c.id)+'">Definitief verwijderen</button></article>');
-    continue;
-   }
-   card({...src,media:null,name:src?.name,title:c.title||c.hook,created:c.created},'<article class="panel"><video controls playsinline preload="none" poster="'+clipUrl(c,'thumbnail')+'" src="'+clipUrl(c,'video')+'?v='+c.revision+'"></video><small>Montage · '+when(c.created)+'</small><h3>'+esc(c.title||c.hook||'Montage')+'</h3><div class="actions"><button data-edit="'+c.id+'">Bewerken</button><a download href="'+clipUrl(c,'download')+'">Downloaden</a><button data-trash="'+c.id+'">Naar prullenbak</button></div></article>');
-  }
-  const sort=mine?$('#mineSort').value:'new';
-  update(mine?'#mineList':'#librarySources',entries.sort((a,b)=>sort==='old'?a.at-b.at:(sort==='rank'?b.rank-a.rank:0)||b.at-a.at).map(e=>e.html).join('')||(mine&&removed?'<p>Geen verwijderde items gevonden.</p>':field.value?'<p>Geen bronnen gevonden. Wis je zoekopdracht.</p>':'<p>Voeg een video of een link toe via Clips maken.</p>'));
+ const page=16;
+ let limit=page,scope={};
+ const normalize=v=>v.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+ function sourceCard(s,count){
+  const id=esc(s.mineId||s.id),at=when(s.savedAt||s.created);
+  const visible=s.mineHidden?'<button data-hide-source="'+id+'" data-restore-source>Terugzetten</button>':'<button data-hide-source="'+id+'">Naar prullenbak</button>';
+  const type=s.media?(s.missing?'Bron ontbreekt':s.watermarkParent?'Watermerkkopie':'Lokaal beschikbaar'):'Alleen link';
+  const meta='<small>'+type+' · '+esc(at)+'</small><h3>'+name(s)+'</h3><p>'+info(s)+'</p>';
+  if(s.mineHidden)return '<article>'+meta+'<div class="actions">'+visible+
+   '<button data-erase-mine="'+id+'">Definitief verwijderen</button></div></article>';
+  const thumb=s.localThumbnail?'/api/sources/'+id+'/thumbnail':safeUrl(s.thumbnail);
+  const image=thumb?'<img loading="lazy" alt="" referrerpolicy="no-referrer" src="'+thumb+'">':'';
+  const clips=count?'<button data-project-clips="'+id+'">'+count+' '+(count===1?'clip':'clips')+' bekijken</button>':'';
+  const preview=!s.media?'<button data-linkpreview="'+id+'">Link bekijken</button>':s.missing?
+    '<button data-replace="'+id+'">Bestand zoeken</button>':'<button data-watchsource="'+id+'">Afspelen</button>';
+  return '<article>'+image+meta+'<div class="actions">'+preview+clips+'</div>'+
+    (s.media&&!s.missing?'<div class="actions">'+directButtons(s.id)+'</div>':'')+
+    '<details data-key="'+id+'"><summary>Meer opties</summary>'+
+    '<p>Toestemming · '+(s.authorization==='user-confirmed'||s.authorized===true?'Bevestigd door gebruiker':'Niet vastgelegd')+'</p>'+
+    '<div class="actions">'+original(s)+(s.media&&!s.missing?download(s)+'<button data-wmsource="'+id+'">Watermerk</button><button data-place-source="'+id+'">Plaatsing voorbereiden</button>':'')+
+    visible+'</div></details></article>';
+ }
+ window.clearSourceFilters=()=>{
+  limit=page;$('#mineSearch').value='';$('#mineSort').value='new';$('#mineAvailability').value='';
+  for(const field of document.querySelectorAll('#projectFilters input'))field.value='';
+  for(const field of document.querySelectorAll('#projectFilters select'))field.selectedIndex=0;
  };
- $('#mineSearch').oninput=$('#mineSort').onchange=()=>render(true);
- $('#mineAvailability').onchange=()=>window.renderMine();
+ window.renderMine=(options=scope)=>{
+  scope=options;
+  const {trash=false,sourceId}=scope;
+  const all=[...state.sources,...(state.savedLinks||[])];
+  if(trash){
+   const hidden=all.filter(s=>s.mineHidden);
+   update('#sourceTrash',hidden.map(s=>sourceCard(s)).join('')||'<p>Geen verwijderde bronnen of links.</p>');
+   return;
+  }
+  const query=normalize($('#mineSearch').value.trim()),words=query.split(/\s+/);
+  const filter=$('#mineAvailability').value,sort=$('#mineSort').value;
+  const counts=new Map();
+  for(const c of state.clips)counts.set(c.sourceId,(counts.get(c.sourceId)||0)+1);
+  const entries=[];
+  const sources=typeof filtered==='function'?filtered(all,'#projectFilters',false):all;
+  for(const s of sources){
+   if(sourceId&&s.id!==sourceId&&s.mineId!==sourceId)continue;
+   if(!sourceId&&s.mineHidden)continue;
+   if(filter&&filter!==(s.media?(s.missing?'missing':'local'):'link'))continue;
+   const text=normalize([s.title,s.name,s.creator,s.owner,s.platform,origin(s)].join(' '));
+   if(words.every(w=>text.includes(w)))entries.push({source:s,rank:query?(normalize(s.title||s.name||'').startsWith(query)?3:text.includes(query)?2:1):0,at:Date.parse(s.savedAt||s.created)||0});
+  }
+  entries.sort((a,b)=>sort==='old'?a.at-b.at:(sort==='rank'?b.rank-a.rank:0)||b.at-a.at);
+  $('#moreSources').hidden=entries.length<=limit;
+  $('#clearSources').hidden=!(query||filter||sort!=='new'||[...document.querySelectorAll('#projectFilters select,#projectFilters input')].some(e=>e.value&&e.value!=='new'));
+  const empty=!all.length?'Voeg een video of link toe om te beginnen.':'Geen bronnen gevonden. Controleer je filters of kijk in de prullenbak.';
+  update('#mineList',entries.slice(0,limit).map(({source:s})=>sourceCard(s,counts.get(s.id))).join('')||'<p>'+empty+'</p>');
+ };
+ $('#mineSearch').oninput=$('#mineSort').onchange=$('#mineAvailability').onchange=()=>{limit=page;window.renderMine()};
+ $('#moreSources').onclick=()=>{limit+=page;window.renderMine()};
+ $('#clearSources').onclick=()=>{window.clearSourceFilters();window.renderMine()};
  let blob,item,replacement,busy=false;
  function reset(){
   sample.replaceChildren();choices.replaceChildren();note.textContent='';
@@ -200,15 +208,15 @@
    b.disabled=true;
    (async()=>{
     if(d.autoSource){await post('/api/sources/'+d.autoSource+'/analyze',options());location.hash='queue'}
-    else await post('/api/mine/visibility',{id:d.hideSource,hidden:!removed});
+    else await post('/api/mine/visibility',{id:d.hideSource,hidden:!('restoreSource' in d)});
     await freshState();window.renderMine();
    })().catch(err=>alert(err.message)).finally(()=>b.disabled=false);
   }
   if('addclip' in d)window.addOwnClip();
-  if(d.linkpreview)window.addOwnClip(state.savedLinks[d.linkpreview]);
+  if(d.linkpreview)window.addOwnClip(state.savedLinks.find(s=>(s.mineId||s.id)===d.linkpreview));
   if(d.watchsource){window.addOwnClip();local(source(d.watchsource))}
   if(d.replace)window.relinkClipSource(d.replace);
-  if(d.wmsource||d.direct&&dialog.contains(b))dialog.close();
+  if(d.wmsource||(d.direct||d.shortSource||d.placeSource)&&dialog.contains(b))dialog.close();
   if(d.wmsource)window.openWatermarkSource(d.wmsource);
  });
  if(state)window.renderMine();

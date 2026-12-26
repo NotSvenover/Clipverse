@@ -1,0 +1,44 @@
+dialog.cv-preflight {
+ width:min(1090px,96vw);
+ max-width:96vw;
+ max-height:94dvh;
+ overflow:auto;
+ color:#f4f1ff;
+ background:#161520;
+ border:1px solid #49445f;
+ border-radius:20px;
+ padding:clamp(14px,2vw,26px);
+ overflow-wrap:anywhere;
+ color-scheme:dark;
+}
+.cv-preflight::backdrop {background:#080713ce}
+.cv-preflight header,.cv-preflight .pf-choices,.cv-preflight .pf-range {display:flex;align-items:center;gap:8px}
+.cv-preflight header {position:static;justify-content:space-between;padding:0;margin:0;background:none}
+.cv-preflight h2 {margin:0;font-size:1.35rem}
+.cv-preflight .pf-grid {display:grid;grid-template-columns: minmax(0,42fr) minmax(0,58fr);gap:24px}
+.cv-preflight .pf-watch {display:grid;align-content:start;gap:8px}
+.cv-preflight video {width:100%;height:min(62dvh,680px);object-fit:contain;background:#08070b;border-radius:12px}
+.cv-preflight .pf-review {max-height:72dvh;overflow:auto;padding-right:10px}
+.cv-preflight p,.cv-preflight small {white-space:pre-line;font-size:.92rem;line-height:1.48;color:#d4d0e7;margin:8px 0 12px}
+.cv-preflight details {border-top:1px solid #363344;padding:4px 2px}
+.cv-preflight details[open] {padding-bottom:14px}
+.cv-preflight details details {padding-left:12px;border-left:2px solid #49445f}
+.cv-preflight summary {cursor:pointer;padding:11px 0;font-weight:600}
+.cv-preflight button,.cv-preflight select,.cv-preflight textarea,.cv-preflight input {
+ font:inherit;border:1px solid #524d6a;padding:8px 10px;border-radius:9px;color:inherit;background:#262439;min-height:38px;min-width:0;
+}
+.cv-preflight button {cursor:pointer;margin:0}
+.cv-preflight button:hover,.cv-preflight button[aria-pressed=true] {background:#6041b4;border-color:#a88bff}
+.cv-preflight :focus-visible {outline:2px solid #c9b8ff;outline-offset:2px}
+.cv-preflight label {display:grid;gap:5px;flex:1;min-width:0;margin:6px 0}
+.cv-preflight textarea {width:100%;resize:vertical}
+.cv-preflight .pf-range {align-items:end}
+.cv-preflight .pf-range button {margin-bottom:6px}
+.cv-preflight .pf-alerts p {padding-left:12px;border-left:3px solid #d5ad75}
+.cv-preflight .pf-choices {margin:12px 0}
+.cv-preflight .pf-choices button {flex:1}
+@media(max-width:720px) {
+ .cv-preflight .pf-grid {display:block}
+ .cv-preflight .pf-review {max-height:none;overflow:visible;padding:0}
+ .cv-preflight video {height:43dvh}
+}

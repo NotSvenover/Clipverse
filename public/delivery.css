@@ -1,0 +1,43 @@
+#cvDelivery {
+ width:min(660px,94vw);max-height:90dvh;overflow:auto;overscroll-behavior:contain;
+ color:#f6f5fb;background:#17171f;border:1px solid #393746;border-radius:20px;
+ padding:clamp(16px,3vw,26px);box-shadow:0 24px 90px #0009;
+}
+#cvDelivery::backdrop {background:#08080fc9;backdrop-filter:blur(7px)}
+#cvDelivery :is(h2,h3,p) {margin:0;overflow-wrap:anywhere}
+#cvDelivery h2 {font-size:clamp(20px,4vw,25px);letter-spacing:-.03em}
+#cvDelivery h3 {font-size:17px;font-weight:600}
+#cvDelivery :is(p,small,label) {color:#bdbbcf;line-height:1.55}
+#cvDelivery p.cvFileWarn {color:#ffd39e}
+#cvDelivery p[role="status"]:empty {display:none}
+#cvDelivery p[role="status"]:not(:empty) {margin-bottom:14px}
+#cvDelivery .cvFileHead,#cvDelivery .cvFileActions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#cvDelivery .cvFileHead {justify-content:space-between;margin-bottom:16px}
+#cvDelivery :is(button,a) {
+ display:inline-flex;align-items:center;justify-content:center;min-height:44px;
+ margin:0;padding:10px 15px;border-radius:11px;color:#f6f5fb;background:#2c2b37;
+ font-size:14px;font-weight:600;text-decoration:none;cursor:pointer;line-height:1.35;
+}
+#cvDelivery button.primary {background:#baa3ff;color:#19102f}
+#cvDelivery :is(button,a):hover {filter:brightness(1.16)}
+#cvDelivery button:disabled {opacity:.55;cursor:default}
+#cvDelivery :focus-visible {outline:2px solid #d5c7ff;outline-offset:3px}
+#cvDelivery>div:last-child,#cvDelivery .cvFileInfo,#cvDelivery form {display:grid;min-width:0;gap:14px}
+#cvDelivery .cvFileRow {display:flex;align-items:center;gap:20px;overflow-wrap:anywhere}
+#cvDelivery .cvFileInfo {flex:1}
+#cvDelivery .cvFileInfo>span {color:#bfbbd1;font-size:14px}
+#cvDelivery video {width:min(36%,212px);aspect-ratio:9/16;object-fit:contain;max-height:45dvh;border-radius:13px;background:#09090e}
+#cvDelivery details {margin:0;padding-top:12px;border-top:1px solid #353441}
+#cvDelivery summary {cursor:pointer;font-size:15px;color:#d0bfff;font-weight:550;min-height:30px}
+#cvDelivery details[open] summary {margin-bottom:8px}
+#cvDelivery form {background:none;border:0;padding:0;margin:6px 0 0}
+#cvDelivery :is(input,select) {width:100%;margin:5px 0 0;min-height:44px;padding:10px 12px;color:#faf8ff;background:#101018;border:1px solid #474451;border-radius:10px}
+#cvDelivery input[readonly] {margin-bottom:10px}
+#cvDelivery .cvFilePlan {color:#d7c8ff;font-size:15px}
+#edit .studioHeader button.cvDeliveryHint {text-align:left;overflow-wrap:anywhere;white-space:normal;max-width:min(100%,480px);color:#cab5ff;background:none;line-height:1.4;padding:4px 0;font-weight:500}
+@media(max-width:540px){
+ #cvDelivery .cvFileRow {flex-direction:column;gap:12px}
+ #cvDelivery .cvFileInfo {width:100%}
+ #cvDelivery video {width:100%;max-height:36dvh}
+ #cvDelivery .cvFileActions>* {flex:1 1 124px}
+}

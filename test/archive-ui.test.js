@@ -1,0 +1,122 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm');
+const test=require('node:test'),assert=require('node:assert/strict');
+const script=name=>fs.readFileSync(require.resolve('../public/'+name),'utf8');
+function studio(clock={}){
+ const nodes=new Map(),events={},live=[],actions=[],views=[];
+ const html=script('index.html');
+ for(const m of html.matchAll(/id="([\w-]+)"/g)){
+  const id=m[1],node={value:'',dataset:{},checked:false,hidden:false,innerHTML:'',disabled:false,focus(){},scrollIntoView(){},
+   addEventListener(type,fn){this['on'+type]=fn},querySelectorAll(){return []},replaceChildren(){this.innerHTML=''}};
+  nodes.set('#'+id,node);
+ }
+ for(const id of ['#batchAdd input','#batchPicker summary','#ytLookup button[type=submit]'])nodes.set(id,{focus(){}});
+ const $=s=>{assert.ok(nodes.has(s),'Missing DOM control '+s);return nodes.get(s)};
+ for(const [id,value] of Object.entries({archiveMode:'quick',archiveQuality:'scan',archiveChoice:'0',radarLength:'story',radarCount:'auto',
+  humorOnly:'mixed',batchCount:'auto',batchMinutes:'30',ytKind:'videos',ytCount:'auto',ytMinutes:'60'}))$('#'+id).value=value;
+ const state={monitors:[],sources:[],jobs:[],clips:[],radar:{active:false,results:[]}};
+ const window={addEventListener(key,fn){events[key]=fn},liveChannels:{prefill(...args){live.push(args)}},clipLibrary:{open(options){views.push(options)}}};
+ const env={window,state,$,location:{hash:'#batch'},localStorage:{getItem(){},setItem(){}},requestAnimationFrame:cb=>cb(),active:()=>false,
+  source:id=>state.sources.find(s=>s.id===id),esc:s=>String(s).replaceAll('<','&lt;'),exported:()=>true,
+  update:(s,html)=>{$(s).innerHTML=html},api:async()=>[],post:async(path,payload)=>{
+   actions.push({path,payload});
+   if(path==='/api/radar/preview')return [{name:'<creator>',date:'2025-03-29T00:00:00Z',vod:'5678',duration:3600,
+    range:{start:1050,end:1350,mark:1200},mode:'quick',estimate:{windows:1,transferMB:150,storageMB:150}}];
+   if(path==='/api/urls/recognize')return {url:'https://www.youtube.com/@sample/live',platform:'YouTube',kind:'channel'};
+   return {};
+  }};
+ $('#batchMinutes').parentElement={firstChild:{}};
+ const context=vm.createContext({...env,...clock});
+ for(const name of ['batch.js','youtube-radar.js'])vm.runInContext(script(name),context);
+ events['cv-state']();
+ return {$,window,live,actions,views,state,events};
+}
+const submit={preventDefault(){}};
+test('archive picker keeps the exact link time, previews before import and escapes provider text',async()=>{
+ const {$,window,actions}=studio();
+ const url='https://www.twitch.tv/videos/5678?t=20m00s';
+ window.archivePicker.prefill(url);
+ assert.equal($('#archiveSource').value,url);assert.equal(actions.length,0);
+ await $('#archiveLookup').onsubmit(submit);
+ assert.equal(actions[0].path,'/api/radar/preview');assert.equal(actions[0].payload.source,url);
+ assert.equal($('#radarGo').hidden,false);
+ assert.doesNotMatch($('#archiveChoice').innerHTML,/<creator>/);
+ assert.match($('#archiveEstimate').textContent,/150 MB/);
+ await $('#radarGo').onclick();
+ assert.equal(actions[1].path,'/api/radar');assert.equal(actions[1].payload.source,'5678');assert.equal(actions[1].payload.from,1200);
+});
+test('batch and YouTube live entries each open the same populated live form without starting monitors',async()=>{
+ const {$,live,actions}=studio();
+ for(const value of ['First','Second']){
+  const input={value};
+  $('#batchAdd').onsubmit({...submit,target:{querySelector(){return input}}});
+ }
+ await $('#batchRun').onclick();
+ assert.deepEqual([...live[0][0]],['first','second']);assert.equal(live[0][1],30);
+ $('#ytInput').value='@sample';$('#ytKind').value='live';$('#ytKind').oninput();
+ await $('#ytLookup').onsubmit(submit);
+ assert.equal(live[1][0],'https://www.youtube.com/@sample/live');assert.equal(live[1][1],60);
+ assert.deepEqual(actions.map(a=>a.path),['/api/urls/recognize']);
+});
+test('resume preserves the requested source range and opens results in the shared collection',async()=>{
+ const {$,state,actions,views}=studio();
+ const click=dataset=>$('#archiveHistory').onclick({target:{closest(){return {dataset}}}});
+ await click({resume:'5678',begin:'25',end:'600'});
+ assert.equal(actions.length,0);
+ await $('#radarGo').onclick();
+ const {mode,source,from,to}=actions[0].payload;
+ assert.deepEqual([mode,source,from,to],['gaps','5678','25','600']);
+ state.sources.push({id:'s',radar:{vod:'5678'}});
+ state.clips.push({id:'c',sourceId:'s'},{id:'other',sourceId:'elsewhere'});
+ await click({archiveFilter:'5678'});
+ assert.deepEqual([...views[0].clipIds],['c']);assert.equal(views[0].view,'clips');
+});
+test('batch picker shows the inherited end before navigation, preserving the requested duration',async()=>{
+ const {$,window,live,events}=studio();
+ window.liveChannels.groupTiming=()=>({end:'tot 18:20'});
+ $('#batchAdd').onsubmit({...submit,target:{querySelector(){return {value:'First'}}}});
+ events['cv-state']();
+ assert.match($('#batchMinutes').parentElement.firstChild.textContent,/tot 18:20/);
+ assert.equal($('#batchMinutes').disabled,true);
+ await $('#batchRun').onclick();assert.equal(live[0][1],30);
+ window.liveChannels.groupTiming=()=>({});
+ events['cv-state']();assert.equal($('#batchMinutes').disabled,false);
+});
+test('one opt-in timer owns offset windows and releases on disable or page exit',async()=>{
+ let held=false,now=0;
+ const hour=3600000;
+ const navigator={locks:{async request(key,options,callback){
+  assert.equal(key,'clipverse.archive.hourly');assert.equal(options.ifAvailable,true);
+  if(held)return callback(null);
+  held=true;try{return await callback({name:key})}finally{held=false}
+ }}};
+ function view(){
+  const document={hidden:false},timers=new Set();
+  const x=studio({navigator,document,Date:class extends Date{static now(){return now}},
+   setInterval(fn,ms){assert.equal(ms,hour);timers.add(fn);return fn},clearInterval(fn){timers.delete(fn)}});
+  x.$('#batchAdd').onsubmit({...submit,target:{querySelector(){return {value:'First'}}}});
+  const enable=value=>{const box=x.$('#radarAuto');box.checked=value;box.onchange({target:box})};
+  return {...x,enable,timers,document,tick:()=>Promise.all([...timers].map(fn=>fn()))};
+ }
+ const first=view(),second=view();
+ assert.equal(first.timers.size+second.timers.size,0);
+ first.enable(true);now+=hour/2;second.enable(true);
+ assert.equal(second.$('#radarAuto').checked,false);
+ assert.match(second.$('#radarStatus').textContent,/ander venster/);
+ assert.equal(first.timers.size+second.timers.size,1);
+ now+=hour/2;await first.tick();now+=hour/2;await second.tick();
+ assert.deepEqual(first.actions.map(a=>[a.path,...a.payload.names,a.payload.latestOnly]),[['/api/radar','first',true]]);
+ assert.equal(second.actions.length,0);
+ now+=hour;first.document.hidden=true;await first.tick();assert.equal(first.actions.length,1);
+ first.enable(false);await new Promise(setImmediate);assert.equal(held,false);
+ second.enable(true);assert.equal(second.timers.size,1);
+ now+=hour;await second.tick();assert.equal(second.actions.length,1);
+ second.events.pagehide();await new Promise(setImmediate);assert.equal(held,false);assert.equal(second.timers.size,0);
+});
+test('without cross-window locks hourly checking stays off, manual archive checks still work',async()=>{
+ const {$,actions}=studio();
+ $('#batchAdd').onsubmit({...submit,target:{querySelector(){return {value:'First'}}}});
+ const box=$('#radarAuto');box.checked=true;box.onchange({target:box});
+ assert.equal(box.checked,false);assert.match($('#radarStatus').textContent,/handmatig/);
+ await $('#radarGo').onclick();assert.equal(actions[0].payload.latestOnly,false);
+});

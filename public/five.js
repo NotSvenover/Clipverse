@@ -20,78 +20,98 @@
    try{await post('/api/shorts-feed',data);trial.reset();await showFeed()}catch(e){error(e)}
   };
  }
- const list=()=>Array.from(new Set(el('names5').value.toLowerCase().split(/[\s,]+/).filter(Boolean).map(n=>n.replace(/^@/,''))));
+ let reviewOffset=0,reviewRequest=0;
  async function reviews(){
   const shelf=el('reviewShelf'),list=el('reviewCards');
   if(!shelf||el('live').hidden)return;
-  const items=await api('/api/live-review');
-  for(const node of [...list.children])if(!items.some(r=>r.id===node.id)&&node.querySelector('video').paused)node.remove();
-  for(const item of items.slice().reverse()){
-   if(el(item.id))continue;
-   const card=document.createElement('article'),label=document.createElement('strong'),video=document.createElement('video');
+  const request=++reviewRequest;
+  const page=await api('/api/live-review?limit=12&offset='+reviewOffset);
+  if(request!==reviewRequest||el('live').hidden)return;
+  let nav=el('reviewPages');
+  if(!nav){
+   nav=document.createElement('div');nav.id='reviewPages';
+   const summary=document.createElement('p'),prev=document.createElement('button'),next=document.createElement('button');
+   summary.setAttribute('role','status');
+   prev.textContent='Vorige';next.textContent='Volgende';prev.type=next.type='button';
+   function turn(step){
+    for(const video of list.querySelectorAll('video'))video.pause();
+    reviewOffset+=step;reviews().catch(error);
+   }
+   prev.onclick=()=>turn(-12);next.onclick=()=>turn(12);
+   nav.append(summary,prev,next);list.before(nav);
+  }
+  const {items,total,offset,bytes,warning}=page;
+  const [summary,prev,next]=nav.children;
+  reviewOffset=offset;
+  prev.hidden=next.hidden=total<=12;
+  prev.disabled=offset===0;next.disabled=offset+items.length>=total;
+  summary.textContent=(total>12?(offset+1)+'–'+(offset+items.length)+' van ':'')+total+
+   (total===1?' moment':' momenten')+' · Beste eerst · '+Math.ceil(bytes/1024**2)+' MiB aan bronvideo'+(warning?' · '+warning:'');
+  shelf.hidden=!total;
+  // Do not move the active player in the DOM during polling.
+  if(list.querySelector(':disabled')||[...list.querySelectorAll('video')].some(v=>!v.paused))return;
+  for(const node of [...list.children])if(!items.some(r=>r.id===node.id&&String(r.missing)===node.dataset.missing))node.remove();
+  for(const [index,item] of items.entries()){
+   let card=el(item.id);
+   if(card){
+    if(card!==list.children[index])list.insertBefore(card,list.children[index]);
+    continue;
+   }
+   card=document.createElement('article');
+   const label=document.createElement('strong'),video=document.createElement('video');
    const reason=document.createElement('p'),keep=document.createElement('button'),skip=document.createElement('button');
-   card.id=item.id;
+   card.id=item.id;card.dataset.missing=String(item.missing);
    label.textContent=item.channel+' · '+Math.round(item.end-item.start)+' s';
    reason.textContent=item.reason+' · '+item.quote;
    video.controls=true;video.preload='none';video.playsInline=true;
-   video.src='/api/sources/'+item.sourceId+'/video#t='+item.start+','+item.end;
-   video.onplay=()=>{if(video.currentTime<item.start||video.currentTime>=item.end-.1)video.currentTime=item.start};
+   video.setAttribute('aria-label',label.textContent);
+   if(!item.missing)video.src='/api/sources/'+item.sourceId+'/video#t='+item.start+','+item.end;
+   else{video.hidden=keep.hidden=true;reason.textContent='De bronvideo ontbreekt. '+reason.textContent}
+   video.onplay=()=>{
+    for(const other of list.querySelectorAll('video'))if(other!==video)other.pause();
+    if(video.currentTime<item.start||video.currentTime>=item.end-.1)video.currentTime=item.start;
+   };
    video.ontimeupdate=()=>{if(video.currentTime>=item.end)video.pause()};
    keep.textContent='Bewaar en bewerk';keep.className='primary';skip.textContent='Overslaan';
    async function choose(action){
     keep.disabled=skip.disabled=true;video.pause();
     try{
      const result=await post('/api/live-review/'+item.id+'/'+action,{});
-     card.remove();shelf.hidden=!list.children.length;
+     card.remove();reviews().catch(error);
+     if(result.warning)error(new Error(result.warning));
      if(action==='keep'){
-      const draft=await post('/api/sources/'+result.sourceId+'/draft',{start:result.start,end:result.end,fromReview:true});
-      await freshState();studioOpen(draft.id);
+      await freshState();studioOpen(result.draftId);
      }
     }catch(e){keep.disabled=skip.disabled=false;error(e)}
    }
    keep.onclick=()=>choose('keep');skip.onclick=()=>choose('dismiss');
-   card.append(label,video,reason,keep,skip);list.prepend(card);
+   card.append(label,video,reason,keep,skip);list.insertBefore(card,list.children[index]||null);
   }
-  shelf.hidden=!list.children.length;
  }
  window.addEventListener('hashchange',()=>setTimeout(()=>reviews().catch(error),50));
  async function live(){
   reviews().catch(error);
-  const s=await api('/api/live-five'),on=s.until>Date.now();
-  if(!el('groupFields52'))return;
-  if(!el('names5').dataset.init||on)el('names5').value=s.names.join(', ');
-  el('names5').dataset.init='1';
-  for(const id of ['names5','hours5','pick5'])el(id).disabled=on;
-  el('groupFields52').hidden=on;
-  const count=s.channels.filter(c=>['live','waiting'].includes(c.state)).length;
-  const total=s.channels.length;
-  const report=on?count+' live · '+total+(total===1?' kanaal':' kanalen'):'Groep uit';
-  el('liveCount52').textContent=report;
-  el('liveHomeCount').textContent=on?report:'Kies je streamers';
-  el('liveShortcut').classList.toggle('watching',on);
-  el('stop5').hidden=!on;el('start5').hidden=on;
-  el('status5').textContent=on?(s.untilShutdown?'Actief tot pc uitgaat':'Actief tot '+new Date(s.until).toLocaleTimeString('nl-NL'))+' · maximaal '+s.limit+' gelijktijdige opnames':'Groep uit. Losse monitors staan hieronder.';
-  const words={offline:'offline',waiting:'wacht op plek',connecting:'verbinden',live:'live',error:'controle mislukt',reconnecting:'opnieuw verbinden',paused:'gepauzeerd'};
-  el('channels5').replaceChildren(...(on?s.channels:[]).map(c=>{
-   const a=document.createElement('span');a.className='channel52';a.dataset.state=c.state||'checking';
-   const name=document.createElement('strong'),status=document.createElement('span');
-   name.textContent=c.name;status.textContent=(words[c.state]||'controleren')+(c.scans?' · '+c.scans+' scans':'')+(Number.isFinite(c.lag)&&c.state==='live'?' · '+c.lag+' s achter':'')+(c.reason?' · '+c.reason:'')+(c.skipped&&c.state!=='offline'?' · '+c.skipped+' s gemist':'');a.append(name,status);return a;
-  }));
-  const clips=(state?.clips||[]).filter(c=>c.fastLive&&exported(c)&&Date.now()-Date.parse(c.created)<24*3600000).slice(0,5);
+  const s=await window.liveChannels.refresh({background:true}),on=s?.until>Date.now();
+  const clips=(state?.clips||[]).filter(c=>c.fastLive&&exported(c)&&Date.now()-Date.parse(c.created)<24*3600000);
+  const show=items=>{
+   if(window.clipLibrary?.open)window.clipLibrary.open({clipIds:items.map(c=>c.id)});
+   else location.hash='library';
+  };
   const badge=el('fresh5');
   const unseen=clips.filter(c=>Date.parse(c.created)>Number(sessionStorage.getItem('seen5')||0));
   badge.hidden=!unseen.length;
   badge.textContent=unseen.length+' nieuwe liveclip'+(unseen.length===1?'':'s')+' bekijken →';
-  badge.onclick=()=>{sessionStorage.setItem('seen5',String(Date.now()));badge.hidden=true;location.hash='batch'};
+  badge.onclick=()=>{show(unseen);sessionStorage.setItem('seen5',String(Math.max(...unseen.map(c=>Date.parse(c.created)))));badge.hidden=true};
   for(const id of ['fastClips','ready5']){
    const box=el(id),key=JSON.stringify(clips.map(c=>[c.id,c.revision]))+on;
+   if(!box)continue;
    if(box.dataset.key===key)continue;
    box.dataset.key=key;
    box.textContent=clips.length?'':on?'De groep is actief. Nieuwe concepten verschijnen hier.':'Nog geen snelle liveclips van de afgelopen 24 uur.';
-   for(const c of clips){
-    const button=document.createElement('button');button.className='project';
-    button.textContent=when(c.created)+' · '+(c.hook||c.title)+' · '+(c.selection5?.reason||'Reactie')+' → Bekijken';
-    button.dataset.edit=c.id;box.append(button);
+   if(clips.length){
+    const button=document.createElement('button');button.type='button';
+    button.textContent='Bekijk '+clips.length+' liveclip'+(clips.length===1?'':'s')+' van de afgelopen 24 uur →';
+    button.onclick=()=>show(clips);box.append(button);
    }
   }
  }
@@ -110,9 +130,6 @@
    try{await fn()}catch(e){el(status).textContent=e.message}finally{el(id).disabled=false}
   };
  }
- bind('pick5','status5',()=>{el('names5').value=JSON.parse(localStorage.getItem('cv.twitch.channels')||'[]').join(', ')});
- bind('start5','status5',async()=>{await post('/api/live-five',{names:list(),untilShutdown:el('hours5').value==='session',minutes:60*+el('hours5').value||null});await live()});
- bind('stop5','status5',async()=>{await post('/api/live-five',{stop:true});await live()});
  bind('trendReload','trendStatus',async()=>{
   el('trendStatus').textContent='Openbare bronnen controleren…';
   const feed=await api('/api/viral?refresh=auto');render(await api('/api/five'));

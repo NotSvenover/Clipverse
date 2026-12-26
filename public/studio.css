@@ -1,0 +1,175 @@
+/* Desktop, compact and touch share the same source picker and library. */
+:root{
+ --cv-bg:#0d0e12;--cv-layer:#13141a;--cv-surface:#191a22;--cv-line:#2a2b33;
+ --cv-outline:#727387;--cv-text:#f6f5fa;--cv-dim:#b9bacb;--cv-lilac:#baabff;
+ --cv-focus:#d5c3ff;--cv-ink:#181229;--cv-selected:#2c263f;--cv-gap:22px;
+ --cv-control:44px;--gutter:clamp(20px,4vw,86px);
+ background:var(--cv-bg);color-scheme:dark;scroll-padding-top:95px;
+}
+body{background:var(--cv-bg);color:var(--cv-text);font:16px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif}
+body[data-view]:not([data-view=edit]) main{margin:0 auto;width:100%;max-width:1536px;min-width:0;padding:clamp(23px,3vw,54px) var(--gutter) 64px}
+body[data-view] .view>h1,body[data-view] .view>.heading>h1{font-size:clamp(28px,2.4vw,38px);font-weight:680;letter-spacing:-.04em;margin:0 0 24px}
+body[data-view] .view>.heading{margin-bottom:20px;align-items:center;gap:12px;flex-wrap:wrap}
+body[data-view] .view>.heading>h1{margin-bottom:0}
+body .view :is(.panel,.studioPane){background:var(--cv-layer);border-color:#30303a;border-radius:16px;box-shadow:none}
+body .view:not(#edit) .panel :is(h2,h3):first-child{margin-top:0}
+body a{color:var(--cv-focus);text-underline-offset:.2em}
+body .view:not(#edit) :where(input,textarea,select):not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]){
+ border:1px solid var(--cv-outline);background:#101116;color:var(--cv-text)
+}
+body :is(button,input,textarea,select){font-family:inherit}
+body :is(button,select):enabled,body summary{cursor:pointer}
+body :is(button,input,select,textarea):disabled{cursor:not-allowed}
+body :is(button,a,summary,input,select,textarea,[tabindex]):focus-visible{outline:3px solid var(--cv-focus);outline-offset:2px}
+body main .view:not(#edit) button.primary,body dialog button.primary{background:var(--cv-lilac);color:var(--cv-ink);border-color:transparent;box-shadow:none}
+body main .view:not(#edit) :is(input,textarea)::placeholder{color:#aaaabb;opacity:1}
+body .studioNav{margin:0;height:78px;padding:0 clamp(20px,3.2vw,68px);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:18px;background:#101116;border-bottom:1px solid var(--cv-line);z-index:39;position:sticky;top:0}
+.studioNav a,.studioNav summary{display:flex;align-items:center;gap:10px;color:#ccccda;white-space:nowrap;line-height:1.25;text-decoration:none}
+.studioNav .wordmark{font-family:"Segoe UI Variable Display","Segoe UI",sans-serif;color:var(--cv-text);font-size:24px;font-weight:720;letter-spacing:-1.3px;justify-self:start}
+.studioNav .wordmark img{margin:0}
+.studioNav #primaryNav{display:flex;align-items:center;width:auto;padding:0;margin:0;gap:5px;flex-wrap:nowrap;overflow:visible}
+.studioNav #primaryNav a,.studioNav #primaryNav summary,.studioNav .studioProfile{font-size:15px;min-height:44px;font-weight:600;line-height:1.3;padding:10px 15px;border-radius:11px;margin:0;border:1px solid transparent;background:transparent;display:flex}
+.studioNav #primaryNav svg{color:currentColor;flex:none;width:20px;height:20px}
+.studioNav #primaryNav :is(a,summary):hover,.studioNav .studioProfile:hover{color:white;background:#20212a}
+.studioNav #primaryNav a[aria-current],.studioNav #moreTools:has(a[aria-current]) summary{background:var(--cv-selected);color:#e1d7ff}
+.studioNav #primaryNav>a[aria-current]{box-shadow:inset 0 -2px 0 #baabff}
+body .studioNav #primaryNav #moreTools{position:relative;margin:0;border:0;padding:0}
+.studioNav summary::-webkit-details-marker{display:none}
+.studioNav #moreTools>div{position:absolute;width:249px;right:0;top:calc(100% + 10px);background:#191a20;box-shadow:0 16px 60px #0009;border:1px solid #393944;border-radius:16px;padding:8px;max-height:calc(100dvh - 106px);overflow:auto;z-index:50}
+.studioNav #moreTools hr{border:0;border-top:1px solid #383941;margin:8px 10px}
+.studioNav .studioProfile{justify-self:end;padding-inline:12px;font-weight:650;font-size:14px;color:var(--cv-text)}
+.localDot{background:#75dfbd;box-shadow:0 0 0 4px #75dfbd15;width:8px;height:8px;border-radius:50%}
+body:has(#queueNotice:not([hidden])) .localDot{background:#ffbf7c;box-shadow:none}
+#home,#create{max-width:1280px;margin:auto}
+body main #quickImport{display:block;border:1px solid #3b374d;background:#17171f;border-radius:20px;box-shadow:none;margin:0;padding:0;overflow:hidden;position:relative}
+body main #quickImport.receiving{border-color:var(--cv-lilac);outline:3px solid #baabff88}
+#quickImport .makeBlock{padding:clamp(24px,3.3vw,46px) clamp(22px,3vw,42px) 25px;background:url("/signal.svg") right -15px center / min(37%,470px) auto no-repeat,radial-gradient(ellipse at 86% 130%,#483375,transparent 58%),linear-gradient(115deg,#191920,#1d1b2b)}
+body main #quickImport h1{font-size:clamp(31px,2.8vw,42px);line-height:1.15;letter-spacing:-.045em;font-weight:675;margin:0 0 10px;color:var(--cv-text)}
+body main #quickImport h1 label{display:inline;color:inherit;font:inherit;letter-spacing:inherit;padding:0}
+#quickImport .makeTitle p{margin:0 0 26px;color:#cfceda;font-size:16px;max-width:66%}
+#quickImport .makeTitle a{text-decoration:underline;text-decoration-color:#8d82bc;color:#eeebff}
+#quickImport .intake{position:relative;display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:10px;width:min(78%,800px);align-items:start}
+body main #quickImport #linkForm{max-width:none;min-width:0;display:block;margin:0;position:static;padding:0}
+#quickImport #linkForm .urlRow{display:flex;align-items:center;gap:10px;max-width:none;margin:0;padding:0;border:none;background:none;box-shadow:none;flex-wrap:nowrap}
+#quickImport .studioField{display:flex;align-items:center;gap:9px;min-height:52px;padding:3px 4px 3px 15px;border-radius:12px;border:1px solid var(--cv-outline);color:#bbb6d4;background:#0e0e14;flex:1;min-width:0}
+#quickImport .studioField:focus-within{outline:2px solid #cbbaff;outline-offset:1px}
+#quickImport .studioField svg{flex:none}
+body main #quickImport .urlRow #url{outline:none;flex:1 1 0;min-width:0;padding:4px 2px;box-shadow:none;background:none;border:0;height:44px;font-size:16px;color:var(--cv-text);margin:0}
+body main #quickImport :is(#pasteLink,#clearUrl){display:flex;justify-content:center;align-items:center;gap:7px;min-width:40px;height:42px;padding:4px 10px;background:#262531;border:none;font-size:14px;color:#d4cafa;margin:0;flex:none}
+body main #quickImport #clearUrl{padding:4px 7px;background:transparent;font-size:22px}
+body main #quickImport .studioField:not(:has(:placeholder-shown)) #pasteLink,body main #quickImport .studioField:has(:placeholder-shown) #clearUrl{display:none}
+body main #quickImport #generate,body main #quickImport #import .uploadLabel{display:flex;align-items:center;justify-content:center;flex-direction:row;gap:10px;min-height:52px;font:650 16px/1.25 'Segoe UI Variable Text','Segoe UI',sans-serif;white-space:nowrap;padding:12px 19px;flex:none;box-shadow:none;margin:0;border-radius:12px;max-width:none}
+body main #quickImport #generate{background:var(--cv-lilac);color:var(--cv-ink);border:none}
+body main #quickImport #import{position:static;display:block;margin:0;padding:0;background:none;border:none;min-height:0;max-width:195px}
+body main #quickImport #import .uploadLabel{border:1px solid #7d749d;background:#252233;color:#f5f2ff;cursor:pointer}
+body main #quickImport #import .uploadLabel:hover{background:#332d4b}
+#quickImport #import .uploadLabel:focus-within{outline:3px solid var(--cv-focus);outline-offset:2px}
+#quickImport #intakeOptions{margin:6px 0 0}
+#quickImport #intakeOptions>summary{font-size:14px;width:max-content;max-width:100%;color:#c6c2d7;font-weight:500;min-height:40px}
+#quickImport #intakeOptions[open]{background:#14131e;border:1px solid #464059;padding:10px 16px 16px;border-radius:14px;margin-top:12px}
+#quickImport #options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:10px}
+#quickImport #recognized:not(:empty),#quickImport #uploadStatus:not(:empty){display:block;font-size:15px;margin-top:14px;overflow-wrap:anywhere}
+body main #quickImport .sourceModes{align-items:center;padding:9px clamp(15px,2vw,30px);display:flex;gap:10px;flex-wrap:wrap;background:#16161f;color:#cfcadd;border-top:1px solid #ffffff14}
+body main #quickImport .sourceModes :is(a,button),body #home .heading>a{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:15px;padding:8px 14px;font-weight:550;border-radius:10px;line-height:1.3;text-decoration:none;margin:0;background:none;color:#dfddec;border:1px solid transparent}
+#quickImport .sourceModes svg,#home .heading>a svg{color:var(--cv-lilac);flex:none}
+body main #quickImport .sourceModes :is(a,button):hover,body #home .heading>a:hover{background:#2b2939;color:white}
+#quickImport .watching svg{color:#7ee6c4}
+body main #home>:not(:first-child){margin-top:34px}
+#home .heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin:0 0 16px}
+body main #home h2{font-size:24px;line-height:1.25;letter-spacing:-.035em;font-weight:640;margin:0}
+#home .heading>a{color:var(--cv-focus)}
+#home #humor52 .heading{margin:0}
+#home #humor52 h2{font-size:20px;margin:0 0 6px}
+#home #humor52 button{margin:0}
+#home .cvEmpty{border:1px dashed #555666;padding:30px}
+#home #jobs .job{margin:6px 0;border:1px solid var(--cv-line);border-radius:16px;padding:16px;background:var(--cv-layer)}
+#home #jobs .job details:not([open]){display:none}
+#home #jobs .job details[open]{max-height:180px;overflow-y:auto}
+#home #importProgress:empty,body #error[hidden]{display:none}
+#home #importProgress:not(:empty){padding:12px 18px;background:var(--cv-layer);margin-top:16px;border-radius:15px}
+body #error{background:#421f2c;color:#ffe1e7;border:1px solid #713548;padding:15px 20px;overflow-wrap:anywhere;margin:10px 0 18px;border-radius:12px}
+body main>.view:not(#edit) :is(h1,h2,h3,p,label,small){overflow-wrap:anywhere}
+body main>.view:not(#edit) :is(.grid,.actions)>*{min-width:0;max-width:100%}
+body #insights>.panel,body #settings>.panel{margin:18px 0}
+#settings .panel>summary,#insights .panel>summary{font-size:18px;font-weight:620;padding:0}
+#settings .panel[open]>summary,#insights .panel[open]>summary{margin-bottom:16px}
+#settings .panel>p{max-width:78ch;color:var(--cv-dim)}
+body dialog{background:#181920;border:1px solid #484853;color:var(--cv-text);box-shadow:0 20px 70px #0009;border-radius:20px;max-height:92dvh;max-width:calc(100% - 24px)}
+body dialog::backdrop{background:#07070bc7;backdrop-filter:blur(4px)}
+body dialog :is(button,select,input:not([type=checkbox],[type=range],[type=radio],[type=color])){min-height:44px}
+@media(min-width:1650px){body[data-view=home] main{padding-top:46px}}
+@media(max-width:1190px){
+ .studioNav #primaryNav a,.studioNav #primaryNav summary{padding-inline:10px}
+ #quickImport .makeBlock{background-size:27% auto,cover,cover}
+ #quickImport .intake{width:80%}
+ .studioNav #primaryNav>a,.studioNav #primaryNav summary{gap:7px}
+}
+@media(max-width:1020px){
+ body .studioNav{padding-inline:20px;display:flex;justify-content:space-between;gap:10px}
+ .studioNav .studioProfile{display:none}
+ .studioNav .wordmark{font-size:21px}
+ .studioNav #primaryNav{gap:0}
+ #quickImport .makeBlock{background-size:25% auto,cover,cover;background-position:right top,center,center}
+ #quickImport .intake{width:100%}
+ #quickImport .makeTitle p{max-width:75%}
+}
+@media(max-width:820px){
+ body .studioNav{height:auto;flex-wrap:wrap;padding:9px 16px 7px;justify-content:space-between}
+ .studioNav .studioProfile{display:flex;order:1}
+ .studioNav .wordmark img{width:32px;height:32px}
+ .studioNav #primaryNav{order:2;width:100%;justify-content:space-between;gap:2px}
+ .studioNav #primaryNav>a,.studioNav #primaryNav summary{font-size:14px;gap:5px;min-height:44px}
+ #quickImport .makeBlock{background-size:28% auto,cover,cover}
+ body main #quickImport :is(#generate,#import .uploadLabel){font-size:15px;padding-inline:13px}
+ #quickImport #pasteLink span{display:none}
+ #quickImport #url{font-size:15px}
+}
+@media(max-width:690px){
+ :root{--gutter:16px;scroll-padding-top:122px}
+ body main #quickImport{border-radius:16px}
+ #quickImport .makeBlock{padding:21px 16px 12px;background-image:radial-gradient(ellipse at 100% 0%,#423262,transparent 65%)}
+ #quickImport .makeTitle p{max-width:none;margin-bottom:16px}
+ #quickImport .intake{display:block}
+ #quickImport #linkForm .urlRow{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center}
+ #quickImport .studioField{grid-column:1/-1}
+ body main #quickImport #generate,body main #quickImport #import .uploadLabel{font-size:15px;padding:10px 6px;gap:6px;white-space:normal;min-height:50px}
+ body main #quickImport #import{position:absolute;top:62px;right:0;width:calc(50% - 5px);max-width:unset}
+ #quickImport #uploadStatus:not(:empty){position:absolute;right:0;top:42px;background:#161521;border-radius:8px;padding:3px 8px;z-index:1}
+ #quickImport #intakeOptions>summary{max-width:100%}
+ body main #quickImport .sourceModes{padding:8px;gap:1px;justify-content:flex-start}
+ body main #quickImport .sourceModes :is(a,button){font-size:14px;gap:7px;padding:8px}
+ #quickImport .sourceModes svg{width:17px}
+ .studioNav #primaryNav a,.studioNav #primaryNav summary{padding:5px 8px;flex-direction:column;justify-content:center;font-size:13px}
+ .studioNav #moreTools>div a{flex-direction:row;justify-content:flex-start;gap:12px}
+ #primaryNav #progressLink{white-space:nowrap}
+ .studioNav #primaryNav>a{gap:3px}
+ #home .heading{gap:6px;margin-bottom:12px}
+ body main #home h2{font-size:21px}
+ body main #home>:not(:first-child){margin-top:22px}
+ body main #home .heading>a{padding-inline:4px;font-size:14px}
+ body main #home .heading>a svg{width:17px}
+ body .view:not(#edit) :is(.panel,fieldset){min-width:0}
+}
+@media(max-width:460px){
+ body .studioNav{padding:6px 8px;gap:5px}
+ .studioNav .wordmark{padding-left:6px}
+ .studioNav #primaryNav a,.studioNav #primaryNav summary{padding:5px;min-height:49px;font-size:12px}
+ .studioNav #primaryNav summary,.studioNav #primaryNav>a{gap:4px}
+ body #quickImport #linkForm .urlRow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ body main #quickImport #generate svg{display:none}
+ body main #quickImport #import .uploadLabel{gap:5px}
+ body main #quickImport :is(#generate,#import .uploadLabel){padding-inline:2px;font-size:14px}
+ body main #quickImport h1{font-size:27px}
+}
+@media(max-width:365px){
+ :root{--gutter:10px}
+ .studioNav #primaryNav a,.studioNav #primaryNav summary{font-size:11px;padding-inline:2px}
+ body #quickImport #import .uploadLabel svg{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}
+#batch .batchControl > label,#batch .batchControl > label > select{min-width:0;width:100%;max-width:100%}
+@media(max-width:850px){
+ body #batch .batchControl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:14px}
+}

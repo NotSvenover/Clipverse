@@ -1,0 +1,17 @@
+.cvEvidence.evDialog.cvBlind {width:min(840px,96vw);max-height:94dvh;padding:clamp(12px,2.4vw,24px)}
+.cvBlind::backdrop {background:#08080d}
+.cvBlind .brPair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.cvBlind .brPair section {display:block;min-width:0;padding:0;background:transparent}
+.cvBlind video {display:block;background:#08080e;width:100%;height:min(45dvh,520px);border-radius:12px;object-fit:contain}
+.cvBlind .brPair h3 {margin:8px 0}
+.cvBlind button {min-height:44px}
+.cvBlind :disabled {cursor:not-allowed;opacity:.65}
+.cvBlind .brCheck {display:flex;align-items:center;gap:8px}
+.cvBlind .brCheck input {margin:0;flex-shrink:0}
+.cvBlind .brState {font-size:13px;margin:6px 0}
+.cvBlind :focus-visible {outline:3px solid #c9b9ff;outline-offset:3px}
+.cvBlind .brDone {color:#b4edcf}
+@media(max-width:620px){
+ .cvBlind .brPair,.cvBlind .evGrid {grid-template-columns:1fr}
+ .cvBlind video {height:54dvh}
+}

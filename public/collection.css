@@ -1,0 +1,126 @@
+/* Home cards, library, sources and recovery share the same visual scale. */
+#library{--cv-panel:#1d1e26;--cv-quiet:#b8b8ca;--cv-line:#ffffff22}
+#library :is(button,input,select,summary){margin:0}
+#library :is(.cvFilters,.cvViews,.cvBulk,.cvCardActions,.cvDest,.actions),#library #collectionSelection{
+ display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0
+}
+#library .cvViews{margin:18px 0 22px;padding-bottom:16px;border-bottom:1px solid var(--cv-line)}
+#library :is(.cvFilters,.cvBulk,.cvCardActions,.cvSources,.cvCard details) button,#library #collectionSelection button{
+ background:#23242d;color:#e3e1ef;border:1px solid #363640;box-shadow:none
+}
+#library .cvCardActions button[data-edit]{background:#302940;color:#e3d8ff;border-color:#51406c}
+#library :is(.cvFilters,.cvBulk,.cvCardActions,.cvSources,.cvCard details) button:enabled:hover,#library #collectionSelection button:hover{background:#393843}
+#library .cvViews button{background:transparent;color:var(--cv-quiet);border:1px solid transparent}
+#library .cvViews button[aria-pressed=true],#library .cvCardActions button[aria-pressed=true],#library button[data-judge][aria-pressed=true]{
+ color:#d5c6ff;background:#2c263f;border-color:#51406c
+}
+#library .cvViews button:hover,#library .cvDest button:hover{background:#282934;color:#faf8ff}
+#library #showTrash{margin-left:auto}
+#library #collectionSelection{justify-content:space-between;padding:10px 14px;border:1px solid #423957;border-radius:12px;background:#1a1725;margin-bottom:12px;overflow-wrap:anywhere}
+#library .cvFilters{align-items:flex-end;gap:12px;margin:10px 0 16px}
+#library .cvFilters label{flex:1 1 190px;min-width:0}
+#library .cvFilters label:first-child{flex:2 1 240px}
+#library .cvFilters #clipSearch,#library .cvFilters :is(input,select){min-width:0;max-width:100%;width:100%;background:#101116;border:1px solid #393a48}
+#library .filterRow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:12px;margin:10px 0}
+#library .filterRow label,#library .filterRow select{min-width:0;max-width:100%}
+#library #collectionFilters{background:#14151d;border:1px solid var(--cv-line);padding:10px 16px;border-radius:14px}
+#library #roundCount:not(:empty){display:block;font-weight:550;margin:12px 0;color:#d6c9ff}
+#library .cvBulk{border:0;padding:0;margin:6px 0;gap:10px}
+#library #clipCount{margin:0 auto 0 0}
+#library #libraryTools{padding:10px;background:#1e1a2c;border-radius:10px}
+#library #libraryTools [data-batch=trash]{margin-left:auto}
+#library button:disabled{cursor:default}
+#library #clips,#recentClips,#library .cvSources{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 20px;align-items:start;
+ margin:22px 0;max-height:none;overflow:visible;min-width:0
+}
+#library #clips>p,#recentClips>p,#library .cvSources>p{grid-column:1/-1;margin:8px 0}
+:is(#library,#recentClips) .cvCard,#library .cvSources article{min-width:0;overflow-wrap:anywhere}
+:is(#library,#recentClips) .cvCard button.cvThumb{
+ display:block;position:relative;overflow:hidden;width:100%;height:clamp(245px,36vh,460px);
+ padding:0;margin:0;border-radius:15px;border:1px solid #ffffff22;background:radial-gradient(ellipse at 75% 100%,#4c3373,transparent 65%),#211c30;
+ box-shadow:none;text-align:left;isolation:isolate
+}
+:is(#library,#recentClips) .cvThumb :is(img,video){
+ display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0;background:#111119
+}
+:is(#library,#recentClips) .cvThumb video:not(:paused){object-fit:contain}
+:is(#library,#recentClips) .cvThumb::after{
+ content:"";position:absolute;inset:0;background:linear-gradient(#0005,transparent 26%,transparent 65%,#0009);pointer-events:none
+}
+:is(#library,#recentClips) .cvFallback{
+ display:grid;place-items:center;position:absolute;inset:0;font:650 46px "Segoe UI",sans-serif;color:#c5afe2;letter-spacing:-.06em
+}
+:is(#library,#recentClips) .cvThumb :is(.cvKind,time,.cvWatch){
+ position:absolute;z-index:1;background:#0e0e16e6;color:#fff;font-size:13px;
+ padding:6px 9px;border-radius:7px;line-height:1.35;pointer-events:none
+}
+:is(#library,#recentClips) .cvKind{left:12px;top:12px}
+:is(#library,#recentClips) .cvThumb time{right:12px;bottom:15px}
+:is(#library,#recentClips) .cvThumb .cvWatch{
+ left:12px;bottom:12px;background:#faf9ff;color:#15151b;min-height:42px;border-radius:22px;
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 13px;font-size:14px
+}
+:is(#library,#recentClips) .cvThumb:hover .cvWatch{background:#d1c2ff}
+:is(#library,#recentClips) .cvCard h3,#library .cvSources h3{
+ font-size:17px;font-weight:600;letter-spacing:-.02em;line-height:1.35;margin:12px 0 4px;color:#faf9ff
+}
+:is(#library,#recentClips) .cvCard p,#library .cvSources p{font-size:14px;color:#babaca;margin:4px 0 8px}
+:is(#library,#recentClips) .cvCard .cvIssue{color:#ffd39e}
+#library .cvCard .cvCardActions{gap:7px;margin:12px 0 4px}
+#library .cvCardActions button:first-child{flex:1}
+#library .cvCardActions [data-favorite]{font-size:22px;width:42px;padding:4px;line-height:1.1}
+#library .cvCardActions label{display:flex;align-items:center;min-height:42px;gap:6px;cursor:pointer;padding:0 6px}
+#library .cvCard .cvDest{gap:3px}
+#library .cvCard .cvDest button{background:transparent;color:#c9b9ff;font-size:14px;padding:7px 5px}
+#library .cvCard details{margin:0}
+#library .cvCard summary{padding:9px 5px;color:#c1c0cf;font-weight:500;min-height:40px}
+#library .cvCard .actions{margin:6px 0;gap:6px}
+#library .cvCard .actions button{padding:7px 9px}
+#library .cvCard .actions a,#library .cvSources .actions a{padding:8px 4px;font-size:14px}
+#library .cvCard dl{grid-template-columns:minmax(0,1fr) auto}
+#library .cvHistory{border-top:1px solid var(--cv-line);padding:12px 0;margin-top:12px}
+#library .cvSources{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+#library .cvSources article{padding:16px;border:1px solid var(--cv-line);border-radius:14px;background:#171820}
+#library .cvSources img{display:block;width:100%;height:180px;object-fit:cover;border-radius:9px;margin-bottom:14px}
+#library .cvSources .actions{margin:9px 0}
+#library .cvSources article:last-child:first-child{max-width:600px}
+#library #recycle h2{margin:22px 0 12px}
+#library .trashRow{display:flex;flex-wrap:wrap;gap:10px;overflow-wrap:anywhere;align-items:center}
+#collectionPlayer{width:min(720px,94vw);padding:18px;border:1px solid #424254;background:#17181e;border-radius:17px}
+#collectionPlayer video{display:block;width:100%;height:min(58dvh,720px);background:#08080b;border-radius:10px;object-fit:contain}
+#collectionPlayer h2{min-width:0;overflow-wrap:anywhere;margin:0}
+#collectionPlayer .heading{margin-bottom:14px;flex-wrap:nowrap}
+#collectionPlayer .actions{display:flex;flex-wrap:wrap;gap:8px}
+#collectionPlayer button{margin:0}
+#collectionPlayer p{margin:8px 0;font-size:14px}
+#collectionPlayer p:empty{display:none}
+@media(max-width:1250px){#library #clips,#recentClips{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:960px){#library #clips,#recentClips{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}}
+@media(max-width:700px){
+ #library .cvViews{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:10px 0;padding-bottom:10px}
+ #library .cvViews button[data-library-view]{padding:6px 2px;min-width:0;overflow-wrap:anywhere;font-size:14px}
+ #library #showTrash,#library #libraryTools [data-batch=trash]{margin-left:0}
+ #library #clipCount{width:100%}
+ #library .cvFilters{gap:7px;align-items:end;margin:10px 0}
+ #library .cvFilters label:first-child{flex-basis:180px}
+ #library .cvSearch span{display:none}
+ #library .cvFilters:has([aria-expanded=false]) .cvRound:not(:has(option:not([value=""]):checked)){display:none}
+ #library .cvFilters .cvRound{order:2;flex-basis:100%}
+ #library #clips{margin-top:12px}
+ #library .cvFilters label{flex-basis:145px}
+ #library .cvBulk{gap:5px}
+ #library .cvBulk button[id]{padding:7px 9px;font-size:14px}
+}
+@media(max-width:365px){
+ #library .cvViews{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:550px){
+ #library #clips{grid-template-columns:minmax(0,1fr)}
+ #library .cvCard button.cvThumb{height:clamp(290px,49vh,475px)}
+ #recentClips .cvCard button.cvThumb{height:230px}
+ #recentClips .cvThumb .cvWatch{font-size:0;gap:0;left:8px;bottom:8px;min-height:38px;padding:10px}
+ #recentClips .cvThumb time{right:7px;bottom:11px}
+ #recentClips .cvKind{left:7px;top:7px}
+ #recentClips .cvCard h3{font-size:15px}
+}

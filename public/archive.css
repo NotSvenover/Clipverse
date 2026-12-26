@@ -1,0 +1,40 @@
+#batch .radar{display:flex;align-items:stretch;flex-direction:column;gap:14px}
+#batch .radar [hidden]{display:none!important}
+#batch .radar .radarTools{justify-content:flex-start;align-items:end;margin-block:12px}
+#batch .radar .radarTools label{display:grid;gap:5px}
+#batch .radar .radarTools label:last-child{display:flex;align-items:center;font-size:14px}
+#batch #archiveLookup,.archiveInput,#archiveOptions,#archiveHistory,#archiveCompare{display:grid;gap:12px}
+#batch .archiveInput{grid-template-columns:minmax(0,1fr) minmax(168px,auto) auto;align-items:end}
+#batch .archiveInput.archiveMode{grid-template-columns:minmax(220px,2fr) 1fr 1fr}
+#batch .archiveInput label,#batch #archiveOptions label{display:block;min-width:0;color:#e2dfef}
+#batch .archiveInput :is(input,select),#batch #archiveChoice{width:100%;margin-top:5px;max-width:100%;min-height:44px}
+#batch .archiveActions,#batch .archiveRow header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#batch .archiveActions a{margin-left:auto}
+#batch .archiveRow{display:grid;background:#1a1b26;border-radius:12px;padding:14px 16px;gap:9px;border:1px solid #343546;min-width:0}
+#batch .archiveRow header b{flex:1;min-width:min(170px,100%);overflow-wrap:anywhere}
+#batch .archiveRow details{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+#batch .archiveRow summary,#batch #archivePreferences summary{color:#d7caff;cursor:pointer}
+#batch .archiveRow progress{height:8px;width:100%;accent-color:#b59aff}
+#batch .archiveDetails{display:grid;gap:6px;margin-block:8px}
+#batch .archiveInput button,#batch .archiveActions button,#batch .archiveRow button{min-height:44px}
+#batch #archiveHistory:empty,#batch #radarList:empty{display:none}
+#batch .archiveVideo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px}
+#batch .archiveVideo video{display:block;width:100%;max-height:48vh;aspect-ratio:16/9;background:#080910;border-radius:10px}
+#batch #archiveHint,#batch #archiveEstimate,#batch #radarProgress,#batch #radarStatus{color:#c6c3d8;line-height:1.5;overflow-wrap:anywhere}
+#batch .archiveRow .archiveWarning{color:#ffd69a}
+#batch #archivePreferences[open] summary{margin-bottom:10px}
+#batch .archiveRow a{overflow-wrap:anywhere}
+@media(max-width:780px){
+ #batch .archiveInput,#batch .archiveInput.archiveMode{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #batch .archiveInput label:first-child,#batch .archiveInput #archiveDay{grid-column:1/-1}
+ #batch .archiveInput button,#batch .archiveActions a{grid-column:1/-1;width:100%}
+ #batch .archiveActions a{margin:0;padding:7px 0}
+ #batch .archiveActions button{flex:auto}
+ #batch #batchAdd,#batch #ytLookup{flex-wrap:wrap}
+ #batch .radar{min-width:0;padding:14px}
+ #batch .archiveRow{padding:10px 12px}
+}
+@media(max-width:400px){
+ #batch .archiveInput,#batch .archiveInput.archiveMode{grid-template-columns:1fr}
+ #batch .radar .radarTools label{max-width:100%}
+}

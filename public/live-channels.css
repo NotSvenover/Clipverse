@@ -1,0 +1,12 @@
+#watch52 #groupFields52{padding:16px;border:1px solid var(--cv-line);background:#151520;border-radius:16px;margin:12px 0}
+#watch52 #liveForm .actions{display:flex;align-items:end;flex-wrap:wrap;gap:12px}
+#watch52 #liveForm .actions>*{max-width:100%}
+#watch52 #start5{margin-left:auto}
+#watch52 #liveNetwork5{margin-top:12px;flex-wrap:wrap;font-size:14px;color:var(--cv-dim)}
+#watch52 #liveGaming5[aria-pressed=true]{background:#342958;border-color:#9381da;color:#f2ecff}
+#watch52 #channelHint5{font-size:14px;margin:12px 0 0}
+#channelNote5:not(:empty){padding:10px 0;color:var(--cv-lilac);overflow-wrap:anywhere}
+#watch52 .channel52 button{grid-column:2;justify-self:start;align-self:end;font-size:14px;padding:8px 12px;margin-top:8px}
+#watch52 .channel52:focus{outline:2px solid var(--cv-lilac)}
+#watch52 .channel52[data-state=paused]:before{background:#ffbb72}
+@media(max-width:600px){#watch52 #liveForm .actions>*{width:100%}#watch52 .heading{flex-wrap:wrap;gap:12px}}

@@ -1,0 +1,74 @@
+#cvRemake {
+ width: min(1000px,96vw);
+ max-height: 92dvh;
+ background: #14131c;
+ color: #f5f4fc;
+ border: 1px solid #444057;
+ border-radius: 18px;
+ padding: clamp(16px,3vw,30px);
+ overscroll-behavior: contain;
+}
+#cvRemake::backdrop { background: #06050cdb; }
+#cvRemake [hidden] { display: none; }
+#cvRemake :is(p,small,figcaption) { color: #c5c0d5; line-height: 1.5; overflow-wrap: anywhere; }
+#cvRemake small { display: block; font-size: 13px; }
+#cvRemake a { color: #ccb7ff; text-decoration: underline; }
+#cvRemake h2 { margin: 0; font-size: clamp(21px,3vw,29px); }
+#cvRemake :is(.rmHead,.rmBar,.rmCandidate) {
+ display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+#cvRemake .rmHead { justify-content: space-between; margin-bottom: 12px; }
+#cvRemake :is(.rmPair,.rmTriple) { display: grid; gap: 16px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+#cvRemake .rmTriple { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#cvRemake fieldset {
+ display: grid; min-width: 0; align-content: start; gap: 10px;
+ background: #1b1925; padding: 16px; border: 1px solid #383448;
+ border-radius: 12px; margin: 12px 0;
+}
+#cvRemake legend { color: #d3bdff; font-weight: 650; padding: 0 5px; }
+#cvRemake label { min-width: 0; color: #ebe6fc; }
+#cvRemake .rmCandidate label { flex: 1 1 260px; }
+#cvRemake .rmCandidate { align-items: end; }
+#cvRemake .rmCheck { display:flex; align-items:flex-start; gap:10px; margin:10px 0; line-height:1.55; }
+#cvRemake .rmCheck input { width: 18px; height: 18px; flex: none; accent-color: #b595ff; margin: 2px 0 0; }
+#cvRemake :is(input,textarea,select):not([type=checkbox],[type=range]) {
+ background: #100e18; border: 1px solid #514961; padding: 11px; max-width: 100%; min-width: 0;
+ font: inherit; color: #f7f6fc; border-radius: 8px; box-sizing: border-box;
+}
+#cvRemake :is(input,textarea,select):focus-visible { outline: 2px solid #cbb0ff; outline-offset: 2px; }
+#cvRemake textarea { min-height: 78px; resize: vertical; }
+#cvRemake button {
+ min-height: 42px; margin: 4px 5px 4px 0; border-radius: 9px;
+ padding: 10px 14px; background: #2f2a40; color: #ede8fd; border: 1px solid #493e68;
+}
+#cvRemake button.primary { background: #c4a4ff; color: #21113f; }
+#cvRemake button:hover { filter: brightness(1.14); }
+#cvRemake summary { color:#d5c6fd; font-size:14px; padding:6px 0; }
+#cvRemake .rmStatus { color:#d6c6fb; margin:12px 0 0; }
+#cvRemake .rmStatus:empty { display:none; }
+#cvRemake .rmWarn { color:#ffd79c; }
+#cvRemake .rmWatch { padding: 10px; border-radius: 14px; background: #090810; }
+#cvRemake .rmSeek { width:100%; min-height:24px; padding:0; margin:8px 0 0; accent-color:#b595ff; cursor:pointer; }
+#cvRemake figure { min-width:0; margin:0; }
+#cvRemake figcaption { margin: 0 0 6px; font-size:14px; }
+#cvRemake :is(video,canvas) {
+ display: block; max-width:100%; width:100%; height:clamp(170px,42dvh,500px);
+ object-fit:contain; background:#06060b; border-radius:9px;
+}
+#cvRemake .rmWatch:fullscreen { box-sizing: border-box; display:grid; align-content:center; padding:18px; }
+#cvRemake .rmWatch:fullscreen :is(video,canvas) { height:calc(100dvh - 150px); }
+#cvRemake .rmBar { padding-top: 6px; }
+#cvRemake output { color: #ded8f2; font-variant-numeric: tabular-nums; }
+@media (max-width:680px) {
+ #cvRemake .rmPair:not(.rmWatch .rmPair) { grid-template-columns: 1fr; gap:0; }
+ #cvRemake .rmWatch :is(.rmPair,.rmTriple) { gap:6px; }
+ #cvRemake .rmTriple { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ #cvRemake .rmTriple figure:not(:last-child) figcaption { min-height:36px; }
+ #cvRemake .rmTriple :is(video,canvas) { height:min(35dvh,75vw); }
+ #cvRemake .rmTriple figure:last-child { grid-column:1 / -1; }
+ #cvRemake .rmTriple figure:last-child canvas { height:18dvh; }
+ #cvRemake .rmWatch:fullscreen .rmTriple :is(video,canvas) { height:33dvh; }
+ #cvRemake .rmBar { gap: 5px; }
+ #cvRemake figcaption { font-size:12px; }
+ #cvRemake fieldset { padding: 12px; }
+}

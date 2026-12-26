@@ -1,0 +1,88 @@
+'use strict';
+// A real SQLite + HTTP + ffmpeg round trip. Only the remote media boundary
+// is replaced, and all test files live in a new private test root.
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {randomUUID}=require('node:crypto');
+const {once}=require('node:events');
+const {setTimeout:pause}=require('node:timers/promises');
+process.env.CLIPVERSE_TEST_RUN='transfer-'+randomUUID();
+process.env.CLIPVERSE_CPU_ONLY='1';
+const folder=path.resolve('test-output',process.env.CLIPVERSE_TEST_RUN);
+const ingest=require('../lib/ingest'),media=require('../lib/media');
+const {db,createServer}=require('../server');
+const server=createServer();
+const realFetch=global.fetch;
+let complete;
+const gate=new Promise(resolve=>{complete=resolve});
+async function run(){
+ server.listen(0,'127.0.0.1');await once(server,'listening');
+ const base='http://127.0.0.1:'+server.address().port+'/api/';
+ global.fetch=(url,...args)=>{
+  if(!String(url).startsWith(base))throw Error('Network access disabled during source tests');
+  return realFetch(url,...args);
+ };
+ const sample=path.join(folder,'fixture.mp4');
+ await media.run(['-y','-f','lavfi','-i','testsrc2=s=320x180:r=15','-t','4','-threads','1','-c:v','libx264',sample],undefined,undefined,undefined,undefined,true);
+ const bytes=new Blob([await fs.readFile(sample)]);
+ async function api(route,body){
+  const res=await fetch(base+route,body?{method:'POST',...body instanceof FormData?{body}:{headers:{'content-type':'application/json'},body:JSON.stringify(body)}}:undefined);
+  const x=await res.json();
+  if(!res.ok)throw Error(x.error||route);
+  return x;
+ }
+ const source=async(origin)=>{
+  const data=new FormData();
+  data.set('video',bytes,'same.mp4');data.set('reuse','yes');
+  if(origin){data.set('authorized','yes');data.set('origin',origin)}
+  return api('sources',data);
+ };
+ let count=0;
+ const probe=media.probe;
+ media.probe=async(...args)=>{count++;await pause(45);return probe(...args)};
+ const ids=await Promise.all(Array.from({length:6},()=>source()));
+ assert.equal(new Set(ids.map(x=>x.id)).size,1);assert.equal(count,1);
+ const attributed=await source('https://youtu.be/aaaaaaaaaaa');
+ assert.notEqual(ids[0].id,attributed.id);
+ assert.equal((await api('state')).sources.length,2);
+ const uploads=path.join(folder,'api','uploads');
+ assert.equal((await fs.readdir(uploads)).length,2);
+ let starts=0,stopped=false,pulse;
+ ingest.inspect=async url=>({meta:{...ingest.recognize(url),originalUrl:url,title:'same transfer',liveStatus:'video'},raw:{formats:[{format_id:'fixture'}]}});
+ ingest.download=async(meta,dir,signal,progress)=>{
+  starts++;signal.addEventListener('abort',()=>{stopped=true});
+  pulse=()=>progress({percent:22});
+  await gate;
+  signal.throwIfAborted();
+  const copy=path.join(dir,'sample.mp4');await fs.copyFile(sample,copy);return copy;
+ };
+ const submit=(authorized,url='https://youtu.be/ccccccccccc')=>api('urls/generate',{url,prepareOnly:true,authorized});
+ const job=async id=>(await api('state')).jobs.find(j=>j.id===id);
+ async function until(fn){
+  for(let i=0;i<180;i++){if(await fn())return;await pause(50)}
+  throw Error('Timed out. '+JSON.stringify((await api('state')).jobs.map(x=>[x.status,x.stage,x.error])));
+ }
+ const first=await submit(false);
+ await until(()=>starts===1);
+ const duplicate=await submit(false,'https://www.youtube.com/watch?v=ccccccccccc');
+ assert.equal(duplicate.id,first.id);
+ const second=await submit(true);
+ assert.notEqual(first.id,second.id);
+ await until(async()=>{pulse();return (await job(second.id))?.downloadProgress?.percent===22});
+ await api('jobs/'+first.id+'/cancel',{});
+ await until(async()=>(await job(first.id))?.status==='cancelled');
+ assert.equal(stopped,false);
+ complete();
+ await until(async()=>(await job(second.id))?.status==='done');
+ assert.equal(starts,1);assert.equal(stopped,false);
+ const last=await api('state');
+ assert.equal(last.sources.length,3);assert.equal(last.clips.length,0);
+ assert.equal(last.sources.filter(s=>s.id===(last.jobs.find(j=>j.id===second.id).sourceId)).length,1);
+ assert.equal((await fs.readdir(uploads)).length,3);
+ console.log('Six uploads, isolated credit, shared URL transfer, cancellation and three retained originals verified.');
+}
+run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
+ complete();global.fetch=realFetch;
+ await new Promise(resolve=>server.close(resolve));db.close();
+});

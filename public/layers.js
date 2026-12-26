@@ -137,8 +137,10 @@
   button.type='button';button.onclick=fn;return button;
  }
  function jump(row){
-  const doc=editor.activeDraft();
-  const t=Math.min(duration(doc)-.001,row.at+Math.min(.1,row.duration/2));
+  const doc=editor.activeDraft(),total=duration(doc);
+  const plan=row.kind==='text'&&clipverseCaptions.contextTiming(row,total);
+  // Select an opaque frame so the text is immediately legible and draggable.
+  const t=Math.min(total-.001,plan?.enter?plan.from+plan.enter/100:row.at+Math.min(.1,row.duration/2));
   editor.seek(sourceAt(Math.max(0,t)*(doc.speed||1),doc.segments));
  }
  function select(id,seek=false){
@@ -262,7 +264,7 @@
   const durationHint=old?.duration??(kind==='transition'?.4:kind==='text'?3:kind==='sound'?asset.duration:1.2);
   const row={...old,id:old?.id??crypto.randomUUID(),kind,enabled:old?.enabled??true,at:round(at),
    duration:round(Math.min(durationHint,old?durationHint:total-at,asset?.duration??Infinity))};
-  if(kind==='text')Object.assign(row,{label:'',text:'Jouw tekst',keepClear:true,x:.5,y:.22,size:.62,tint:clipverseCaptions.titleInks(doc.titleTint,doc).accent});
+  if(kind==='text')Object.assign(row,{label:'',text:'Jouw tekst',keepClear:true,motion:'smooth',x:.5,y:.22,size:.62,tint:clipverseCaptions.titleInks(doc.titleTint,doc).accent});
   else if(styles[kind])row.style=Object.keys(styles[kind])[0];
   else{
    const sound=kind==='sound';
@@ -416,6 +418,13 @@
     select.onchange=()=>change({style:select.value});
    }else if(row.kind==='text'){
     node('small','Geef één detail extra uitleg. Sleep de tekst in beeld en houd de ondertitels vrij.',fields);
+    const motion=node('select',null,node('label','Animatie',fields));
+    for(const [key,name] of [['smooth','Rustig omhoog'],['fade','Alleen vervagen'],['none','Geen']])
+     motion.add(new Option(name,key));
+    motion.dataset.layerField='motion';
+    motion.value=row.motion??'none';
+    motion.onchange=()=>change({motion:motion.value},id);
+    node('small','‘Ga naar laag’ toont de tekst op volle sterkte. Speel iets eerder af om de animatie te zien.',fields);
     for(const [key,name,limit] of [['label','Kopje (optioneel)',40],['text','Tekst',56],['tint','Tekstkleur',6]]){
      const label=node('label',name,fields),input=node('input',null,label),tint=key==='tint';
      input.type=tint?'color':'text';input.dataset.layerField=key;
@@ -699,18 +708,21 @@
   for(const id of bank.keys())if(!used.has(id))release(id,bank);
  }
  function drawText(ctx,doc,elapsed,comparison){
-  const w=ctx.canvas.width,h=ctx.canvas.height;
+  const w=ctx.canvas.width,h=ctx.canvas.height,total=duration(doc);
   for(const item of doc.layers||[]){
-   if(!item.enabled||item.kind!=='text')continue;
+   if(item.enabled===false||item.kind!=='text')continue;
    const row=!comparison&&item.id===preview?.id?{...item,...preview.changes}:item;
-   if(elapsed<Math.round(row.at*100)/100||elapsed>=Math.round((row.at+row.duration)*100)/100)continue;
-   const b=clipverseCaptions.contextBox(row,{...doc,inputMedia:editor.srcInfo()});
-   const frame={x:b.x*w/1080,y:b.y*h/1920,w:b.w*w/1080,h:b.h*h/1920};
+   const plan=clipverseCaptions.contextTiming(row,total),pose=clipverseCaptions.contextPose(plan,elapsed);
+   if(!pose)continue;
+   const b=clipverseCaptions.contextBox(row,{...doc,inputMedia:editor.srcInfo()},plan);
+   const offset=pose.dy*h/1920;
+   const frame={x:b.x*w/1080,y:b.y*h/1920+offset,w:b.w*w/1080,h:b.h*h/1920};
    ctx.save();
+   ctx.globalAlpha*=pose.opacity;
    ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.lineJoin='round';
    const face=clipverseCaptions.titleFont('Arial Black');
    for(const l of b.lines){
-    const x=l.x*w/1080,y=l.y*h/1920;
+    const x=l.x*w/1080,y=l.y*h/1920+offset;
     ctx.font=(l.size*h/1920/face.height)+'px "Arial Black", Arial';
     ctx.lineWidth=2*l.border*h/1920;ctx.strokeStyle='#040509';ctx.fillStyle='#'+l.color;
     const m=ctx.measureText('Mg');
@@ -719,7 +731,9 @@
    }
    ctx.restore();
    if(comparison)continue;
-   hits.push({row,frame});
+   // Keep the selected outline editable, including on the transparent first
+   // frame. Unselected transparent cards must not steal a click from below.
+   if(pose.opacity||selection===row.id&&root.open)hits.push({row,frame,offset});
    if(selection===row.id&&root.open&&video.paused&&editable(doc,row)){
     Object.assign(outline.style,{left:100*frame.x/w+'%',top:100*frame.y/h+'%',width:100*frame.w/w+'%',height:100*frame.h/h+'%'});
     outline.hidden=false;
@@ -743,7 +757,8 @@
    const resize=selection===row.id&&root.open&&Math.hypot(start.x-frame.x-frame.w,start.y-frame.y-frame.h)*start.scale<18;
    video.pause();select(row.id);reveal();canvas.focus({preventScroll:true});
    const doc=editor.activeDraft();if(!editable(doc,row))return;
-   drag={start,row,frame,doc,resize,id:event.pointerId};
+   // A drag edits the resting anchor, never the temporary animation offset.
+   drag={start,row,frame:{...frame,y:frame.y-(match.offset||0)},doc,resize,id:event.pointerId};
    canvas.setPointerCapture(event.pointerId);
    return;
   }

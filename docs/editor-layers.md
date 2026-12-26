@@ -2,13 +2,27 @@
 
 ## Editing
 
-Choose **Lagen** to add a replay, local reaction video, sound, effect or transition at the playhead. The replay starts with the preceding piece of the original recording where possible. It covers the image for the selected interval. It does not extend the sequence or move captions. New video inserts and replays are silent by default.
+Choose **Lagen** to add text, a replay, local reaction video, sound, effect or transition at the playhead. The replay starts with the preceding piece of the original recording where possible. It covers the image for the selected interval. It does not extend the sequence or move captions. New video inserts and replays are silent by default.
 
 Select a layer on the canvas or timeline to open it. Drag the picture to reposition it or drag its bottom right corner to resize it. Drag its timeline bar to move it. On a focused bar, Left and Right move by one output frame. Hold Shift to move by a quarter second. Delete removes that layer and preserves the source cut. **Start**, **Duur** and **Vanaf bron** provide precise control. The last of these selects a different part of a recording or sound file. Layers can be disabled, reordered, duplicated, removed or replaced independently. The item later in the list is applied later, before titles and subtitles. A transition in the middle of the sequence can dip through black or white. Fades on inserted video affect both its picture and its optional sound.
 
 **Geluid** controls the original recording. A positive offset delays the recording’s combined audio. Voices and game sound already present on a mixed stream move together. Separate sound layers keep their own timing, volume, mute and fades. The transport volume only affects monitoring. Use **Rendercontrole** to judge exact timing, reframing, loudness processing and the final mix.
 
 A local reaction video or extra sound requires a source credit and explicit confirmation of usage rights. The confirmation records the editor’s statement. It does not verify a license. The server resolves IDs from the local library and refuses to encode a missing file. No external URL, filename or filter expression from an editable layer becomes an input. Additional sound files of 0.04–180 seconds use the existing local audio importer. The beat editor retains its one-second minimum for new music uploads.
+
+## Timed text
+
+Choose **Lagen → Tekst → Toevoegen**. Replace “Jouw tekst” and optionally add a small heading. Both lines move together. **Ga naar laag** seeks to the fully legible part of an animated card. To review the entrance, play from just before its start. Drag the selected outline while paused to move the resting anchor. Even at the transparent opening frame the selected card has a handle. A drag during a transition never bakes the temporary rise into its position.
+
+| Animatie | Stored value | Result |
+|---|---|---|
+| Rustig omhoog | `smooth` | New cards rise 12 units into position, hold still, then fade 8 units upward on a 1080 × 1920 design grid. |
+| Alleen vervagen | `fade` | The same opacity curve at a fixed position. |
+| Geen | `none` or omitted | Still for the entire interval. Existing projects keep their original layout and timing. |
+
+These settings belong to each text layer. They leave the main title, spoken words, active word colour and audio alone. **Onder de zoekbalk** keeps the complete movement below the portrait TikTok guide, including the 8-unit exit. Overlap checks compare positions only during shared visible time. The guide is an allowance for phone controls, not a guarantee for every player.
+
+The shared finished clock clips the visible interval to the cut before animating. Entry and exit last 300 ms and 240 ms with quintic easing. Under 800 ms the movement and times shrink proportionally. Under 80 ms text stays fully visible for the available frames. Canvas and libass interpolate the same 10 ms keys. One heading and one body line remain two logical preview records regardless of the number of animation keys. The hold needs one ASS event per line.
 
 ## Time and storage
 
@@ -30,7 +44,11 @@ Run the following from the repository root with the project's local FFmpeg insta
 node --test --test-isolation=none test/layers.test.js test/preview-layout.test.js test/extend-source.test.js test/cutaways.test.js test/versions.test.js
 node --test test/layers-render.js
 node --test test/layers-e2e.js
+node --test --test-isolation=none test/context-layer*.test.js test/context-layer-motion-render.js
+python test/context-layer-e2e.py
 ```
+
+The text-layer checks cover old projects, animation geometry, readable holds, adjacent cuts, overlap reporting and a synthetic libass render at 59.94 and 50 fps. The last command requires Python Playwright and Edge. It uses a temporary local fixture and checks the canvas, comparison, rendered MP4, editing, history and two mobile widths.
 
 The rendering check creates synthetic color cards and tones, decodes the MP4, samples frames and measures audio levels. It checks speed changes, cuts, replays, fades, a short effect over a silent source and a resized automatic insert. A landscape export also checks the live canvas geometry and color transform against decoded pixels. The local API test uploads synthetic files into a disposable database, verifies proof/export stream hashes, reopens SQLite, checks historical source retention and restores insert edits independently. Neither test launches the installed desktop application or uses a social platform.
 

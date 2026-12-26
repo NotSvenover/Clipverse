@@ -13,6 +13,7 @@ SETUP = """
  clip.outputRatio='9:16';
  clip.segments=[{start:4,end:6},{start:1,end:3}];
  clip.speed=2;
+ clip.outputFps=25;
  clip.hookEnabled=false;
  clip.hideCaptions=true;
 """
@@ -34,8 +35,8 @@ def render(page, clip):
         raise AssertionError(api.get(f"{fx.HOST}/api/state").json()["jobs"][:1])
     file = fx.FOLDER / 'api' / 'exports' / proof["file"]
     args = [str(fx.ROOT / 'data/tools/ffmpeg.exe'), '-v', 'error', '-threads', '1', '-i', str(file), '-an']
-    for offset, expected in [(0.23, False), (.65, True), (1.1, True), (1.75, False)]:
-        raw = subprocess.check_output(args + ['-ss', str(offset), '-frames:v', '1', '-vf',
+    for offset, expected in [(0.24, False), (.84, True), (1.04, True), (1.32, False)]:
+        raw = subprocess.check_output(args + ['-ss', str(offset), '-frames:v', '1', '-filter_threads', '1', '-vf',
                                             'scale=540:960,crop=540:180:0:110,format=rgb24', '-f', 'rawvideo', '-'])
         red = [(n//3 % 540, 110+n//1620) for n in range(0, len(raw), 3)
                if raw[n]>175 and raw[n] > raw[n+1] + 45 and raw[n] > raw[n+2] + 45]
@@ -108,6 +109,102 @@ def replay_speed(page, clip, annotation):
     print('Replay persisted, rejected overruns and followed the independent 0.5x source clock.')
 
 
+def check_motion(page, clip, annotation):
+    motion=fx.reveal(page,'layers',f'#cvLayerRows [data-layer-id="{annotation["id"]}"]')
+    motion.click()
+    control=page.locator('#cvLayerEdit [data-layer-field=motion]')
+    assert control.input_value()=='smooth'
+    # Source time 5 at 2x is the transparent first frame. The DOM edit
+    # outline stays available there, independently of the canvas opacity.
+    page.evaluate('() => cvEditor.seek(5)')
+    page.wait_for_function('() => !cvEditor.video.seeking && cvEditor.video.currentTime===5')
+    page.evaluate('() => cvEditor.drawFrame()')
+    outline=page.locator('#cvLayerOutline')
+    assert outline.is_visible()
+    beginning=outline.bounding_box()
+    page.get_by_role('button',name='Ga naar laag',exact=True).click()
+    page.wait_for_function('() => !cvEditor.video.seeking && Math.abs(cvEditor.video.currentTime-5.6)<.001')
+    page.evaluate('() => cvEditor.drawFrame()')
+    assert beginning['y'] > outline.bounding_box()['y']+1
+    # Check the real canvas painter on both sides of the source jump.
+    # The comparison path uses a fresh canvas and must not affect selection.
+    samples=page.evaluate("""()=>{
+        const doc=cvEditor.activeDraft(), c=document.createElement('canvas');
+        c.width=540;c.height=960;
+        const ctx=c.getContext('2d',{willReadFrequently:true});
+        function paint(t,comparison) {
+            ctx.fillStyle='black';ctx.fillRect(0,0,c.width,c.height);
+            cvLayers.drawText(ctx,doc,t,comparison);
+            if(ctx.globalAlpha!==1)throw Error('Opacity leaked into the next layer');
+            const data=ctx.getImageData(0,110,540,180).data;
+            let peak=0,moment=0,sum=0;
+            for(let i=0;i<data.length;i+=4){
+                const v=data[i];peak=Math.max(v,peak);
+                if(v>8){sum+=v;moment+=v*Math.floor(i/2160)}
+            }
+            return [peak/255,sum?moment/sum:0];
+        }
+        try {
+            const poses=Array.from({length:48},(_,i)=>paint(.5+i/60,true));
+            const samples=[.48,.5,.56,.65,.74,.8,.98,1,1.04,1.18,1.26,1.30].map(t=>{
+                const a=paint(t,true),b=paint(t,false);
+                if(a[0]!==b[0]||a[1]!==b[1])throw Error('Different canvas at '+t);
+                return a;
+            });
+            return {poses,samples};
+        } finally { cvEditor.drawFrame() }
+    }""")
+    poses,samples=samples['poses'],samples['samples']
+    values=[a for a,_ in samples]
+    assert values[:2]==[0,0] and values[-1]==0, values
+    assert values[1:6]==sorted(values[1:6]) and values[8:]==sorted(values[8:], reverse=True), values
+    assert all(v>.985 for v in values[5:9]), values
+    assert abs(values[3]-.5)<.013 and abs(values[9]-.5)<.013, values
+    base=samples[5][1]
+    assert abs(samples[3][1]-base-3)<1 and abs(samples[9][1]-base+2)<1, samples
+    print('Preview opacity', [round(a,3) for a in values])
+    def ease(t):
+        x=min(1,max(0,t))
+        return x*x*x*(10+x*(6*x-15))
+    errors=[]
+    for i,(alpha,y) in enumerate(poses):
+        enter=1-ease(i/60/.30)
+        leave=1-ease((.8-i/60)/.24)
+        assert abs(alpha-(1-enter)*(1-leave))<.02, (i,alpha)
+        if alpha>.18:
+            errors.append(abs(y-base-6*enter+4*leave))
+    print('Canvas maximum centre error at 60 fps',round(max(errors),3),'px')
+    assert max(errors)<1
+    for rev,key in enumerate(['fade','none','smooth'],12):
+        control.select_option(key)
+        fx.saved(page,rev)
+        assert fx.server_clip(page.context,clip)['layers'][0]==dict(annotation,motion=key)
+    page.evaluate('() => cvEditor.restoreHistory("undo")')
+    fx.saved(page,15)
+    assert control.input_value()=='none'
+    page.evaluate('() => cvEditor.restoreHistory("redo")')
+    fx.saved(page,16)
+    assert control.input_value()=='smooth'
+    page.evaluate('() => cvEditor.seek(5)')
+    page.wait_for_function('() => !cvEditor.video.seeking && cvEditor.video.currentTime===5')
+    page.evaluate('() => cvEditor.drawFrame()')
+    # Drag the transparent starting outline. The saved position must exclude
+    # the 12 design units of entrance travel.
+    b=outline.bounding_box()
+    canvas=page.locator('#liveCanvas').bounding_box()
+    scale=min(canvas['width']/1080,canvas['height']/1920)
+    x,y=b['x']+b['width']/2,b['y']+b['height']/2
+    page.mouse.move(x,y)
+    page.mouse.down()
+    page.mouse.move(x,y+20,steps=4)
+    page.mouse.up()
+    fx.saved(page,17)
+    moved=fx.server_clip(page.context,clip)['layers'][0]
+    drift=(moved['y']-annotation['y'])*1920-20/scale
+    assert abs(drift)<4, (drift,moved)
+    print('Motion, outline drag, live vs comparison, undo and redo passed. Drag drift',round(drift,3))
+
+
 def exercise(page, clip):
     fx.loaded(page, clip)
     page.evaluate("()=>{cvEditor.video.currentTime=5}")
@@ -127,6 +224,7 @@ def exercise(page, clip):
     assert (row['at'],row['duration'],row['label'],row['text'])==(.5,.8,'CHAT GUESS','$12,000'), row
     assert page.locator('#cvLayerSafety').text_content()==''
     assert row['keepClear'] is True
+    assert row['motion']=='smooth'
     assert page.locator('#cvLayerTrack [data-kind=text]').count()==2
     panel=page.locator('#showSafe')
     canvas=page.locator('#liveCanvas')
@@ -176,6 +274,7 @@ def exercise(page, clip):
         assert page.locator('[data-layer-field=text]').input_value()=='$12,000'
     print('Annotation, history, reorder timing and mobile layout passed.')
     replay_speed(page, clip, row)
+    check_motion(page, clip, row)
 
 
 if __name__ == "__main__":

@@ -89,7 +89,7 @@ def exercise(page, clip):
     assert proof.is_disabled()
 
 
-def run_browser(clip):
+def run_browser(fixture, clip, check=exercise):
     with fixture.sync_playwright() as pw:
         browser = pw.chromium.launch(channel="msedge", headless=True,
                                      args=["--disable-background-networking", "--disable-gpu", "--mute-audio"])
@@ -101,9 +101,9 @@ def run_browser(clip):
             page = ctx.new_page()
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
-            exercise(page, clip)
+            check(page, clip)
             assert not errors, errors
-            print("Source time, stale proof, comparison bounds, undo/redo and reload passed.")
+            print("Browser checks passed with no page errors.")
         finally:
             browser.close()
 
@@ -113,5 +113,5 @@ if __name__ == "__main__":
     marker = "store.run(id,'clip',JSON.stringify(clip));"
     assert fixture.FIXTURE.count(marker) == 1
     fixture.FIXTURE = fixture.FIXTURE.replace(marker, SETUP + marker)
-    fixture.run_browser = run_browser
+    fixture.run_browser = lambda clip: run_browser(fixture, clip)
     fixture.main()

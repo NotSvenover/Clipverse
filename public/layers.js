@@ -79,6 +79,7 @@
   '<div class="layerBar"><button type="button" id="cvLayerConfirm">Gebruiken</button>',
   '<button type="button" id="cvLayerCancel">Annuleren</button></div></fieldset>',
   '<fieldset id="cvLayerLegacy" hidden><legend>Automatisch tussenbeeld</legend>',
+  '<small id="cvLayerReactionTime" role="status"></small>',
   '<small>Laat de tijd leeg voor de automatische keuze. Controleer het resultaat en de rechten vóór gebruik.</small>',
   '<div class="layerPair"><label>Start (s)<input type="number" id="cvLayerAutoAt" min="0" max="360" step="any" placeholder="Auto"></label>',
   '<label>Max. duur (s)<input type="number" id="cvLayerAutoLimit" min="0.04" max="360" step="any" placeholder="Auto"></label></div>',
@@ -470,8 +471,9 @@
   }
   const layers=doc.layers||[],total=duration(doc),row=selectedLayer(doc)??(sourcePanel?layers[0]:null);
   selection=row?.id??null;
+  const auto=clip.cutaway?window.cvReaction.inspect({...doc,peak:clip.peak,cutaway:clip.cutaway}):{};
   const key=JSON.stringify([currentId,selection,layers,doc.locks,doc.sourceAudio,total,clip.cutaway?.id,doc.preset,
-   doc.cutawayStart,doc.cutawayLimit,doc.hideGroupShot]);
+   doc.cutawayStart,doc.cutawayLimit,doc.hideGroupShot,auto]);
   if(signature===key)return;
   signature=key;
   for(const button of lane.children)button.setAttribute('aria-pressed',String(button.dataset.id===selection));
@@ -482,6 +484,9 @@
   by('Count').textContent=layers.length||'';
   by('Legacy').hidden=!clip.cutaway;
   by('Legacy').disabled=Boolean(doc.locks?.inserts);
+  by('ReactionTime').textContent=auto.warning??(auto.interval?
+   'Tussenbeeld van '+auto.interval.at.toFixed(2)+' tot '+(auto.interval.at+auto.interval.length).toFixed(2)+' s. Controleer in de render.':'');
+  by('ReactionTime').classList.toggle('warn',!!auto.warning);
   by('AutoAt').value=doc.cutawayStart??'';
   by('AutoLimit').value=doc.cutawayLimit??'';
   by('HideGroup').checked=Boolean(doc.hideGroupShot);

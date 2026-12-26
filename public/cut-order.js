@@ -50,6 +50,17 @@
   for(let i=0;i<index;i++)span+=parts[i].end-parts[i].start;
   return span;
  }
+ // Editing a cut marker does not itself remove frames or split a word.
+ // Only collapse neighbours in playback order, never sort the source.
+ function runs(parts){
+  const joined=[];
+  for(const part of parts){
+   const last=joined.at(-1);
+   if(last&&last.end===part.start)last.end=part.end;
+   else joined.push({start:part.start,end:part.end});
+  }
+  return joined;
+ }
  function durationOf(clip){
   return clip.segments?.length?offset(clip.segments,clip.segments.length):clip.end-clip.start;
  }
@@ -90,5 +101,5 @@
   const b=bounds(list);
   return validated(list,b.start,b.end);
  }
- return {bounds,contextBounds,validated,adjacent,offset,durationOf,playbackDuration,position,sourceAt,move,replace};
+ return {bounds,contextBounds,validated,adjacent,offset,runs,durationOf,playbackDuration,position,sourceAt,move,replace};
 });

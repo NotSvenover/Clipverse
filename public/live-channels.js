@@ -19,7 +19,7 @@
  const endpoint='/api/live-five',draft='clipverse.live.draft';
  const words={offline:'Offline',waiting:'Wacht op opnameplek · limiet bereikt',connecting:'Verbinden',live:'Neemt op',error:'Controle mislukt · probeert opnieuw',reconnecting:'Opnieuw verbinden',paused:'Gepauzeerd',stopping:'Stopt',failed:'Opname mislukt',checking:'Controleren'};
  let group,version=0,submitting=false,previousOptions=null,displayedRun=null,displayedUntil=0,reviewTiming=false;
- let reading,lastGood=null,failures=0,retryAt=0,ageTimer;
+ let reading,lastGood=null,failures=0,retryAt=0,ageTimer,recoveredUntil=0;
  const observed=new Map();
  const errors={CLIPVERSE_ACCESS:'Geen toegang tot deze stream',CLIPVERSE_TIMEOUT:'Bron reageert te laat',CLIPVERSE_RATE:'Te veel controles bij de bron',CLIPVERSE_NETWORK:'Verbinding mislukt'};
  const active=()=>group?.until>Date.now();
@@ -122,7 +122,9 @@
   el('previous5').hidden=on||!s.names.length;
   el('previous5').textContent=s.run===undefined?'Suggesties':'Vorige groep';
   el('stop5').hidden=!on;
-  el('status5').textContent=(on?(s.untilShutdown?'Actief tot je de studio of pc afsluit':'Groep tot '+new Date(s.until).toLocaleString('nl-NL',{dateStyle:'short',timeStyle:'short'}))+' · ':'')+'Maximaal '+s.limit+' gelijktijdige opnames';
+  const restored=now<recoveredUntil?'Livestatus hersteld. ':'';
+  const timing=on?(s.untilShutdown?'Actief tot je de studio of pc afsluit':'Groep tot '+new Date(s.until).toLocaleString('nl-NL',{dateStyle:'short',timeStyle:'short'}))+' · ':'';
+  el('status5').textContent=restored+(!total?'Geen kanalen gevolgd. ':'')+timing+'Maximaal '+s.limit+' gelijktijdige opnames';
   choice();
   const network=s.network;
   el('liveNetwork5').hidden=!network;
@@ -182,7 +184,9 @@
   window.clearInterval?.(ageTimer);
   if(group&&field.value.trim()&&!isYoutube()&&!vod()&&
      (displayedRun!==(s.until>Date.now()?s.run:null)||displayedUntil!==(s.until>Date.now()?s.until:0)))reviewTiming=true;
-  lastGood=Date.now();failures=0;retryAt=0;
+  lastGood=Date.now();
+  if(failures)recoveredUntil=lastGood+12000;
+  failures=0;retryAt=0;
   return render(s);
  }
  function stale(problem){
@@ -197,8 +201,13 @@
   const box=el('channels5');
   delete box.dataset.key;
   for(const card of box.children){
+   if(card.dataset.stale)continue;
+   card.dataset.stale='true';
    card.dataset.state='checking';
-   card.querySelector('span').textContent='Status onbekend';
+   const label=card.querySelector('span'),previous=document.createElement('small');
+   previous.textContent='Laatst bekend · '+label.textContent.replace(/^Neemt op\b/,'Opname bevestigd');
+   label.textContent='Status onbekend';
+   label.append(document.createElement('br'),previous);
   }
   const message=el('status5'),age=document.createElement('span'),retry=document.createElement('button');
   age.setAttribute('aria-live','off');
@@ -214,9 +223,11 @@
   }
   window.clearInterval?.(ageTimer);showAge();
   if(lastGood!=null)ageTimer=window.setInterval?.(showAge,1000);
+  const expanded=message.querySelector('details')?.open;
   message.replaceChildren(reason+' ',age,' ',retry);
   if(problem.request&&window.clipQueue){
    const details=document.createElement('details'),summary=document.createElement('summary');
+   details.open=!!expanded;
    summary.textContent='Verbindingsgegevens';
    details.append(summary,window.clipQueue.diagnostic(problem.request));message.append(details);
   }
@@ -226,7 +237,10 @@
   let s;
   try{
    s=await api(endpoint,{cache:'no-store',signal:globalThis.AbortSignal?.timeout(7000)});
-   if(!Array.isArray(s?.channels)||!Array.isArray(s.names)||!Number.isFinite(s.recording))throw Error('Livestatus is onvolledig.');
+   if(!Array.isArray(s?.channels)||!Array.isArray(s.names)||!Number.isInteger(s.recording)||s.recording<0||
+      s.names.some((name,i)=>!name||s.channels[i]?.name!==name)||s.channels.some(row=>!row?.name)||
+      (s.manual!=null&&(!Array.isArray(s.manual)||s.manual.some(row=>!row?.name))))
+    throw Error('Livestatus is onvolledig.');
   }catch(problem){
    if(current!==version)return group;
    problem.liveRead=true;stale(problem);throw problem;
@@ -296,7 +310,12 @@
     }
    }
    if(field.value===original){field.value='';previousOptions=null;reviewTiming=false;choice();save()}
-  }catch(e){note.textContent=e.message;throw e}
+  }catch(e){
+   // A failed duration check happens before any submission. Keep its outcome
+   // distinct from a write whose confirmation was lost.
+   note.textContent=e.liveRead?'Nog niet toegevoegd. Controleer de duur en probeer opnieuw.':e.message;
+   throw e;
+  }
   finally{submitting=false}
  }
  field.oninput=()=>{previousOptions=null;if(!field.value.trim())reviewTiming=false;choice();save()};
@@ -328,6 +347,9 @@
   if(document.hidden||lastGood==null||Date.now()-lastGood<=20000)return;
   if(!failures)stale(Error('Verouderde status'));
   if(retryAt!==Infinity)refresh().catch(e=>{if(!e.liveRead)error(e)});
+ });
+ window.addEventListener?.('online',()=>{
+  if(failures&&retryAt!==Infinity&&!document.hidden)refresh().catch(e=>{if(!e.liveRead)error(e)});
  });
  window.liveChannels={refresh,start,prefill,groupTiming,scanStatus};
 })();

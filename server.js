@@ -1055,6 +1055,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     clip.titlePoster=true;
     clip.titleStyle='vault';
     clip.titlePlacement='overlay';
+    Object.assign(clip,require('./lib/short-video').screenLayout(clip,source.media));
     if(clip.hostCamera){
      try{
       const duration=clip.end-clip.start;
@@ -1084,6 +1085,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     }
     if(clip.sensitive||clip.unresolved){trace.reject(candidate,clip.sensitive?'sensitive':'unresolved');continue;}
     Object.assign(clip,{fastLive:true,...require('./lib/short-captions').claughCaptions,review:'pending'});
+    if(clip.narrative?.preserveScreen)Object.assign(clip,require('./lib/short-video').screenLayout(clip,source.media));
    }
    clip.analysisOrigin=analysisOrigin;
    require('./lib/scene-hook').apply(clip,{story:options.preset==='viral-streamer'});

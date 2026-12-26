@@ -1,0 +1,57 @@
+# Clipverse Studio • operating and verification notes
+
+This revision keeps the existing desktop launcher, application directory, local service and media library. The service runs on loopback. A running window needs to reload the new client and connect to the updated service before the new interface appears. An upgrade must never start a second recorder.
+
+## First use
+
+1. Open **Start**, select an authorized recording or paste a supported link and choose **Maak clips**. Use **Live volgen** for an ongoing channel. Search earlier broadcasts in **Meer → Opnames zoeken**.
+2. Follow the job in **Wachtrij**. Check why a candidate was rejected before lowering selection criteria. A complete story can be shorter or longer than the usual 25–45 seconds. A missing reaction is a reason to recover the source.
+3. Review **Mijn clips**. Approve the event separately from its edit. Check the actual beginning, reaction and last sentence. An empty shortlist is possible.
+4. Open an edit. Scrub surrounding source footage with **Clip + 30 s**, switch segments or choose the full source. Changes are reversible. Save an explicit version before trying a new structure.
+5. Check the render, then **Exporteer MP4**. Use **Uitvoer** to review post text and the local destination. A post suggestion is editable. Copying it does not schedule an upload.
+
+## Control map
+
+| Decision | Inspect or change | What to verify |
+|---|---|---|
+| Source, creator and timing | Start, Live volgen, Opnames zoeken and Wachtrij | Confirm the intended source, queue state, coverage and gaps. Changing capacity should preserve active captures. |
+| Candidate selection | Mijn clips and the queue explanation | Separate story quality from framing or text. Check that the selected source still includes the reaction. |
+| Order and duration | Knippen, segment selector, split and trim handles | Check discontinuous cuts on the montage clock. A short visible timeline is a view into a longer recording. |
+| Camera and layout | Beeld and the preview | Check gameplay and camera separately. A title above a landscape source should not conceal the first visible subject. |
+| Title | Titel, automatic choice, show or hide, words, position and artwork | Confirm that the opening explains the premise and the rest of the scene supports it. [Title editing](title-editor.md) |
+| Subtitles | Ondertitels, word timing and playback | With focus enabled only the current timed word turns yellow. A gap stays white. Old projects retain their saved setting. Avoid assigning fake precision to unknown timing. |
+| Cutaways, layers and sound | Lagen, Geluid, preview and timeline | Check time range, crop, transform, gain, source ownership and transitions in the rendered file. [Layer controls](editor-layers.md) |
+| Resolution, export and copy | Uitvoer, output settings, result check | Confirm the actual MP4 plays with audio. Draft wording remains local to the editor session until explicitly saved elsewhere. [Optional offline review](creative-review.md) |
+| Recovery | Version history, undo and redo, refresh and reopen | Confirm the source and edit revision. Restoring an edit cannot recover missing media. Pending jobs must belong to the correct revision. |
+| Schedule | Meer → Kalender | A verified desktop copy requires the saved file identity and SHA-256. A project's latest export can differ from a published video. Calendar proposals stay local. |
+| Learning | Meer → Resultaten | Use the correct platform, post ID, publication time and observation time. Keep unknown metrics blank. Count only known organic actions after exclusions. |
+
+## Comparing Shorts
+
+Go to **Meer → Resultaten → YouTube Shorts**. Choose **Publicatie koppelen** and enter the actual video link or ID. If the matching render is unavailable, choose **Zonder export**. You can later attach the precise version after reviewing its identity. The same post keeps its history. A loose observation cannot train the edit selector. Older feed-only observations remain in **Archief**.
+
+Use **Vergelijken** to compare videos near 2, 6, 24, 48, 72 or 168 hours after publication. One cumulative observation per video is used at each point. The time tolerance is 10% capped at 3 hours. Rolling analytics reports and public counters have different scopes. Missing comparisons and excluded observations are counted separately.
+
+- **Getoond in Shorts-feed** is an absolute display count. A thumbnail impression is a different metric. [YouTube metric definitions](https://support.google.com/youtube/answer/12942217?co=YOUTUBE._YTVideoType%3Dshorts&hl=en)
+- Count and percentage of views attributed to the Shorts feed measure traffic. A positive percentage establishes some attributed traffic. A rounded zero percent does not establish a zero count. Never back-calculate exposure from either.
+- Inspect stayed-to-watch and depth only when the sample warrants a comparison. Check the real frame at a repeated drop. Compare matched videos with one intended difference. [YouTube Advanced Mode](https://support.google.com/youtube/answer/9717005?hl=en-GB)
+- A change in cadence, topic and opening at the same time cannot identify which one mattered. YouTube prescribes no minimum cadence. [Shorts discovery guidance](https://support.google.com/youtube/answer/11914225?co=YOUTUBE._YTVideoType%3Dshorts&hl=en)
+
+TikTok traffic, notice history, appeals, completion and saves have separate meanings. Check the specific platform message before blaming an opening. A quality check can flag risks and missing evidence but cannot promise distribution. Permissions do not create editorial value by themselves.
+
+## Capture and recovery
+
+Separate watch status, capture, analysis and export. A channel can be watched without an active recording. The target context around a promising moment is roughly 150 seconds on each side when the recording exists. Coverage at startup, at stream end and across outages can be shorter. Keep holes visible. Use the [archive workflow](archive.md) to check for recoverable intervals. A resource budget is a scheduling control, not a hard bandwidth limiter on existing streams.
+
+Before updating an existing installation, take a coherent SQLite backup and preserve adjacent configuration, title assets, locally managed calendar data and original media. Rehearse on an isolated copy without live connections or publishing. Verify active clip identities, source availability, saved versions, trashed state and restart behavior. Fast-forward only after checking the working branch and preserving local work. Leave the existing launcher in place.
+
+## Reproducible checks
+
+Use Node 24 and the locked dependencies. Run `npm test` from a clean checkout with local FFmpeg installed. Separate browser tests require Python Playwright, Microsoft Edge and the project FFmpeg binary. Each creates its own isolated fixture. Never point a test at a user's production database.
+
+- `python test/caption-edit-e2e.py` covers word edits, undo, SQLite reload, preview and render.
+- `python test/shorts-reach-e2e.py` covers a zero-view Short, missing exposure, a traffic share, three widths and a second process.
+- `python test/post-copy-e2e.py` checks platform-specific suggestions, manual text and isolation from publishing actions.
+- `python test/versions-e2e.py`, `python test/comparison-e2e.py`, `python test/live-review-e2e.py` and `python test/montage-e2e.py` exercise separate workflows.
+
+Tests with synthetic sources and controlled failures are repeatable. They do not measure novice comprehension, Internet reliability, platform eligibility, actual audience demand or clip quality on unseen streams.

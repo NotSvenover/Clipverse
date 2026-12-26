@@ -1,5 +1,7 @@
 # CLIPVERSE Studio
 
+Ga naar **Start** om een video te kiezen. De resultaten staan in **Mijn clips**. Zie de [handleiding voor de vernieuwde studio](docs/studio-next.md) voor de editor, lokale exports, de kalender en het vergelijken van Shorts.
+
 ## Bijwerken op Windows
 
 1. Laat taken afronden en sluit de toepassing, inclusief het bijbehorende servervenster.

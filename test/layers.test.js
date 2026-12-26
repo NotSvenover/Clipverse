@@ -129,3 +129,19 @@ test('source gain and fades are separate from insert timing and preview volume',
  c.sourceAudio.mute=true;
  assert.match(compile(c)('anull')[1],/anullsrc/);
 });
+
+test('AAC headroom is applied once at the final gain and does not normalize opted-out source audio',()=>{
+ const {audioPlan,limiter}=require('../lib/finishing');
+ const plan=audioPlan(clip,true);
+ assert.match(plan.filter,/TP=-2:/);
+ assert.ok(plan.filter.endsWith('aresample=48000,'+limiter));
+ assert.deepEqual(plan.codec,['-c:a','aac','-b:a','256k','-ar','48000']);
+ assert.equal(plan.fallback.includes('loudnorm'),false);
+ assert.equal(audioPlan({...clip,preset:'original',normalizeAudio:false},true).filter,'anull');
+ const single=compile({sourceAudio:{volume:.8}})(plan.filter)[1];
+ assert.ok(single.includes('volume=0.8')&&single.endsWith(limiter+'[voice]'));
+ assert.equal(single.split('alimiter=').length,2);
+ const mix=compile({layers:[sound]},()=>({file:__filename,duration:.35}))(plan.filter)[1];
+ assert.ok(mix.endsWith(limiter+'[mix]'));
+ assert.equal(mix.split('alimiter=').length,2);
+});

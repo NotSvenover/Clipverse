@@ -132,7 +132,8 @@
   const event=job.events?.at(-1);
   let start=job.events?.length-1;
   while(start>0&&job.events[start-1].stage===job.stage)start--;
-  const last=seconds(now,job.updated||event?.time||job.started||job.created);
+  const saved=job.updated||event?.time||job.started||job.created;
+  const last=seconds(now,job.readPosition?.at>Date.parse(saved)?new Date(job.readPosition.at).toISOString():saved);
   return {
    elapsed:seconds(active(job)?now:Date.parse(job.updated),job.started||job.created),
    waiting:['waiting','paused'].includes(phase)?seconds(now,job.queuedAt||(!job.started&&job.created)):null,
@@ -154,6 +155,11 @@
   const {elapsed,waiting,stage,last,quiet}=timing(job,now);
   const info=[],notes=[];
   if(job.stage&&job.stage!=='Wachtrij')info.push(job.stage);
+  const position=job.readPosition;
+  if(bucket(job)==='running'&&Number.isFinite(position?.seconds)&&position.total>0){
+   const label=job.stage==='Transcriptie'?'Spraak':'Beeld';
+   info.push(label+' tot '+time(position.seconds)+' van '+time(position.total));
+  }
   if(Number.isFinite(waiting))info.push(time(waiting)+' in de wacht');
   if(Number.isFinite(stage))info.push(time(stage)+' in deze stap');
   if(Number.isFinite(elapsed)&&job.started)info.push(time(elapsed)+' verstreken');

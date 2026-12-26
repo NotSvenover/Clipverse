@@ -136,7 +136,7 @@ const upload=multer({limits:{files:1},storage:{
  _removeFile(req,file,callback){fs.rm(file.path,{force:true},callback);}
 }});
 const queue=[]; let busy=false, transcriber, whisperThreads, wordTimestamps=true;
-function event(job,stage,detail,progress=null){job.stage=stage;job.progress=progress;job.updated=new Date().toISOString();job.events.push({time:job.updated,stage,detail});if(job.events.length>100)job.events.shift();save('job',job);}
+function event(job,stage,detail,progress=null){if(stage!==job.stage)positions.clear(job.id);job.stage=stage;job.progress=progress;job.updated=new Date().toISOString();job.events.push({time:job.updated,stage,detail});if(job.events.length>100)job.events.shift();save('job',job);}
 const ordering=new Map(all('ordering').map(item=>[item.jobId,item]));
 const liveReview=require('./lib/live-review');
 const nextTask=liveReview.scheduler();
@@ -240,6 +240,8 @@ function optionsFor(body={}){
 }
 const breaks=require('./lib/interruptions');
 const activeAnalysis=new Map(), autoRenders=new Map();
+const readProgress=require('./lib/read-progress');
+const positions=readProgress.positions();
 const conflict=(job,c)=>job.breaks?.find(x=>x.confirmed&&breaks.overlap(x,c));
 const describeBreak=x=>x.reason+' ('+x.start.toFixed(1)+'–'+x.end.toFixed(1)+' s)';
 function assessClip(job,c){
@@ -506,15 +508,17 @@ async function analyze(job,source,options,signal){
       stride,span,faces:useFaces,language:options.language,threads:workSettings().cpuThreads,wordTiming:()=>wordTimestamps,voiceRepair
      });
      let visualReuse=0,speechReuse=0,transcriptUntil=Infinity;
+     const readingAt=start=>positions.track(job,'Beeld en audio',start);
+     const lowResolution=start=>readProgress.framesToClock(readingAt(start),64*36);
      async function readFrames(){
      if(cache){
       try{
        const result=await cache.visual(offset,length,async(start,duration)=>{
         if(!useFaces){
-         const raw=await media.run(['-ss',String(start),'-i',source.file,'-t',String(duration),'-vf','fps=1,scale=64:36','-pix_fmt','gray','-f','rawvideo','-an','pipe:1'],undefined,undefined,undefined,signal);
+         const raw=await media.run(['-ss',String(start),'-i',source.file,'-t',String(duration),'-vf','fps=1,scale=64:36','-pix_fmt','gray','-f','rawvideo','-an','pipe:1'],undefined,undefined,undefined,signal,false,lowResolution(start));
          return {frames:raw.data,samples:[]};
         }
-        const inputFrames=await faces.analysisFrames(source.file,source.media,start,duration,signal);
+        const inputFrames=await faces.analysisFrames(source.file,source.media,start,duration,signal,false,readingAt(start));
         const samples=await faces.track(source.file,source.media,start,start+duration,signal,true,1,false,inputFrames);
         return {frames:inputFrames.frames,samples:samples||[]};
        },signal);
@@ -535,10 +539,10 @@ async function analyze(job,source,options,signal){
      }
      let prepared;
      if(!realtime&&faces.available()&&length>=30){
-      try{prepared=await faces.analysisFrames(source.file,source.media,offset,length,signal,realtime)}
+      try{prepared=await faces.analysisFrames(source.file,source.media,offset,length,signal,realtime,realtime?undefined:readingAt(offset))}
       catch(error){signal.throwIfAborted();if(error.code==='CLIPVERSE_STORAGE')throw error}
      }
-     const frames=prepared?{data:prepared.frames}:await media.run([...input,'-vf','fps=1,scale=64:36','-pix_fmt','gray','-f','rawvideo','-an','pipe:1'],undefined,undefined,undefined,signal);
+     const frames=prepared?{data:prepared.frames}:await media.run([...input,'-vf','fps=1,scale=64:36','-pix_fmt','gray','-f','rawvideo','-an','pipe:1'],undefined,undefined,undefined,signal,false,realtime?undefined:lowResolution(offset));
      return {prepared,frames};
      }
      const reading=readFrames();
@@ -559,7 +563,8 @@ async function analyze(job,source,options,signal){
         const decode=(input,progress)=>realtime?
          liveAnalysis.scan(input,options.language,workSettings().cpuThreads,signal):
          transcribe(input,job,options.language,notes,false,signal,progress);
-        const first=await decode(audio,onWindow);
+        const report=positions.track(job,'Transcriptie',offset+freshFrom);
+        const first=await decode(audio,at=>{onWindow?.(at);report?.(at/16000)});
         if(!voices?.length||workSettings().mode==='eco')return first;
         try{
          const result=await require('./lib/speech-gaps').restore({
@@ -830,7 +835,7 @@ async function analyze(job,source,options,signal){
   job.highlights=job.clipIds.length;
   job.status='done';event(job,job.highlights?'Gereed':'Geen bruikbare clips',job.clipIds.length+' clips · '+checkpoint.transcriptCount+' transcriptsegmenten.',100);
  }catch(error){finishError(job,error,signal);}
- finally{activeAnalysis.delete(job.id);}
+ finally{positions.clear(job.id);activeAnalysis.delete(job.id);}
 }
 async function waitForStorage(job,signal, pause=true){
  while(true){
@@ -1268,7 +1273,7 @@ app.get('/api/jobs/:id/history',(req,res)=>{
 app.get('/api/state',(req,res)=>{
  const status=require('./lib/queue-state');
  const compact=req.get('X-CV-Layout')==='compact';
- if(status.conditional(req,res,{db,queue,monitors,liveAudience,radarState,storageEpoch:disk.epoch})){
+ if(status.conditional(req,res,{db,queue,monitors,liveAudience,radarState,storageEpoch:disk.epoch,readEpoch:positions.generation})){
   return res.json({unchanged:true,network:resources.network?.snapshot()});
  }
  const index=compact?require('./lib/state-index').create(db):null;
@@ -1276,6 +1281,7 @@ app.get('/api/state',(req,res)=>{
  const records=index?index.list:all;
  const storage=compact?disk.overview():disk.snapshot(true);
  const jobs=records('job').sort(newest);
+ positions.attach(jobs);
  status.annotate(jobs,queue,ordering,nextTask.preview(queue,ordering,activeAnalysis),id=>{
   const file=get(id,'source')?.file;
   return Boolean(file&&fs.existsSync(file));

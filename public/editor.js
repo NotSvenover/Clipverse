@@ -1663,10 +1663,102 @@ async function togglePlayback(){
  try{await el.play();}catch(problem){$('#previewStatus').textContent=problem.message;}
 }
 $('#togglePlay').onclick=togglePlayback;
+let frameSteps;
+function cancelFrameSteps(){
+ frameSteps?.controller.abort();
+ frameSteps=null;
+}
+function sameStepView(job){
+ return job&&frameSteps===job&&current===job.entry&&mode===job.mode&&activeDraft()===job.doc&&
+  currentClip()?.id===job.entry.id&&
+  job.el.paused&&job.el.src===job.src&&Math.abs(job.el.currentTime-job.base)<1e-6;
+}
+for(const el of [video,rendered]){
+ for(const name of ['emptied','play','seeking'])el.addEventListener(name,()=>{
+  if(frameSteps?.el===el&&(name!=='seeking'||!sameStepView(frameSteps)))cancelFrameSteps();
+ });
+}
+window.addEventListener('hashchange',cancelFrameSteps);
+$('#previewModes').addEventListener('click',cancelFrameSteps);
+async function stepTimes(job,at){
+ const cached=job.cache.find(row=>at>=row.from&&at<=row.through);
+ if(cached)return cached.times;
+ const result=await api(job.url+'&at='+at,{signal:job.controller.signal});
+ job.cache.unshift(result);
+ if(job.cache.length>3)job.cache.pop();
+ return result.times;
+}
+async function adjacentFrame(job,at,direction){
+ const parts=job.parts;
+ const last=async part=>{
+  if(!part)return at;
+  const times=await stepTimes(job,Math.max(part.start,part.end-.000001));
+  return Math.max(part.start,times.findLast(t=>t<part.end)??part.start);
+ };
+ const index=parts.findIndex(p=>p.start<=at&&at<p.end);
+ if(index<0){
+  const end=parts.findIndex(p=>Math.abs(p.end-at)<1e-6);
+  if(end>=0)return direction>0?parts[end+1]?.start??at:last(parts[end]);
+  // A manual scrub may be in excluded footage. Enter the closest kept
+  // range in the requested direction, then follow montage order.
+  const sorted=[...parts].sort((a,b)=>a.start-b.start);
+  return direction>0?sorted.find(p=>p.start>at)?.start??at:last(sorted.findLast(p=>p.end<at));
+ }
+ const part=parts[index],times=await stepTimes(job,at);
+ const frame=times.findLastIndex(time=>time<=at+.0000005);
+ if(direction>0){
+  const next=times[frame+1];
+  return next<part.end?next:parts[index+1]?.start??at;
+ }
+ if(frame===0&&times[0]>part.start)return last({start:part.start,end:times[0]});
+ if(times[frame]>part.start)return Math.max(part.start,times[frame-1]);
+ return last(parts[index-1]);
+}
+async function drainFrameSteps(job){
+ job.busy=true;
+ try{
+  let target=job.base;
+  while(job.queue.length){
+   target=await adjacentFrame(job,target,job.queue.shift());
+   if(!sameStepView(job))return;
+  }
+  if(target===job.base)return;
+  if(job.el===video){
+   seek(target);
+   if(mode==='edit'&&playingPart>=0&&selectedPart!==playingPart){
+    selectedPart=playingPart;paintTimeline();
+   }
+  }else job.el.currentTime=target;
+  job.base=job.el.currentTime;
+ }catch(problem){
+  if(sameStepView(job)){
+   $('#previewStatus').textContent=problem.message;
+   cancelFrameSteps();
+  }
+ }finally{job.busy=false}
+}
 function step(direction){
  if(!current)return;
- const el=player(),fps=(mode==='proof'?currentClip()?.preview?.media?.fps:mode==='export'?currentClip()?.export?.media?.fps:srcInfo()?.fps)||30;el.pause();
- el.currentTime=clamp(el.currentTime+direction/fps,0,Number.isFinite(el.duration)?el.duration:srcInfo().duration);
+ const el=player(),clip=currentClip();
+ if(!clip||!Number.isFinite(el.duration)||!el.src)return;
+ el.pause();cancelListen();
+ if(!sameStepView(frameSteps)){
+  cancelFrameSteps();
+  const params=new URL(el.src).searchParams;
+  const view=el===rendered?(mode==='proof'?'preview':'export'):params.get('browser')==='1'?'browser':'source';
+  const query=new URLSearchParams({view});
+  if(el===rendered){
+   const asset=clip[view];
+   if(!asset||params.get('v')!==String(asset.revision))return;
+   query.set('v',asset.revision);query.set('artifact',asset.artifact??'');
+  }
+  const doc=activeDraft();
+  frameSteps={entry:current,mode,doc,el,src:el.src,base:el.currentTime,controller:new AbortController(),
+   url:'/api/clips/'+clip.id+'/frame-times?'+query,cache:[],queue:[],
+   parts:mode==='edit'?cvCut.runs(doc.segments):[{start:0,end:el.duration}]};
+ }
+ frameSteps.queue.push(direction);
+ if(!frameSteps.busy)return drainFrameSteps(frameSteps);
 }
 $('#stepBack').onclick=()=>step(-1);
 $('#stepNext').onclick=()=>step(1);

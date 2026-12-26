@@ -2510,6 +2510,33 @@ app.get('/api/cinematic/renders/:id/:asset',(req,res)=>{
  if(req.params.asset==='download')return res.download(file,'CLIPVERSE-Cinematic.mp4');
  res.type('mp4').sendFile(file);
 });
+app.get('/api/clips/:id/frame-times',async(req,res)=>{
+ const clip=get(req.params.id,'clip'),{view,v,artifact}=req.query;
+ if(!clip||clip.trashedAt)return res.sendStatus(404);
+ const source=get(clip.sourceId,'source');
+ let file,duration;
+ if(view==='source'||view==='browser'){
+  if(!source)return res.sendStatus(404);
+  file=view==='browser'?browserFile(source.id):source.file;
+  duration=source.media?.duration;
+ }else if(view==='preview'||view==='export'){
+  const asset=clip[view];
+  if(!asset||view==='preview'&&asset.revision!==clip.revision||v!==String(asset.revision)||
+     artifact!==(asset.artifact??''))return res.status(409).json({error:'De weergave is gewijzigd. Open de video opnieuw.'});
+  file=path.join(DATA,'exports',asset.file);
+  duration=asset.media?.duration??asset.duration;
+ }else return res.sendStatus(400);
+ const at=Number(req.query.at);
+ if(!Number.isFinite(at)||at<0||!Number.isFinite(duration)||at>duration+.1)return res.sendStatus(400);
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),4000);
+ res.on('close',()=>controller.abort());
+ try{
+  const result=await require('./lib/frame-times').frameTimes(file,at,duration,controller.signal);
+  if(!res.destroyed)res.set('Cache-Control','no-store').json(result);
+ }catch{
+  if(!res.destroyed)res.status(422).json({error:'Kan de beeldtijd niet bepalen. Controleer of de video beschikbaar is.'});
+ }finally{clearTimeout(timeout)}
+});
 app.get('/api/sources/:id/frame',(req,res,next)=>{
  const source=get(req.params.id,'source'),at=Number(req.query.at);
  if(!source)return res.sendStatus(404);

@@ -104,7 +104,7 @@
   const rows=(id,lines,empty)=>{const box=el(id);box.textContent=lines.length?'':empty;
    for(const s of lines){const p=document.createElement('p');p.textContent=s;box.append(p)}};
   rows('trendItems',data.topics.filter(x=>!x.manual).slice(0,6).map(x=>x.creator+' · '+x.title+' · '+x.rate+' views/u '+(x.measured?'gemeten':'geschat')),'Geen recente trends gevonden.');
-  rows('metrics5',data.results.map(x=>[x.title||x.video,x.platform,x.hour+' u',x.error||[x.views+' views',(x.likes??'–')+' likes',(x.comments??'–')+' reacties',(x.saves??'–')+' bewaard',(x.organic??'–')+' gedeeld'].join(' · ')].join(' · ')),'Nog geen meetmomenten. Een streepje betekent dat een getal ontbreekt.');
+  rows('metrics5',data.results.map(x=>[x.title||x.video,x.platform,x.hour+' u'+(x.restriction?' · melding in geschiedenis':''),x.error||[x.views+' views',(x.likes??'–')+' likes',(x.comments??'–')+' reacties',(x.saves??'–')+' bewaard',(x.shares??'–')+' × gedeeld (totaal)'].join(' · ')].join(' · ')),'Nog geen meetmomenten. Een streepje betekent dat een getal ontbreekt.');
  }
  function bind(id,status,fn){
   el(id).onclick=async()=>{el(id).disabled=true;

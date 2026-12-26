@@ -341,8 +341,8 @@ function comedyPicks(source,events,hits,existing,batch=false,ranking,mixed=false
  if(batch){
   const pool=require('./lib/comedy-four').select(source,rows,hits,existing,model);
   pool.push(...extra);
-  const {topics,learn}=ranking||five.context();
-  return require('./lib/selection-five').rank(discourse.guard(pool,discourse.boundaries(rows)),source,topics,learn);
+  const {topics}=ranking||five.context();
+  return require('./lib/selection-five').rank(discourse.guard(pool,discourse.boundaries(rows)),source,topics);
  }
  const picks=require('./lib/comedy-picks').comedyPicks(source,events,hits,existing,events.length?[]:localLines(source),model);
  return extra.length?discourse.guard([...picks,...extra],discourse.boundaries(rows)).sort((a,b)=>b.score-a.score):picks;
@@ -911,9 +911,9 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
  }
  let accepted=[];
  if(live&&options.fastLive){
-  const {topics,learn}=five.context();
+  const {topics}=five.context();
   const votes=all('clip').filter(c=>c.editorialFeedback?.momentVerdict);
-  candidates=trace.retain(candidates,require('./lib/selection-five').rank(candidates,source,topics,learn,true,votes),'live_rank');
+  candidates=trace.retain(candidates,require('./lib/selection-five').rank(candidates,source,topics,{live:true,votes}),'live_rank');
   limit=1;
  }
  for(const candidate of candidates.sort((a,b)=>b.score-a.score)){

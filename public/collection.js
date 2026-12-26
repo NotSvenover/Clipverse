@@ -47,7 +47,7 @@
      ${media?.width&&media?.height?'<p>'+esc(media.width)+' × '+esc(media.height)+' · '+esc(clip.export.layout)+'</p>':''}
      ${clip.score==null?'':'<p>Selectiescore '+esc(clip.score)+'/100</p>'}
      <p>${esc(clip.explanation||clip.comedyReason||'')}</p>
-     ${clip.selection5?'<p>Opening '+esc(clip.selection5.opening)+' · gesprekswaarde '+esc(clip.selection5.conversation)+' · leerbonus '+esc(clip.selection5.learned)+'</p>':''}
+     ${clip.selection5?'<p>Opening '+esc(clip.selection5.opening)+' · gesprekswaarde '+esc(clip.selection5.conversation)+(clip.selection5.preference?' · eigen voorkeur '+esc(clip.selection5.preference):'')+'</p>':''}
      <div class="actions">${vote}</div>
      ${clip.reviewVersion===4?'<p>Wending op '+time(clip.peak-clip.start)+' · '+esc(clip.turnEvidence)+'</p>'+(clip.preference?'<p>Je eerdere beoordeling · '+esc(clip.preference)+' punten</p>':''):
       clip.components?reasons(clip)+'<dl><dt>Audioverandering</dt><dd>'+esc(clip.components.audioChange??'—')+'</dd><dt>Beeldverandering</dt><dd>'+esc(clip.components.visualChange)+'</dd><dt>Transcriptgelijkenis</dt><dd>'+esc(clip.components.semanticSimilarity??'—')+'</dd></dl>':''}

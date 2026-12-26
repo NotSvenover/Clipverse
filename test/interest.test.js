@@ -7,7 +7,7 @@ const lines=(...rows)=>rows.map((text,i)=>({text,start:3*i,end:3*i+2}));
 const quiz=lines('Name a US state.',"I'm going with North Dakota.",'One in a krillion!','No way, how did I get that?','Next question');
 const source={creator:'Test',id:'a',media:{duration:90}};
 test('play along survives live ranking without laughter and ends before next prompt',()=>{
- const picks=rank(detect(quiz,90),source,[],{},true);
+ const picks=rank(detect(quiz,90),source,[],{live:true});
  assert.equal(picks.length,1);
  assert.equal(picks[0].hook,quiz[0].text);
  assert.equal(picks[0].end,11.55);

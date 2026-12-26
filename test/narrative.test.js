@@ -33,7 +33,7 @@ test('named reveal keeps attempt, transcript gap, correction and delayed callbac
  assert.ok(p.narrative.warnings.some(w=>w.includes('pauze')));
  assert.ok(p.narrative.chat&&p.narrative.laughter);
  assert.equal(qualify(p),p);
- assert.equal(rank([{...p,captions:rows}],{},[],{},true).length,1);
+ assert.equal(rank([{...p,captions:rows}],{},[],{live:true}).length,1);
 });
 
 test('a rule followed by a choice remains open until decision and response, even over one minute',()=>{

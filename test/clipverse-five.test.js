@@ -2,7 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const live=require('../lib/live-five');
 const {tiktok,due}=require('../lib/five');
-const {features,rank,topics,weights}=require('../lib/selection-five');
+const {features,rank,topics}=require('../lib/selection-five');
 const H=3600000;
 test('fast screening ignores one spike, accepts a laugh cluster or a chat peak',()=>{
  const audio=new Float32Array(160000);
@@ -51,19 +51,38 @@ test('topic boost requires matching context and never rescues a missing reaction
  assert.ok(best.openingTrimmed&&features(best).strong);assert.equal(best.end,10);
  assert.equal(item.start,0);
 });
-test('compare at 24 hours within one platform and subtract private shares',()=>{
+test('Public 24h counters never replace the verified platform-specific decision history',()=>{
  const clips=Array.from({length:6},(_,id)=>({id,kind:id<3?'a':'b'}));
- const data=clips.map(({id})=>({clip:id,platform:'tiktok',hour:24,views:500,likes:10,comments:0,saves:0,shares:id<3?10:0,ownShares:id<3?10:0}));
- assert.deepEqual(weights(data,clips),{a:0,b:0});
- assert.deepEqual(weights(data.slice(1),clips),{});
- assert.deepEqual(weights(data.map(r=>({...r,ownShares:0})),clips),{a:2,b:-2});
+ const data=clips.map(({id})=>({video:'v'+id,clip:id,platform:'tiktok',hour:24,views:500,likes:10,comments:0,saves:0,shares:id<3?10:0}));
+ const history=[{video:'v0',platform:'tiktok',snapshots:[{at:'2025-01-02',eligibility:'restricted'}]}];
+ const handlers={},api={get:(p,f)=>handlers[p]=f,post:()=>{}};
+ const all=k=>({clip:clips,post5:data,evidence:history,growth:[]})[k]||[];
+ const system=require('../lib/five').register(api,{get:()=>null,all,enabled:false,DATA:__dirname});
+ const before=system.context();
+ assert.deepEqual(before,{topics:[]});
+ let report;
+ handlers['/api/five']({},{json:x=>report=x});
+ assert.equal(report.results[0].restriction,true);
+ assert.equal(report.results[1].restriction,false);
+ assert.equal(report.results[1].shares,10);
+ assert.equal(report.results[1].organic,undefined);
+ data.forEach(r=>{r.shares=100;r.likes=200});
+ assert.deepEqual(system.context(),before);
+ const o={kind:'a',score:85,start:0,end:10,peak:5,turnEvidence:'The deck disappeared',shareReason:'The gamble failed.',replyEvidence:'I lost the bet!',captions:[{text:'Can you pick a card?',start:0,end:3},{text:'No way',start:5,end:7}]};
+ const [plain]=rank([o],{},[]);
+ assert.ok(plain);
+ assert.deepEqual(rank([o],{},[],{a:5})[0],plain);
+ const [voted]=rank([o],{},[],{live:true,votes:[{kind:'a',sourceId:'one',editorialFeedback:{momentVerdict:'keep'}},{kind:'a',sourceId:'one',editorialFeedback:{momentVerdict:'keep'}}]});
+ assert.equal(voted.selection5.preference,1);
+ const [mixed]=rank([o],{},[],{live:true,votes:['keep','reject','keep'].map(momentVerdict=>({kind:'a',sourceId:'one',editorialFeedback:{momentVerdict}}))});
+ assert.equal(mixed.selection5.preference,0);
 });
 
 test('live rejects everyday answers and loud sales chatter, preserves jokes and real challenges',()=>{
  const pick={start:0,end:10,peak:5,score:97,components:{responseSignal:true,audioChange:95,visualChange:80},comedyReason:'Vraag met hoorbare reactie'};
  function count(text,extra={}){
   const captions=text.map((text,i)=>({start:i*3,end:i*3+2,text}));
-  return rank([{...pick,captions,...extra}],{},[],{},true).length;
+  return rank([{...pick,captions,...extra}],{},[],{live:true}).length;
  }
  assert.equal(count(['Can I get a selfie?','Sure.','Oh my god.'],{storyArc:true}),0);
  assert.equal(count(['Can you sign it?','Here you go.','Have a great day.']),0);

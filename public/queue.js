@@ -141,10 +141,11 @@
    last,quiet:phase==='running'&&last>=300
   };
  }
+ const matchesKind=(job,kind)=>kind==='all'||(kind==='output' ? output(job) : !output(job));
  function group(jobs,kind='all'){
   const groups={running:[],waiting:[],paused:[],failed:[],finished:[]};
   for(const job of jobs){
-   if(kind==='output'&&!output(job)||kind==='analysis'&&output(job))continue;
+   if(!matchesKind(job,kind))continue;
    groups[bucket(job)].push(job);
   }
   groups.waiting.sort((a,b)=>(a.queuePosition??Infinity)-(b.queuePosition??Infinity));
@@ -247,7 +248,7 @@
  }
 
  function view({$,esc,time,when,update,exported,api}){
-  let state,kind='all',limits={},stale,ageTimer;
+  let state,kind='all',limits={},stale,ageTimer,arrival,arrivalAt;
   const context={esc,time,when,exported};
   const noticeBox=$('#queueNotice'),list=$('#allJobs');
   $('#error').after(noticeBox);
@@ -295,6 +296,7 @@
   // An unchanged revision should not replace buttons, scroll positions or
   // open event history just to advance elapsed time.
   function tick(){
+   if(arrival&&Date.now()-arrivalAt>=12000)draw();
    if(!context.pending?.size)return;
    const now=stale?.lastGood??Date.now();
    for(const node of document.querySelectorAll('.cvTask[data-task]')){
@@ -322,26 +324,58 @@
    controls(document);
    return true;
   }
+  function chooseKind(next){
+   kind=next;limits={};arrival=null;
+   for(const el of $('#queueKinds').querySelectorAll('button'))el.setAttribute('aria-pressed',String(el.dataset.kind===kind));
+  }
+  function openTask(job){
+   if(!matchesKind(job,kind))chooseKind('all');
+   arrival=job.id;
+   arrivalAt=Date.now();
+   location.hash='queue';
+  }
   function draw(){
-   if(location.hash!=='#queue'||!state)return;
+   if(location.hash!=='#queue'){arrival=null;return;}
+   if(!state)return;
    const groups=group(state.jobs,kind);
    const count=groups.running.length+groups.waiting.length+groups.paused.length;
-   const summary=(stale?'Laatst bekende stand · ':'')+(count?count+(count===1?' open taak':' open taken'):'Geen taken actief');
+   const waitingForSnapshot=arrival&&!state.jobs.some(job=>job.id===arrival);
+   const delayed=waitingForSnapshot&&Date.now()-arrivalAt>=12000;
+   const summary=(stale?'Laatst bekende stand · ':'')+(delayed?'Taak aangemaakt. De status ontbreekt nog. Controleer de verbinding.':
+    waitingForSnapshot?'Nieuwe taak ophalen…':count?count+(count===1?' open taak':' open taken'):'Geen taken actief');
+   // Once the owner has moved on, a late response must not steal focus.
+   if(delayed)arrival=null;
    if($('#queueSummary').textContent!==summary)$('#queueSummary').textContent=summary;
    const html=[];
    for(const [phase,jobs] of Object.entries(groups)){
     if(!jobs.length)continue;
-    const limit=limits[phase]||(phase==='failed'?3:10);
+    let limit=limits[phase]||(phase==='failed'?3:10);
+    if(arrival){
+     const position=jobs.findIndex(job=>job.id===arrival)+1;
+     if(position>limit)limits[phase]=limit=position;
+    }
     const more=jobs.length>limit?'<button type="button" class="cvMore" data-more="'+phase+'">Meer tonen ('+(jobs.length-limit)+')</button>':'';
     html.push('<section class="cvQueueGroup"><h2>'+groupName[phase]+' <small>'+jobs.length+'</small></h2>'+
      jobs.slice(0,limit).map(jobCard).join('')+more+'</section>');
    }
    const focus=document.activeElement,task=focus?.closest('[data-task]');
    const index=task?[...task.querySelectorAll('button,a,summary')].indexOf(focus):-1;
-   update('#allJobs',html.join('')||'<div class="cvQueueEmpty"><h2>Nog geen taken</h2><p>Kies een video om een clip te maken.</p><a href="#home">Kies een video</a></div>');
+   update('#allJobs',html.join('')||(waitingForSnapshot?'':'<div class="cvQueueEmpty"><h2>Nog geen taken</h2><p>Kies een video om een clip te maken.</p><a href="#home">Kies een video</a></div>'));
    controls(list);
+   // The hash change and the first snapshot containing the job can arrive in either order.
+   if(arrival&&!$('#queue').hidden){
+    const row=[...list.querySelectorAll('[data-task]')].find(el=>el.dataset.task===arrival);
+    if(row){
+     arrival=null;
+     row.tabIndex=-1;
+     row.focus({preventScroll:true});
+     row.scrollIntoView({block:'nearest'});
+     return;
+    }
+   }
    if(!focus?.isConnected){
     const row=task&&[...list.querySelectorAll('[data-task]')].find(el=>el.dataset.task===task.dataset.task);
+    if(row&&focus===task){row.tabIndex=-1;row.focus({preventScroll:true});return;}
     const target=row?.querySelectorAll('button,a,summary')[index]||[...list.querySelectorAll('[data-more]')].find(el=>el.dataset.more===focus?.dataset.more);
     target?.focus({preventScroll:true});
    }
@@ -368,8 +402,7 @@
   $('#queueKinds').addEventListener('click',event=>{
    const button=event.target.closest('[data-kind]');
    if(!button)return;
-   kind=button.dataset.kind;limits={};
-   for(const el of $('#queueKinds').querySelectorAll('button'))el.setAttribute('aria-pressed',String(el===button));
+   chooseKind(button.dataset.kind);
    draw();
   });
   document.addEventListener('click',event=>{
@@ -387,7 +420,7 @@
    if(data.queueRound)window.clipLibrary.open({roundId:data.queueRound});
   });
   window.addEventListener('hashchange',draw);
-  return {accept,draw,tick,jobCard,notice,lock};
+  return {accept,draw,tick,jobCard,notice,lock,openTask};
  }
  const queue={view,request,synchronizer,readState,delay,timing,progress,group,card,bucket,diagnostic};
  if(typeof module!=='undefined'&&module.exports)module.exports=queue;

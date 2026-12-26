@@ -1841,11 +1841,20 @@ document.addEventListener('click',async event=>{
   await post('/api/clips/'+data.recut+'/recut',{});
   location.hash='queue';
  };
- if(data.duplicate)action=async()=>{
-  const entry=drafts.get(data.duplicate);
-  if(entry&&(entry.dirty||entry.pending)&&!await saveDraft(entry))throw Error('Sla het concept eerst op.');
-  return post('/api/clips/'+data.duplicate+'/duplicate',{});
- };
+ if(data.duplicate){
+  const origin=location.hash;
+  button.disabled=true;
+  try{
+   const entry=drafts.get(data.duplicate);
+   if(entry&&(entry.dirty||entry.pending)&&!await saveDraft(entry))throw Error('Sla het concept eerst op.');
+   const copy=await post('/api/clips/'+data.duplicate+'/duplicate',{});
+   await refresh();
+   if(location.hash!==origin)return;
+   if(!state.clips.some(c=>c.id===copy.id))throw Error('De kopie is gemaakt. Ververs Mijn clips om de kopie te openen.');
+   studioOpen(copy.id);
+  }catch(problem){error(problem);}finally{button.disabled=false;}
+  return;
+ }
  if(data.rename){
   const title=prompt('Nieuwe cliptitel',state.clips.find(c=>c.id===data.rename)?.title||'');
   if(title?.trim())action=()=>post('/api/clips/'+data.rename+'/rename',{title});

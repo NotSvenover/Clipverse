@@ -275,7 +275,9 @@ $('#createSet').onclick=event=>submit(event,async()=>{
  try{
   const invalid=$('#options input:invalid');
   if(invalid){$('#prepareOptions').open=true;invalid.reportValidity();return}
-  await post('/api/sources/'+prepared+'/analyze',options());$('#originVideo').pause();location.hash='queue';
+  const job=await post('/api/sources/'+prepared+'/analyze',options());
+  $('#originVideo').pause();
+  queueView.openTask(job);
  }
  finally{button.disabled=false;}
 });

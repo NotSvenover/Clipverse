@@ -79,3 +79,19 @@ test('a short last syllable can linger in silence, never into another word or ov
  assert.equal(both.find(r=>r.text.includes('GO.')).from,.96);
  assert.ok(both.filter(r=>r.from<.96).every(r=>!r.text.includes('GO.')));
 });
+
+test('punctuation is a hard break for automatic CLAUGH captions even when a question wraps',()=>{
+ const {captionsFor,claughCaptions}=require('../lib/short-captions');
+ const text='Did you see how it landed? Try again.';
+ const words=text.split(' ').map((text,i)=>({text,start:i*.3,end:(i+1)*.3}));
+ const clip={...claughCaptions,start:0,end:3,preset:'viral-streamer',layout:'blur'};
+ function captions(line=words){
+  return captionsFor({...clip,captions:[{start:0,end:2.5,text,timing:'aligned',words:line}]}).preview.map(e=>e.text.replace(/\{[^}]*\}/g,'').replace(/\\N/g,' '));
+ }
+ const result=captions();
+ assert.ok(result.includes('TRY AGAIN.'));
+ assert.ok(result.every(x=>!x.includes('? TRY')));
+ const shorter=words.filter((_,i)=>i!==1).map(w=>({...w}));
+ const other=captionsFor({...clip,captions:[{start:0,end:2.5,text:shorter.map(w=>w.text).join(' '),timing:'aligned',words:shorter}]}).preview;
+ assert.ok(other.every(e=>!e.text.includes('LANDED? TRY')));
+});

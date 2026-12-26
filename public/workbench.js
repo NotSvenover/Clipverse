@@ -108,7 +108,7 @@
  const adjust=disclose('Timing en taal');
  const raw=field('eraseSubtitles')?.closest('details');
  for(const el of [...caption.children]){
-  if(el.tagName==='SUMMARY'||el.matches('#addCaption,#captionList'))continue;
+  if(el.tagName==='SUMMARY'||el.matches('#addCaption,#captionList,#captionGaps'))continue;
   if(el.contains(field('cutawayExtra'))||el.contains(field('hideCutaway')))group('layers',el);
   else if(el.matches('#syncWords,#retryCaptions,#captionRetryStatus')||el.querySelector('#captionTranslate,#captionLanguage'))adjust.append(el);
   else if(el!==raw)formatting.append(el);

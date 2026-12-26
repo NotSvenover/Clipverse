@@ -697,6 +697,7 @@ function paintEditor(rebuildCaptions=true){
  inspector.querySelector('[data-setting=hookAccent]').closest('label').hidden=['story','card'].includes(doc.titleStyle);
  if(srcInfo())paintTimeline();
  if(rebuildCaptions)paintCaptions();
+ else if(!gapJump.hidden||doc.captions.some(c=>c.gapAfter))paintGapChecks();
  status();drawFrame();
 }
 for(const el of settings){
@@ -825,12 +826,42 @@ function refreshCueControls(row,cue,index){
  details.querySelector('summary').innerHTML=cueSummary(cue);
  details.querySelector('.cueFields').innerHTML=details.open?wordControls(cue,index):'';
 }
+function paintGapChecks(){
+ const doc=activeDraft(),list=$('#captionList');
+ const jump=$('#captionGaps');
+ if(!doc||!list||!jump)return;
+ let count=0;
+ doc.captions.forEach((cue,i)=>{
+  if(!cue.gapAfter&&jump.hidden)return;
+  const panel=list.children[i]?.querySelector('.cueGap');
+  if(!panel)return;
+  const span=clipverseCaptions.speechGap(doc.captions,i,doc.segments);
+  panel.hidden=!span;
+  if(!span)return;
+  panel.querySelector('small').textContent='Bron '+span.start.toFixed(2)+' – '+span.end.toFixed(2)+' s';
+  count++;
+ });
+ jump.hidden=!count;
+ jump.textContent=count===1?'Mogelijk ontbreekt een zin · Bekijk':count+' stukjes om te beluisteren';
+}
+function gapControls(i){
+ return '<div class="cueGap" data-gap="'+i+'" hidden><strong>Hoor je hier nog iets?</strong><small></small>'+
+  '<div><button type="button" data-check-gap="play">Luister</button>'+
+  '<button type="button" data-check-gap="skip">Klopt zo</button></div>'+
+  '<label>Ontbrekende tekst<input type="text" maxlength="240" placeholder="Wat hoor je?"></label>'+
+  '<button type="button" data-check-gap="add">Zin invoegen</button></div>';
+}
+const gapJump=document.createElement('button');
+gapJump.id='captionGaps';gapJump.type='button';gapJump.hidden=true;
+$('#captionList').before(gapJump);
+gapJump.onclick=()=>$('#captionList .cueGap:not([hidden]) [data-check-gap="play"]')?.focus();
 function paintCaptions(){
  const list=$('#captionList'),doc=activeDraft();
  list.innerHTML=doc.captions.map((cue,i)=>'<div class="cue"><div class="cueActions"><button type="button" class="cueTime" data-cue-seek="'+i+'">'+cue.start.toFixed(2)+' s</button>'+cuePlay(i)+'</div>'+
   '<button type="button" data-cue-remove="'+i+'" aria-label="Verwijder zin">×</button>'+cueBounds(cue,' data-cue="'+i+'"')+
   '<textarea rows="2" maxlength="2000" aria-label="Zin" data-cue="'+i+'" data-field="text">'+esc(cue.text)+'</textarea>'+
-  '<details data-cue-options="'+i+'"><summary>'+cueSummary(cue)+'</summary><div class="cueFields"></div></details></div>').join('');
+  '<details data-cue-options="'+i+'"><summary>'+cueSummary(cue)+'</summary><div class="cueFields"></div></details>'+(cue.gapAfter?gapControls(i):'')+'</div>').join('');
+ paintGapChecks();
 }
 // A long transcript can contain thousands of words. Build only opened rows.
 $('#captionList').addEventListener('toggle',event=>{
@@ -840,6 +871,26 @@ $('#captionList').addEventListener('toggle',event=>{
  if(item)refreshCueControls(event.target.closest('.cue'),item,index);
 },true);
 $('#captionList').addEventListener('click',event=>{
+ const action=event.target.dataset.checkGap;
+ if(action){
+  const panel=event.target.closest('.cueGap'),index=Number(panel.dataset.gap);
+  const doc=activeDraft();
+  const gap=clipverseCaptions.speechGap(doc.captions,index,doc.segments);
+  if(!gap){paintGapChecks();return}
+  if(action==='play'){listenToCaption(gap,event.target);return}
+  const input=panel.querySelector('input');
+  const next=clipverseCaptions.resolveGap(doc.captions,index,doc.segments,action==='skip'?null:input.value);
+  if(!next){
+   input.setCustomValidity(!input.value.trim()?'Vul eerst de ontbrekende woorden in.':'Er passen maximaal 500 zinnen in een clip.');
+   input.reportValidity();
+   return;
+  }
+  editDoc(d=>{d.captions=next});
+  paintCaptions();
+  if(action==='add')seek(gap.start);
+  $('#captionList textarea[data-cue="'+(action==='add'?index+1:index)+'"]')?.focus();
+  return;
+ }
  const listen=event.target.dataset.listen;
  if(listen!==undefined){
   const cue=activeDraft()?.captions[listen],word=event.target.dataset.listenWord;
@@ -883,6 +934,7 @@ function editCue(event){
  }
  event.target.setCustomValidity('');
  editDoc(doc=>{doc.captions[cue]=next;});
+ paintGapChecks();
  const row=event.target.closest('.cue');
  if(field==='speaker'){
   row.querySelector('summary').innerHTML=cueSummary(next);
@@ -1704,7 +1756,7 @@ function refreshBrowser(){
   video.pause();rendered.pause();waveRequest?.controller.abort();waveRequest=null;current=null;$('#shortFromDraft').hidden=true;$('#studioSettings').disabled=true;$('#studioTitle').textContent='Kies een clip om te beginnen';
   delete video.dataset.loadId;video.removeAttribute('src');video.load();rendered.removeAttribute('src');rendered.load();ctx.clearRect(0,0,540,960);
   for(const id of ['rulerTrack','filmTrack','segmentTrack','subtitleTrack','markerTrack'])update('#'+id,'');
-  $('#sourceBounds').textContent='';$('#captionList').replaceChildren();$('#waveTrack').getContext('2d').clearRect(0,0,960,44);
+  $('#sourceBounds').textContent='';$('#captionList').replaceChildren();gapJump.hidden=true;$('#waveTrack').getContext('2d').clearRect(0,0,960,44);
  }
  if(clip){
   $('#studioTitle').textContent=clip.title;

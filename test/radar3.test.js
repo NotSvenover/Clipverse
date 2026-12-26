@@ -71,3 +71,30 @@ test('adaptive timing keeps an active challenge through guesses and avoids paddi
  const short=chooseBounds(12,cues.slice(1,6),80,60,levels,levels,'story',2);
  assert.ok(short&&short.end-short.start>=12&&short.end-short.start<25);
 });
+
+test('joint scene read preserves face and header clocks with one decoder',async t=>{
+ const fs=require('node:fs/promises'),path=require('node:path');
+ const media=require('../lib/media'),faces=require('../lib/faces');
+ try{await fs.access(media.ffmpeg)}catch{return t.skip('Local FFmpeg is unavailable')}
+ const dir=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'clipverse-layout-'));
+ const file=path.join(dir,'sample.mp4');
+ try{
+  await media.run(['-f','lavfi','-i','testsrc2=size=480x270:rate=30:duration=5','-threads','1',file],undefined,undefined,undefined,undefined,true);
+  const info={width:480,height:270};
+  assert.equal(faces.sceneFrames(file,info,0,999,undefined,true),null);
+  for(const wide of [false,true]){
+   const x=await faces.sceneFrames(file,info,.34,3.8,undefined,wide);
+   assert.equal(x.fps,5);
+   for(const [filter,format,expected] of [
+    ['fps='+(wide?2:1)+',scale=320:180','rgb24',x.frames],
+    ['fps=5:start_time=0,scale='+x.width+':'+x.height,'bgr24',x.data]
+   ]){
+    const {data}=await media.run(['-ss','0.34','-i',file,'-t','3.8','-vf',filter,'-pix_fmt',format,'-an','-f','rawvideo','pipe:1']);
+    assert.ok(data.length&&data.equals(expected));
+   }
+  }
+  const controller=new AbortController();
+  controller.abort();
+  await assert.rejects(faces.sceneFrames(file,info,.34,3.8,controller.signal,true));
+ }finally{await fs.rm(file,{force:true});await fs.rmdir(dir)}
+});

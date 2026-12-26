@@ -65,9 +65,10 @@
  root.innerHTML=[
   '<summary>Lagen en geluid <span id="cvLayerCount"></span></summary>',
   '<div class="layerStack">',
+  '<small id="cvLayerSafety" role="status" class="warn"></small>',
   '<small>Tijden volgen je montage. De opname blijft intact.</small>',
   '<div class="layerBar"><label>Nieuwe laag<select id="cvLayerKind">',
-  '<option value="replay">Herhaling</option><option value="insert">Reactiebeeld</option>',
+  '<option value="replay">Herhaling</option><option value="text">Tekst</option><option value="insert">Reactiebeeld</option>',
   '<option value="sound">Geluid</option><option value="effect">Beeldeffect</option>',
   '<option value="transition">Overgang</option></select></label>',
   '<button type="button" id="cvLayerAdd">Toevoegen</button></div>',
@@ -97,7 +98,7 @@
   const control=document.querySelector('[data-setting="'+key+'"]')?.closest('label');
   if(control)by('Legacy').append(control);
  }
- const kinds={replay:'Herhaling',insert:'Reactiebeeld',sound:'Geluid',effect:'Beeldeffect',transition:'Overgang'};
+ const kinds={text:'Tekst',replay:'Herhaling',insert:'Reactiebeeld',sound:'Geluid',effect:'Beeldeffect',transition:'Overgang'};
  const styles={effect:{gray:'Zwart-wit',dim:'Donkerder',contrast:'Meer contrast'},
   transition:{black:'Via zwart',white:'Via wit',in:'Van zwart naar beeld',out:'Van beeld naar zwart'}};
  const message=text=>{by('Message').textContent=text||'';};
@@ -253,10 +254,11 @@
   const total=duration(doc);
   if(total<.04)throw Error('Verleng eerst de montage.');
   const at=old?.at??clamp(replaceSuggestion?doc.cutawayStart??clock(doc):clock(doc),0,total-.04);
-  const durationHint=old?.duration??(kind==='transition'?.4:kind==='sound'?asset.duration:1.2);
+  const durationHint=old?.duration??(kind==='transition'?.4:kind==='text'?3:kind==='sound'?asset.duration:1.2);
   const row={...old,id:old?.id??crypto.randomUUID(),kind,enabled:old?.enabled??true,at:round(at),
    duration:round(Math.min(durationHint,old?durationHint:total-at,asset?.duration??Infinity))};
-  if(styles[kind])row.style=Object.keys(styles[kind])[0];
+  if(kind==='text')Object.assign(row,{label:'',text:'Jouw tekst',x:.5,y:.22,size:.62,tint:clipverseCaptions.titleInks(doc.titleTint,doc).accent});
+  else if(styles[kind])row.style=Object.keys(styles[kind])[0];
   else{
    const sound=kind==='sound';
    Object.assign(row,{mute:old?.mute??!sound,volume:old?.volume??(sound?.35:1),fadeIn:old?.fadeIn??0,fadeOut:old?.fadeOut??0,seek:0});
@@ -407,6 +409,32 @@
     for(const [key,name] of Object.entries(styles[row.kind]))select.add(new Option(name,key));
     select.value=row.style;select.dataset.layerField='style';
     select.onchange=()=>change({style:select.value});
+   }else if(row.kind==='text'){
+    node('small','Geef één detail extra uitleg. Sleep de tekst in beeld en houd de ondertitels vrij.',fields);
+    for(const [key,name,limit] of [['label','Kopje (optioneel)',40],['text','Tekst',56],['tint','Tekstkleur',6]]){
+     const label=node('label',name,fields),input=node('input',null,label),tint=key==='tint';
+     input.type=tint?'color':'text';input.dataset.layerField=key;
+     input.value=tint?'#'+(row.tint||clipverseCaptions.titleInks(doc.titleTint,doc).accent):row[key];
+     if(!tint)input.maxLength=limit;
+     const read=()=>tint?input.value.slice(1).toUpperCase():input.value.trim().replace(/\s+/gu,' ');
+     const valid=()=>tint||!(key==='text'&&!read()||/[\\{}\p{Cc}\p{Cf}\p{Extended_Pictographic}]/u.test(input.value));
+     input.oninput=()=>{
+      if(!valid()){message('Gebruik gewone tekst zonder emoji of opmaakcodes.');return;}
+      message('');preview={id,changes:{[key]:read()}};editor.drawFrame();
+     };
+     input.onchange=()=>{
+      if(!valid()){input.value=row[key];preview=null;editor.drawFrame();return;}
+      preview=null;change({[key]:read()},id);
+     };
+     input.onkeydown=e=>{
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();input.value=tint?'#'+(row.tint||clipverseCaptions.titleInks(doc.titleTint,doc).accent):row[key];preview=null;message('');editor.drawFrame();}
+      if(!tint&&e.key==='Enter'){e.preventDefault();input.blur();}
+     };
+    }
+    number(fields,'size','Grootte',.1,1,true);
+    const position=pair();
+    number(position,'x','Links / rechts',0,1,true);
+    number(position,'y','Boven / onder',0,1,true);
    }else{
     if(row.assetId){
      const credit=node('label','Maker of bron',fields),input=node('input',null,credit);
@@ -447,12 +475,17 @@
    action('Brongeluid herstellen',()=>editor.editDoc(copy=>{copy.sourceAudio=null;}),fields);
    return;
   }
-  const i=doc.layers.indexOf(row),move=dir=>editor.editDoc(copy=>{
-   const [item]=copy.layers.splice(i,1);copy.layers.splice(i+dir,0,item);
+  // Text is composited over the picture. Only reorder peers in that plane.
+  const i=doc.layers.indexOf(row);
+  const peer=(r)=>(r.kind==='text')===(row.kind==='text');
+  const before=doc.layers.findLastIndex((r,k)=>k<i&&peer(r));
+  const after=doc.layers.findIndex((r,k)=>k>i&&peer(r));
+  const move=to=>editor.editDoc(copy=>{
+   [copy.layers[i],copy.layers[to]]=[copy.layers[to],copy.layers[i]];
   });
   const ordering=pair();
-  action('Naar achteren',()=>move(-1),ordering).disabled=i===0;
-  action('Naar voren',()=>move(1),ordering).disabled=i===doc.layers.length-1;
+  action('Naar achteren',()=>move(before),ordering).disabled=before<0;
+  action('Naar voren',()=>move(after),ordering).disabled=after<0;
   const actions=pair();
   action('Dupliceren',()=>{
    try{canAdd(row.kind,doc);}catch(e){message(e.message);return;}
@@ -496,7 +529,7 @@
    sourceButton.setAttribute('aria-pressed',String(!selection));
   }
   for(const item of layers){
-   const title=kinds[item.kind]+(item.enabled?'':' · uit');
+   const title=(item.kind==='text'?item.text:kinds[item.kind])+(item.enabled?'':' · uit');
    const button=action(title,()=>select(item.id,true),rows);
    button.dataset.layerId=item.id;
    button.setAttribute('aria-pressed',String(selection===item.id));
@@ -607,7 +640,7 @@
   }else if(!comparison&&video.volume!==scale)video.volume=scale;
   const w=ctx.canvas.width,h=ctx.canvas.height;
   if(relevant)for(const item of doc.layers||[]){
-   if(!item.enabled)continue;
+   if(!item.enabled||item.kind==='text')continue;
    const row=span(!comparison&&item.id===preview?.id?{...item,...preview.changes}:item,total);
    const t=round(elapsed-row.at);
    if(row.duration<=0||t>=row.duration)continue;
@@ -643,6 +676,34 @@
   const bank=comparison?historyPlayers:players;
   for(const id of bank.keys())if(!used.has(id))release(id,bank);
  }
+ function drawText(ctx,doc,elapsed,comparison){
+  const w=ctx.canvas.width,h=ctx.canvas.height;
+  for(const item of doc.layers||[]){
+   if(!item.enabled||item.kind!=='text')continue;
+   const row=!comparison&&item.id===preview?.id?{...item,...preview.changes}:item;
+   if(elapsed<Math.round(row.at*100)/100||elapsed>=Math.round((row.at+row.duration)*100)/100)continue;
+   const b=clipverseCaptions.contextBox(row,{...doc,inputMedia:editor.srcInfo()});
+   const frame={x:b.x*w/1080,y:b.y*h/1920,w:b.w*w/1080,h:b.h*h/1920};
+   ctx.save();
+   ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.lineJoin='round';
+   const face=clipverseCaptions.titleFont('Arial Black');
+   for(const l of b.lines){
+    const x=l.x*w/1080,y=l.y*h/1920;
+    ctx.font=(l.size*h/1920/face.height)+'px "Arial Black", Arial';
+    ctx.lineWidth=2*l.border*h/1920;ctx.strokeStyle='#040509';ctx.fillStyle='#'+l.color;
+    const m=ctx.measureText('Mg');
+    const baseline=y+((m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2||0);
+    ctx.strokeText(l.text,x,baseline);ctx.fillText(l.text,x,baseline);
+   }
+   ctx.restore();
+   if(comparison)continue;
+   hits.push({row,frame});
+   if(selection===row.id&&root.open&&video.paused&&editable(doc,row)){
+    Object.assign(outline.style,{left:100*frame.x/w+'%',top:100*frame.y/h+'%',width:100*frame.w/w+'%',height:100*frame.h/h+'%'});
+    outline.hidden=false;
+   }
+  }
+ }
  const point=event=>{
   const bounds=canvas.getBoundingClientRect();
   const scale=Math.min(bounds.width/canvas.width,bounds.height/canvas.height);
@@ -675,7 +736,10 @@
    if(!preview&&Math.hypot(dx,dy)*start.scale<2)return;
    const rw=canvas.width-frame.w,rh=canvas.height-frame.h;
    let changes;
-   if(resize){
+   if(row.kind==='text'){
+    const size=round(clamp(row.size+Math.max(-1,Math.min(1,dx/frame.w+dy/frame.h)/2),.1,1));
+    changes=resize?{size}:{x:round(clamp((frame.x+frame.w/2+dx)/canvas.width,0,1)),y:round(clamp((frame.y+frame.h/2+dy)/canvas.height,0,1))};
+   }else if(resize){
     const horizontal=dx/frame.w,vertical=dy/frame.h;
     const delta=Math.abs(horizontal)>Math.abs(vertical)?horizontal:vertical;
     const size=round(clamp(row.size*(1+delta),.1,1));
@@ -703,6 +767,6 @@
   signature=null;render();
  },{once:true});
  window.addEventListener('hashchange',()=>{if(location.hash!=='#edit')stop(true);});
- window.cvLayers={draw,timeline};
+ window.cvLayers={draw,drawText,timeline};
  render();
 })();

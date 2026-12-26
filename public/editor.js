@@ -1139,7 +1139,7 @@ function drawFrame(docOverride,clipOverride){
  window.cvLayers?.draw(ctx,doc,elapsed,relevant,Boolean(docOverride));
  if(!relevant)return;
  const cutaway=currentClip()?.cutaway;
- const key=JSON.stringify([doc.noteText,doc.noteAt,layout,doc.frameLayers,video.videoWidth,video.videoHeight,useFraming&&framingAsset.shared,doc.titlePlacement,doc.titleScale,doc.titleY,...titlePreviewSettings(doc),doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionX,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.captionFlow,doc.emphasis,doc.captionProfile,doc.reducedMotion,doc.captionOutline,doc.captionFont,cutaway?.id,doc.hideCutaway]);
+ const key=JSON.stringify([doc.layers?.filter(l=>l.kind==='text'),doc.noteText,doc.noteAt,layout,doc.frameLayers,video.videoWidth,video.videoHeight,useFraming&&framingAsset.shared,doc.titlePlacement,doc.titleScale,doc.titleY,...titlePreviewSettings(doc),doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionX,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.captionFlow,doc.emphasis,doc.captionProfile,doc.reducedMotion,doc.captionOutline,doc.captionFont,cutaway?.id,doc.hideCutaway]);
  if(key!==captionPreview.key){
   const first=segments[0],last=segments.at(-1),cut=segments.some((p,i)=>i&&p.start!==segments[i-1].end);
   const clip={...doc,editorial:{text:doc.noteText,at:doc.noteAt},layout,start:first.start,end:last.end,inputMedia:{width:video.videoWidth,height:video.videoHeight},shared:useFraming?framingAsset.shared:null};
@@ -1151,7 +1151,11 @@ function drawFrame(docOverride,clipOverride){
   }
   const {preview,titleWarnings}=clipverseCaptions.captionsFor({...clip,cutaway});
   captionPreview={key,events:preview,titleBox:preview.find(c=>c.titleBox)?.titleBox};
-  if(!docOverride)$('#titleSafety').textContent=titleWarnings.join(' ');
+  if(!docOverride){
+   $('#titleSafety').textContent=titleWarnings.join(' ');
+   const warning=$('#cvLayerSafety');
+   if(warning)warning.textContent=titleWarnings.filter(s=>/tekstlaag|voorbeeldtekst|kleine tekst/i.test(s)).join(' ');
+  }
  }
  if(!docOverride&&captionPreview.titleBox){
   const {x,y}=captionPreview.titleBox;
@@ -1160,7 +1164,7 @@ function drawFrame(docOverride,clipOverride){
   }
  }
  for(const cue of captionPreview.events){
-  if(elapsed<cue.from||elapsed>=cue.to)continue;
+  if(cue.style==='Explanation'||elapsed<cue.from||elapsed>=cue.to)continue;
   if(cue.style==='TitleEmoji'){
    ctx.save();
    ctx.translate(cue.x/2,(cue.y-cue.size/2)/2);
@@ -1282,6 +1286,7 @@ function drawFrame(docOverride,clipOverride){
   });
   ctx.restore();
  }
+ window.cvLayers?.drawText?.(ctx,doc,elapsed,Boolean(docOverride));
  if(!docOverride&&video.paused){
   const hit=captionHits[0],note=$('#captionPositionNote');
   if(note)note.textContent=hit?'In beeld op '+hit.x+' px van links en '+(1920-hit.y)+' px van onder. 0 volgt de stijl.':'0 volgt de stijl. De veilige zone begrenst de positie.';

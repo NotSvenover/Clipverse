@@ -173,6 +173,9 @@ def evidence_checks(p,api,errs,req):
     psel=pf.locator('select').first
     psel.wait_for(state='attached')
     assert pf.locator('video').count()
+    btn(pf,'Eigen bijdrage noteren').click()
+    assert pf.locator('textarea:focus').count()==1
+    assert 'Eigen bijdrage' in pf.locator('textarea:focus').evaluate('el=>el.closest("details").innerText')
     psel.evaluate("el=>el.closest('details').open=true")
     psel.select_option("concern")
     area=pf.locator('textarea').first
@@ -205,11 +208,15 @@ def evidence_checks(p,api,errs,req):
     inp('eligibility','restricted');inp('views',655);inp('watch','3.5')
     inp('completion',12);inp('forYou',97)
     inp('scope','post');inp('appeal','pending');inp('firstObserved',t(185))
-    inp('notice','For You test restriction, local fixture.')
+    inp('notice','Niet-originele, laagwaardige en QR-codecontent')
+    inp('quickCheck','unavailable')
     inp('reference','synthetic/notice-A');inp('traffic','Test only');inp('drop',1)
     inp('points','0 100\n1 61\n2 50');inp('shares',3);inp('omit_shares',3);inp('checked',True)
     width('snapshot')
     save('snapshot');close();say('first snapshot',list(evidence()))
+    card=p.locator('#evidence .evIncident')
+    card.get_by_text('Bezwaar loopt',exact=True).wait_for()
+    assert all(s in card.inner_text() for s in ['verzamelcategorie','97%','Niet gelukt'])
     width('overview')
     drop=p.get_by_role('button',name=re.compile('Uitval op 1')).first
     drop.wait_for(state='attached')
@@ -227,6 +234,7 @@ def evidence_checks(p,api,errs,req):
     inp('firstObserved',t(185));inp('reference','synthetic/notice-B')
     inp('notice','For You appeal rejected (test only).');inp('views',671);inp('shares',3);inp('omit_shares',3)
     save('snapshot');close();say('appeal persisted')
+    card.get_by_text('Bezwaar afgewezen',exact=True).wait_for()
     p.locator('#evPlatforms button[value=youtube]').click();p.wait_for_timeout(300)
     clicklabel('Publicatie koppelen')
     common()
@@ -242,6 +250,7 @@ def evidence_checks(p,api,errs,req):
     assert tt['snapshots'][0]['organic']['shares']==0 and yt['snapshots'][0]['shown'] is None
     assert tt['stamp'] and tt['stamp']==yt['stamp'] and len(yt['snapshots'])==1
     assert yt['snapshots'][0]['feedViews'] == 0
+    assert card.count()==0
     width('youtube')
     clicklabel('Beoordelingen')
     clicklabel('Clip beoordelen')

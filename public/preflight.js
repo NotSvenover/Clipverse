@@ -28,6 +28,25 @@
   label.append(field);
   return label;
  }
+ function sourceCard(data,goToNote,showComparison){
+  const card=el('section',null,'pf-origin');
+  card.append(el('strong','Wat voeg jij toe?'),
+   el('small',data.label+(data.source?' · bron '+time(data.source.start)+' – '+time(data.source.end):'')),
+   el('p',data.explanation),el('p',data.prompt));
+  if(data.closest){
+   const row=data.closest;
+   const note=el('div',null,'pf-prior');
+   note.append(el('strong',[row.match,row.title||row.video].filter(Boolean).join(' · ')),
+    el('p',row.notice),el('small','Gezien op '+date(row.observed)+' · Bezwaar '+appeals[row.appeal]),
+    el('small','Een eerdere melding voorspelt de uitkomst van deze controle niet.'));
+   card.append(note);
+  }
+  const actions=el('div',null,'pf-shortcuts');
+  actions.append(button('Eigen bijdrage noteren',goToNote));
+  if(data.count)actions.append(button(data.count===1?'Melding bekijken':'Bekijk '+data.count+' meldingen',showComparison));
+  card.append(actions);
+  return card;
+ }
  function channelPanel(channel){
   const {groups,rows,compared,total}=channel;
   const summary=groups.similar.length?groups.similar.length+' met overlap':compared?'geen sterke overlap gevonden':'overlap onbekend';
@@ -149,7 +168,7 @@
     const compare=group('Eerdere posts ('+report.related.length+') en verzendpogingen ('+report.attempts.length+')');
     compare.append(el('p','Een eerdere melding bewijst niets over deze export. Geen gegevens betekent dat de status onbekend is.'));
     for(const p of report.related){
-     compare.append(el('strong',[p.match,p.creator,p.video].filter(Boolean).join(' · ')),
+     compare.append(el('strong',[p.match,p.title||p.creator,p.video].filter(Boolean).join(' · ')),
       el('p',date(p.at)+' · '+eligibility[p.eligibility]));
      const r=p.restriction;
      if(r){
@@ -160,7 +179,7 @@
     }
     for(const a of report.attempts)compare.append(el('p',date(a.created)+' · '+(a.exact?'Deze MP4':'Andere versie')+' · '+a.status));
     const restrictions=report.related.filter(p=>p.restriction).length;
-    if(restrictions)alert.append(el('p','Eerdere meldingen bij '+restrictions+' posts. Bekijk de vergelijking.'));
+    if(restrictions&&!report.contribution?.count)alert.append(el('p','Eerdere meldingen bij '+restrictions+' posts. Bekijk de vergelijking.'));
     const progress=el('p'),sections=el('div'),fields=[];
     const history=group('Eerdere controles');
     function showHistory(){
@@ -204,6 +223,11 @@
      block.firstChild.textContent=q.label+' · '+states[state.value];
      block.oninput=changed;
      block.append(el('p',q.hint),labelled('Beoordeling',state),labelled('Toelichting of herstelvoorstel',note),range);
+     if(q.id==='contribution'&&report.contribution){
+      const openNote=()=>{block.open=true;note.focus({preventScroll:true});block.scrollIntoView({block:'center'})};
+      const showComparison=()=>{compare.open=true;compare.firstChild.focus({preventScroll:true});compare.scrollIntoView({block:'start'})};
+      panel.append(sourceCard(report.contribution,openNote,showComparison));
+     }
      sections.append(block);
      fields.push({state,read:()=>({id:q.id,state:state.value,note:note.value,start:pair[0].valueAsNumber,end:pair[1].valueAsNumber})});
     }

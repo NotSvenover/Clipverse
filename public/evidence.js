@@ -6,6 +6,7 @@
  const period=s=>(periods[s.period]||periods.lifetime)+(s.periodEnd?' t/m '+s.periodEnd:'');
  const recognition={unknown:'Onbekend',short:'Ja',other:'Nee'};
  const labels={unknown:'Onbekend',noNotice:'Geen melding gezien',restricted:'Beperkt',eligible:'Expliciet geschikt',pending:'In behandeling',none:'Geen bezwaar',denied:'Afgewezen',granted:'Toegekend',public:'Openbaar en verwerkt',private:'Niet openbaar',processing:'In verwerking',account:'Account',post:'Publicatie',approve:'Goed',reject:'Afgekeurd',youtube:'YouTube Shorts',tiktok:'TikTok'};
+ const quickChecks={unknown:'Onbekend',unavailable:'Niet gelukt',warning:'Waarschuwing ontvangen',noWarning:'Geen waarschuwing gezien'};
  const fmt=n=>n==null?'—':Number(n).toLocaleString('nl-NL',{maximumFractionDigits:2});
  const date=at=>at?new Date(at).toLocaleString('nl-NL'):'—';
  metrics.feedShare='Aandeel uit Shorts-feed (%)';
@@ -161,6 +162,7 @@
    const id=field(g,'video','Videolink of ID','text',true);
    clip=field(g,'clipId','Gepubliceerde export',[['','Zonder export · alleen cijfers'],...exportOptions(data)]);
    const name=field(g,'postTitle','Naam in Clipverse');
+   const creator=field(g,'postCreator','Maker van de bron (optioneel)');
    name.placeholder='Bijvoorbeeld de titel van de post';
    if(existing){
     platform.value=existing.platform;id.value=existing.video;
@@ -171,7 +173,8 @@
    const sourceFields=storyFields(f);
    const help=node('p',f,'Je kunt de juiste montage later koppelen. Tot die tijd gebruikt Clipverse deze metingen alleen om bereik te volgen.');
    clip.onchange=()=>{
-    name.parentElement.hidden=help.hidden=!!clip.value;
+    name.parentElement.hidden=creator.parentElement.hidden=help.hidden=!!clip.value;
+    creator.disabled=!!clip.value;
     sourceFields.hidden=!clip.value;
    };
    clip.onchange();
@@ -200,6 +203,7 @@
      end.parentElement.hidden=!end.required;
     };
    }
+   if(!yt)field(specific,'quickCheck','Controle vóór plaatsing in TikTok',Object.entries(quickChecks));
    for(const key of (yt?['shown','feedViews','feedShare','engaged','feedEngaged','stayed','viewed']:['completion','forYou'])){
     const el=field(specific,key,metrics[key],'number');
     if(['shown','feedViews','engaged','feedEngaged'].includes(key))el.step='1';
@@ -259,6 +263,7 @@
    node('p',box,s.guidance,'evAdvice');
    if(yt)node('p',box,'Herkend als Short · '+recognition[s.recognition||'unknown']+(s.period&&s.period!=='lifetime'?' · Buiten groei en vergelijking sinds publicatie':''));
    node('p',box,[s.source,s.traffic,labels[s.visibility],labels[s.eligibility],labels[s.scope],'Bezwaar '+labels[s.appeal],s.notice,s.reference].filter(Boolean).join(' · '));
+   if(!yt&&s.quickCheck&&s.quickCheck!=='unknown')node('p',box,'Controle vóór plaatsing · '+quickChecks[s.quickCheck]);
    if(s.firstObserved||s.effectiveAt||s.decisionAt)node('p',box,'Eerst gezien '+date(s.firstObserved)+' · Geldig vanaf '+date(s.effectiveAt)+' · Besluit '+date(s.decisionAt));
    const results=node('dl',box,null,'evResults');
    for(const k of (yt?['views','shown','feedViews','feedShare','engaged','feedEngaged','stayed','viewed','watch']:['views','forYou','watch','completion'])){
@@ -338,7 +343,7 @@
   const s=p.snapshots.at(-1);
   const intro=node('div',box,null,'evIntro');
   node('span',intro,period(s)+'  ·  '+brief(s.at)+'  ·  '+version(p),'evEyebrow');
-  if(p.restricted)node('span',intro,'Beperking of bezwaar gemeld','evAlert');
+  if(p.restricted&&!p.incident)node('span',intro,'Beperking of bezwaar gemeld','evAlert');
   node('h2',box,p.title);
   const early=s.retention.find(v=>v.sec===3)?.percent;
   stats(box,[['Weergaven',fmt(s.views)],...(yt?[['Getoond in feed',fmt(s.shown)],['Uit feed',fmt(s.feedViews)],['Bleef kijken',percent(s.stayed)]]:[['Na 3 s',percent(early)],['Uitgekeken',percent(s.completion)],['Gedeeld¹',fmt(s.organic.shares)]])]);
@@ -348,6 +353,7 @@
     const r=node('div',depth);node('span',r,name);node('b',r,value);
    }
   }
+  noticeCard(box,p,s);
   if(s.retention.length>=2){
    node('h3',box,'Kijkersbehoud');
    graph(box,s.retention,s.drop,p.seconds);
@@ -360,6 +366,22 @@
    else node('p',box,'Uitval gemeld op '+fmt(s.drop)+' s. '+(p.withoutExport?'Koppel de export om dit terug te kijken.':'Deze exportversie is niet meer beschikbaar.'));
   }
   node('small',box,yt?'Een streepje betekent onbekend. Feedweergaven en vertoningen worden apart gemeten.':'¹ Na gecontroleerde uitsluitingen. Een streepje betekent onbekend.');
+ }
+ function noticeCard(box,p,s){
+  if(p.platform!=='tiktok'||!p.incident)return;
+  const r=p.incident;
+  const card=node('section',box,null,'evIncident');
+  const head=node('div',card,null,'evIncidentHead');
+  node('strong',head,r.label);
+  node('time',head,'Gezien op '+brief(r.at)).dateTime=r.at;
+  node('p',card,r.notice);
+  if(r.grouped&&/qr[ -]?code/i.test(r.notice)&&/orig|hergebruik|laagwaard|low.quality/i.test(r.notice)){
+   node('small',card,'Dit is een verzamelcategorie. De naam bewijst niet dat er een QR-code of watermerk te zien was.');
+  }
+  if(s.forYou!=null&&s.forYou>0)node('p',card,percent(s.forYou)+' van de weergaven kwam via Voor jou. Dit aandeel gaat over de hele periode. Het laat niet zien wanneer de beperking inging.');
+  if(r.scope==='post')node('small',card,'Deze melding gaat over één video. De cijfers doen niet mee bij het kiezen van nieuwe clips.');
+  const last=p.snapshots.findLast(m=>m.quickCheck&&m.quickCheck!=='unknown');
+  if(last)node('small',card,'Controle vóór plaatsing · '+quickChecks[last.quickCheck]);
  }
  function reach(root,summary){
   if(!summary?.total)return;
@@ -462,7 +484,7 @@
   if(current){
    const next=node('div',rail,null,'evNext');
    node('h2',next,'Volgende stap');
-   node('p',next,current.inconsistent?'De teller is gedaald. Controleer de metingen voor je ze vergelijkt.':current.snapshots.at(-1).guidance);
+   node('p',next,current.incident?.advice||(current.inconsistent?'De teller is gedaald. Controleer de metingen voor je ze vergelijkt.':current.snapshots.at(-1).guidance));
    const tools=node('div',next,null,'evBar');
    button(tools,'Meting toevoegen',()=>measurement(data,current)).className='evPrimary';
    button(tools,'Alle cijfers',()=>detail(data,current)).className='evText';
@@ -511,7 +533,7 @@
     choose.setAttribute('aria-pressed',String(p===current));
     node('small',choose,version(p)+' · '+brief(s.at)+' · '+period(s));
     node('span',line,fmt(s.views)+' views');
-    node('span',line,p.restricted?'Controleer melding':labels[s.eligibility],p.restricted?'evAlert':'');
+    node('span',line,p.incident?.label||(p.restricted?'Controleer melding':labels[s.eligibility]),p.restricted?'evAlert':'');
     button(line,'Meetgeschiedenis',()=>detail(data,p));
    }
   }

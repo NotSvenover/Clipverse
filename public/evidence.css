@@ -150,3 +150,9 @@
  #insights .evColumns:has(.evNext):not(:has(.evPlot)) .evGoal{font-size:14px;gap:8px}
  #insights .evColumns:has(.evNext):not(:has(.evPlot)) .evGoals{column-gap:18px}
 }
+
+.cvEvidence .evIncident { margin:16px 0; border:1px solid #69513f; padding:16px; border-radius:16px; background:#2c2424 }
+.cvEvidence .evIncidentHead { display:flex; align-items:baseline; gap:4px 12px; justify-content:space-between; color:#ffd19e; flex-wrap:wrap }
+.cvEvidence .evIncidentHead time,.cvEvidence .evIncident small { font-size:.86rem; line-height:1.45; color:#ead3c9 }
+.cvEvidence .evIncident small { display:block; margin-top:8px }
+.cvEvidence .evIncident p { margin:8px 0 0; line-height:1.45; color:#fff6ee }

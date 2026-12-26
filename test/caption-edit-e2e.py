@@ -1,0 +1,230 @@
+"""Run with Python Playwright, Microsoft Edge and the installed Clipverse FFmpeg.
+
+Headless only. Each run binds its own ephemeral loopback port and uses a new
+test-output directory, a silent synthetic source and the actual editor API.
+"""
+import os
+from pathlib import Path
+import subprocess
+from uuid import uuid4
+
+from playwright.sync_api import sync_playwright
+
+
+ROOT = Path(__file__).resolve().parents[1]
+RUN = 'caption-ui-' + uuid4().hex[:12]
+OUT = ROOT / 'test-output' / RUN
+FLAGS = (subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS) if os.name == 'nt' else 0
+START = """
+if(!/^caption-ui-[0-9a-f]{12}$/.test(process.env.CLIPVERSE_TEST_RUN))throw Error('Missing fixture');
+const {app,db}=require('./server');
+const server=app.listen(0,'127.0.0.1',()=>console.log('READY '+server.address().port));
+process.stdin.resume();
+process.stdin.once('end',()=>{server.closeAllConnections();server.close(()=>{db.close();process.exit(0)})});
+setTimeout(()=>process.exit(1),90000).unref();
+"""
+
+
+def fixture(api):
+    source = OUT / 'input.mp4'
+    subprocess.run([str(ROOT / 'data/tools/ffmpeg.exe'), '-loglevel', 'error',
+                    '-f', 'lavfi', '-i', 'color=black:s=320x180:r=10:d=6',
+                    '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast',
+                    '-movflags', '+faststart', str(source)], check=True, creationflags=FLAGS, timeout=15)
+    uploaded = api.post('/api/sources', multipart={
+        'video': dict(name='Synthetic.mp4', mimeType='video/mp4', buffer=source.read_bytes())
+    })
+    assert uploaded.ok, uploaded.text()
+    draft = api.post('/api/sources/' + uploaded.json()['id'] + '/draft', data=dict(start=0, end=5))
+    assert draft.ok, draft.text()
+    clip_id = draft.json()['id']
+    words = [dict(text=text, start=start, end=end) for text, start, end in [
+        ('Take', .2, .65), ('the', .65, .95), ('red', 1, 1.4), ('card.', 1.4, 2.2)
+    ]]
+    cues = [dict(start=.2, end=2.2, text='Take the red card.', words=words),
+            dict(start=2.5, end=4.5, text='Try this one.')]
+    saved = api.patch('/api/clips/' + clip_id, data=dict(
+        revision=1, start=0, end=5, segments=[dict(start=0, end=5)], layout='blur',
+        captions=cues, captionStyle='claugh', captionFont='Arial Black',
+        captionSize=100, wordsPerGroup=4, emphasis=True, accent='FFF400',
+        outputRatio='9:16', hookEnabled=False, titleMode='none'))
+    assert saved.ok, saved.text()
+    return clip_id, words
+
+
+def exercise(page, api, clip_id, words):
+    page.goto('/#home', wait_until='networkidle')
+    page.wait_for_function('window.cvEditor && state.clips.length===1')
+    page.evaluate('id=>studioOpen(id)', clip_id)
+
+    def panel():
+        page.wait_for_function('window.cvEditor?.currentClip()?.id && cvEditor.video.readyState>=2')
+        button = page.locator('[data-tool="caption"]')
+        if button.get_attribute('aria-pressed') != 'true':
+            button.click()
+        page.locator('#wb-caption').wait_for()
+
+    panel()
+    rows = page.locator('#captionList .cue')
+    assert rows.count() == 2
+    row, second = rows.nth(0), rows.nth(1)
+
+    def expand(cue):
+        if cue.locator('details').get_attribute('open') is None:
+            cue.locator('summary').click()
+        cue.locator('[data-field=speaker]').wait_for()
+
+    def field(name, word=None):
+        prefix = ':not([data-word])' if word is None else f'[data-word="{word}"]'
+        return row.locator(prefix + '[data-field="' + name + '"]')
+
+    def enter(control, value):
+        control.fill(value)
+        control.press('Tab')
+
+    def captions():
+        return page.evaluate('cvEditor.activeDraft().captions')
+
+    def save():
+        assert page.evaluate('cvEditor.saveDraft()')
+        page.wait_for_function("document.querySelector('#saveState').textContent.includes('opgeslagen')")
+        stored = next(c for c in api.get('/api/state').json()['clips'] if c['id'] == clip_id)
+        assert stored['captions'] == captions()
+        return stored['captions']
+
+    def rendered():
+        return page.evaluate("""() => {
+          const doc=cvEditor.activeDraft();
+          const {ass,preview}=clipverseCaptions.captionsFor({...doc,start:0,end:5});
+          return {ass,preview};
+        }""")
+
+    def colors(at):
+        page.evaluate('t=>cvEditor.seek(t)', at)
+        page.wait_for_function('t=>!cvEditor.video.seeking && cvEditor.video.readyState>=2 && '
+                               'Math.abs(cvEditor.video.currentTime-t)<.03', arg=at)
+        return page.evaluate("""() => {
+          cvEditor.drawFrame();
+          const c=cvEditor.canvas;
+          const rgb=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+          let white=0,yellow=0;
+          for(let i=0;i<rgb.length;i+=4){
+            if(rgb[i]>200&&rgb[i+1]>200){
+              if(rgb[i+2]>200)white++;
+              if(rgb[i+2]<50)yellow++;
+            }
+          }
+          return [white,yellow];
+        }""")
+
+    expand(row)
+    assert row.locator('.cueWord').count() == 4
+    enter(field('speaker'), 'Dana')
+    assert 'Dana' in row.locator('summary').inner_text()
+    enter(field('text', 2), 'blue')
+    assert field('text').input_value() == 'Take the blue card.'
+    assert captions()[0]['words'][3] == words[3]
+    enter(field('start', 2), '0.8')
+    assert captions()[0]['words'][2]['start'] == 1
+    assert float(field('start', 2).input_value()) == 1
+    enter(field('start', 2), '1.08')
+    enter(field('end', 2), '1.35')
+    field('wordsPerGroup').select_option('3')
+    field('emphasis').select_option('no')
+    field('emphasis', 2).select_option('yes')
+    field('breakBefore', 2).check()
+    row.locator('button[data-word="2"]').click()
+    page.wait_for_function('Math.abs(cvEditor.video.currentTime-1.08)<.03')
+    assert captions()[0]['words'][2] == dict(text='blue', start=1.08, end=1.35,
+                                            emphasis=True, breakBefore=True)
+    assert captions()[0]['wordsPerGroup'] == 3
+    before = rendered()
+    assert 'Dana' not in before['ass']
+    active = next(c for c in before['preview'] if c['from'] == 1.08)
+    assert 'BLUE' in active['text'] and 'TAKE' not in active['text']
+    assert r'\1c&H00F4FF&' in active['text']
+    assert r'\1c&H' not in before['preview'][0]['text']
+    page.locator('#undoEdit').click()
+    page.wait_for_function('!cvEditor.activeDraft().captions[0].words[2].breakBefore')
+    page.locator('#redoEdit').click()
+    page.wait_for_function('cvEditor.activeDraft().captions[0].words[2].breakBefore===true')
+    assert rendered() == before
+    expand(second)
+    assert 'Alleen zinstijden' in second.locator('summary').inner_text()
+    second.locator('[data-estimate]').click()
+    assert 'Timing geschat' in second.locator('summary').inner_text()
+    assert second.locator('.cueWord .cueEstimate').count() == 3
+    enter(field('text'), 'Take blue card.')
+    assert captions()[0]['words'] == [words[0], dict(text='blue', start=1.08, end=1.35,
+                                                    emphasis=True, breakBefore=True), words[3]]
+    enter(field('text'), 'Take this blue card.')
+    assert captions()[0]['words'][1]['estimated'] is True
+    assert 'Timing geschat' in row.locator('summary').inner_text()
+    saved = save()
+    output = rendered()
+    normal, accent, after = colors(.4), colors(1.2), colors(1.37)
+    assert normal[0] > 100 and not normal[1], normal
+    assert accent[1] > 100, accent
+    assert after[0] > 100 and not after[1], after
+    page.reload(wait_until='networkidle')
+    panel()
+    expand(row)
+    assert field('speaker').input_value() == 'Dana'
+    assert field('wordsPerGroup').input_value() == '3'
+    assert field('emphasis').input_value() == 'no'
+    assert field('emphasis', 2).input_value() == 'yes'
+    assert field('breakBefore', 2).is_checked()
+    assert row.locator('.cueWord .cueEstimate').count() == 1
+    assert captions() == saved and rendered() == output
+    assert colors(1.2) == accent
+    for width in (1440, 1280):
+        page.set_viewport_size(dict(width=width, height=900))
+        assert row.evaluate('el=>el.scrollWidth<=el.clientWidth+1'), f'cue overflow at {width}'
+    # There is no free time between "Take" and "this". A structural change
+    # here must fall back to sentence timing instead of shifting speech.
+    enter(field('text'), 'Take exactly this blue card.')
+    assert 'words' not in captions()[0]
+    assert 'Alleen zinstijden' in row.locator('summary').inner_text()
+    assert row.locator('[data-estimate]').is_visible()
+    page.locator('#undoEdit').click()
+    page.wait_for_function('cvEditor.activeDraft().captions[0].words?.length===4')
+    assert captions() == saved
+    print('White and yellow pixels at 0.4, 1.2, 1.37 s:', normal, accent, after)
+
+
+def run():
+    OUT.mkdir(parents=True, exist_ok=False)
+    env = dict(os.environ, CLIPVERSE_TEST_RUN=RUN, CLIPVERSE_CPU_ONLY='1')
+    process = subprocess.Popen(['node', '-e', START], cwd=ROOT, env=env, stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, text=True, creationflags=FLAGS)
+    try:
+        line = next(line for line in process.stdout if line.startswith('READY '))
+        base = 'http://127.0.0.1:' + str(int(line.split()[1]))
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(channel='msedge', headless=True,
+                                         args=['--disable-background-networking', '--mute-audio'])
+            try:
+                context = browser.new_context(base_url=base, viewport=dict(width=1440, height=900))
+                context.route('**/*', lambda route: route.continue_()
+                              if route.request.url.startswith(base + '/') else route.abort())
+                page = context.new_page()
+                page.set_default_timeout(7000)
+                errors = []
+                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.on('response', lambda r: errors.append((r.status, r.url)) if r.status >= 400 else None)
+                exercise(page, context.request, *fixture(context.request))
+                assert not errors, errors
+                print('PASS', RUN, 'speaker, word timing, overrides, undo/redo, estimates, SQLite reload, preview and ASS')
+            finally:
+                browser.close()
+    finally:
+        process.stdin.close()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.terminate()
+            process.wait(timeout=5)
+
+
+if __name__ == '__main__':
+    run()

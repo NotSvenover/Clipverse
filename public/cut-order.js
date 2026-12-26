@@ -1,0 +1,72 @@
+'use strict';
+(function(root,factory){
+ const order=factory();
+ if(typeof module==='object'&&module.exports)module.exports=order;
+ else root.cvCut=order;
+})(typeof window==='undefined'?null:window,()=>{
+ // Segments are stored in playback order. start/end on a clip span its original
+ // source range. We never "fix" a reorder by sorting the saved segment list.
+ function bounds(parts){
+  return {start:Math.min(...parts.map(p=>p.start)),end:Math.max(...parts.map(p=>p.end))};
+ }
+ function validated(parts,start,end){
+  const list=parts??[{start,end}];
+  if(!Array.isArray(list)||!list.length||list.length>24||!Number.isFinite(start)||start<0||!Number.isFinite(end))return null;
+  let length=0;
+  for(const p of list){
+   if(!p||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.start<start||p.end>end||p.end-p.start<.04-1e-8)return null;
+   length+=p.end-p.start;
+  }
+  const clock=[...list].sort((a,b)=>a.start-b.start);
+  if(clock.some((p,i)=>i&&p.start<clock[i-1].end)||clock[0].start!==start||clock.at(-1).end!==end||length>180+1e-8)return null;
+  return list.map(({start,end})=>({start,end}));
+ }
+ function adjacent(parts,index,duration){
+  const p=parts[index];let left=0,right=duration;
+  for(const part of parts){
+   if(part.end<=p.start)left=Math.max(left,part.end);
+   if(part.start>=p.end)right=Math.min(right,part.start);
+  }
+  return {left,right};
+ }
+ function offset(parts,index){
+  let span=0;
+  for(let i=0;i<index;i++)span+=parts[i].end-parts[i].start;
+  return span;
+ }
+ function position(parts,t){
+  const i=parts.findIndex(p=>p.start<=t&&t<p.end);
+  if(i>=0)return {index:i,elapsed:offset(parts,i)+(t-parts[i].start),inCut:true};
+  // Snap a click in unused footage to the next visible source when switching
+  // from the original to the encoded preview. Preserve exact trim endpoints.
+  const ending=parts.findIndex(p=>p.end===t);
+  if(ending>=0)return {index:ending,elapsed:offset(parts,ending+1),inCut:false};
+  const next=parts.reduce((best,p,i)=>p.start>t&&(best<0||p.start<parts[best].start)?i:best,-1);
+  return {index:next,elapsed:offset(parts,next<0?parts.length:next),inCut:false};
+ }
+ function sourceAt(parts,t){
+  let n=Math.max(0,t);
+  for(const part of parts){
+   const duration=part.end-part.start;
+   if(n<duration)return part.start+n;
+   n-=duration;
+  }
+  return parts.at(-1).end;
+ }
+ function move(parts,i,step){
+  const after=i+step;
+  if(!Number.isInteger(i)||i<0||i>=parts.length||!Number.isInteger(step)||Math.abs(step)!==1||after<0||after>=parts.length)return null;
+  const list=[...parts];
+  list.splice(after,0,...list.splice(i,1));
+  return list;
+ }
+ function replace(parts,i,at,duration){
+  const old=parts[i];if(!Number.isInteger(i)||!old||!Number.isFinite(at)||at<0||!Number.isFinite(duration))return null;
+  const start=Math.round(at*1000)/1000,end=Math.round((start+old.end-old.start)*1000)/1000;
+  if(end>duration+.00001)return null;
+  const list=parts.map((p,j)=>i===j?{start,end:Math.min(end,duration)}:p);
+  const b=bounds(list);
+  return validated(list,b.start,b.end);
+ }
+ return {bounds,validated,adjacent,offset,position,sourceAt,move,replace};
+});

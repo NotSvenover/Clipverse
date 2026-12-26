@@ -1,0 +1,167 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {captionsFor,claughCaptions,editCaption,estimateCaption,montageCaptions}=require('../lib/short-captions');
+const sentence='Take a card';
+const words=sentence.split(' ').map((text,i)=>({text,start:i/2,end:(i+1)/2}));
+const cue={start:0,end:1.5,text:sentence,words};
+const clip={...claughCaptions,start:0,end:2,captions:[cue]};
+const plain=text=>text.replace(/\{[^}]*\}/g,'').replace(/\\N/g,' ');
+
+test('one spoken word in yellow, invisible future words reserve the final two rows',()=>{
+ const {preview,ass}=captionsFor(clip);
+ assert.equal(preview.length,3);
+ assert.match(ass,/Style: Caption,Arial Black,.*,-1,0,0,0,82,/);
+ preview.forEach(({text,reserve='',from,to},i)=>{
+  assert.ok(ass.includes(text+(reserve?'{\\alpha&HFF&}'+reserve:'')));
+  assert.ok(text.includes('\\pos(540,1196)'));
+  assert.equal(plain(text+reserve),sentence.toUpperCase());
+  assert.equal(plain(text),words.slice(0,i+1).map(w=>w.text.toUpperCase()).join(' '));
+  assert.deepEqual([from,to],[words[i].start,words[i].end]);
+  assert.deepEqual([...text.matchAll(/\{\\1c&H00F4FF&\}([^{}]+)/g)].map(m=>m[1]),[words[i].text.toUpperCase()]);
+ });
+});
+
+test('short pauses remove the highlight, long pauses hide the caption even after one word',()=>{
+ const gap=editCaption(cue,'end',.4,0);
+ const events=captionsFor({...clip,captions:[gap]}).preview;
+ assert.equal(events[1].from,.4);
+ assert.equal(events[1].to,.5);
+ assert.doesNotMatch(events[1].text,/\\1c/);
+ const paused=editCaption(cue,'end',.15,0);
+ const quiet=captionsFor({...clip,captions:[paused]}).preview;
+ assert.equal(quiet[0].to,.15);
+ assert.equal(quiet[1].from,.5);
+ assert.equal(plain(quiet[1].text),'A');
+});
+
+test('editing one word preserves its neighbours, sync and manual flag across montage cuts',()=>{
+ const changed=editCaption(cue,'text','ticket',2);
+ const timed=editCaption(changed,'start',1.08,2);
+ assert.equal(timed.text,'Take a ticket');
+ assert.equal(timed.words[2].start,1.08);
+ assert.deepEqual(timed.words.slice(0,2),words.slice(0,2));
+ assert.equal(cue.words[2].text,'card');
+ const captions=montageCaptions({segments:[{start:.5,end:1.5}],captions:[timed]});
+ assert.equal(captions[0].manual,true);
+ const last=captionsFor({...clip,captions}).preview.at(-1);
+ assert.equal(last.from,.58);
+ assert.equal(plain(last.text),'A TICKET');
+ assert.equal(editCaption(cue,'start',.49,1),null);
+ assert.equal(editCaption(cue,'end',1.51,2),null);
+ assert.equal(editCaption(cue,'end',NaN,2),null);
+ assert.equal(editCaption(cue,'text','two words',1),null);
+});
+
+test('spelling fixes preserve times, cue resizing scales word times and structural changes lose stale alignment',()=>{
+ const fixed=editCaption(cue,'text','Take a cart!');
+ assert.deepEqual(fixed.words[2],{...words[2],text:'cart!'});
+ assert.deepEqual(editCaption(fixed,'end',3).words.map(w=>[w.start,w.end]),[[0,1],[1,2],[2,3]]);
+ assert.equal(editCaption(fixed,'text','Different sentence').words,undefined);
+ assert.equal(editCaption(fixed,'text','Three different words').words,undefined);
+ assert.deepEqual(editCaption(cue,'text','Take card card').words,[words[0],{...words[1],text:'card'},words[2]]);
+ assert.deepEqual(editCaption(fixed,'text','The cart').words,[
+  {text:'The',start:0,end:1,estimated:true},{...words[2],text:'cart'}
+ ]);
+ assert.equal(editCaption(fixed,'start',2),null);
+});
+
+test('deletions and insertions leave anchors intact and never steal a neighbour’s time',()=>{
+ const marked=editCaption(cue,'emphasis',false,2);
+ const shorter=editCaption(marked,'text','Take card');
+ assert.deepEqual(shorter.words,[words[0],{...words[2],emphasis:false}]);
+ const revised=editCaption(shorter,'text','Take this red card');
+ assert.deepEqual(revised.words,[words[0],{text:'this',start:.5,end:.75,estimated:true},
+  {text:'red',start:.75,end:1,estimated:true},{...words[2],emphasis:false}]);
+ assert.match(captionsFor({...clip,captions:[revised]}).warnings.join(' '),/geschatte/);
+ const crowded=editCaption({...cue,timing:'aligned'},'text','Take a red card');
+ assert.equal(crowded.words,undefined);
+ assert.equal(crowded.timing,undefined);
+ assert.match(captionsFor({...clip,captions:[crowded]}).warnings.join(' '),/segmenttijdcodes/);
+});
+
+test('visual group breaks and word overrides take precedence over group and clip defaults',()=>{
+ const grouped=editCaption(cue,'wordsPerGroup',2);
+ const events=item=>captionsFor({...clip,captions:[item]}).preview;
+ assert.deepEqual(events(grouped).map(c=>plain(c.text)),['TAKE','TAKE A','CARD']);
+ const split=editCaption(cue,'breakBefore',true,1);
+ assert.deepEqual(events(split).map(c=>plain(c.text)),['TAKE','A','A CARD']);
+ const muted=editCaption(split,'emphasis',false);
+ const marked=editCaption(muted,'emphasis',true,2);
+ const accents=item=>events(item).map(c=>c.text.includes('\\1c&H'));
+ assert.deepEqual(accents(marked),[false,false,true]);
+ assert.deepEqual(accents(editCaption(marked,'emphasis',undefined,2)),[false,false,false]);
+ assert.deepEqual(accents(editCaption(cue,'emphasis',false,1)),[true,false,true]);
+ assert.equal(editCaption(cue,'wordsPerGroup',9),null);
+ assert.equal(editCaption(cue,'breakBefore',true,0),null);
+ assert.equal(editCaption(cue,'speaker','x'.repeat(49)),null);
+ assert.equal(editCaption(cue,'emphasis','yes'),null);
+ assert.equal(editCaption(cue,'text','x'.repeat(2001)),null);
+});
+
+test('manual word and speaker edits survive a SQLite revision reload with identical ASS and preview',t=>{
+ const {DatabaseSync}=require('node:sqlite');
+ const {repository}=require('../lib/versions');
+ const db=new DatabaseSync(':memory:');
+ t.after(()=>db.close());
+ db.exec('CREATE TABLE records(id TEXT PRIMARY KEY,kind TEXT NOT NULL,body TEXT NOT NULL)');
+ const get=id=>JSON.parse(db.prepare('SELECT body FROM records WHERE id=?').get(id).body);
+ const original={...clip,id:'caption',sourceId:'recording',revision:1};
+ db.prepare("INSERT INTO records VALUES(?,'clip',?)").run(original.id,JSON.stringify(original));
+ let row=editCaption(cue,'speaker','  Dana  ');
+ for(const change of [['wordsPerGroup',3],['text','ticket',2],['start',1.05,2],['breakBefore',true,2],['emphasis',false,1]])row=editCaption(row,...change);
+ const edited={...original,revision:2,captions:[row]};
+ assert.equal(repository(db,get).commit(original,edited),true);
+ const reopened=repository(db,get).load(get(original.id),2);
+ assert.equal(reopened.captions[0].speaker,'Dana');
+ assert.deepEqual(reopened.captions,[row]);
+ assert.deepEqual(captionsFor(reopened),captionsFor(edited));
+ assert.doesNotMatch(captionsFor(reopened).ass,/Dana/i);
+ assert.deepEqual(repository(db,get).load(edited,1).captions,[cue]);
+});
+
+test('manual cues opt into editable estimates without overwriting existing alignment',()=>{
+ assert.equal(estimateCaption(cue),null);
+ const estimated=estimateCaption({text:sentence,start:0,end:1.5});
+ assert.equal(estimated.timing,'estimated');
+ assert.equal(estimated.manual,true);
+ assert.deepEqual(estimated.words,words);
+ assert.match(captionsFor({...clip,captions:[estimated]}).warnings.join(' '),/geschatte/);
+ assert.equal(estimateCaption({text:'a '.repeat(101),start:0,end:15}),null);
+});
+
+test('libass keeps the first spoken word still and the second line invisible until spoken',async t=>{
+ const fs=require('node:fs/promises');
+ const path=require('node:path');
+ const {randomUUID}=require('node:crypto');
+ const media=require('../lib/media');
+ const directory=path.join(__dirname,'..','test-output','caption-'+randomUUID());
+ const previous=process.env.CLIPVERSE_TEST_RUN;
+ process.env.CLIPVERSE_TEST_RUN=path.basename(directory);
+ t.after(async()=>{
+  if(previous===undefined)delete process.env.CLIPVERSE_TEST_RUN;
+  else process.env.CLIPVERSE_TEST_RUN=previous;
+  await fs.rm(directory,{recursive:true,force:true});
+ });
+ await fs.mkdir(directory,{recursive:true});
+ await fs.writeFile(path.join(directory,'words.ass'),captionsFor(clip).ass);
+ const {data}=await media.run(['-filter_threads','1','-f','lavfi','-i','color=black:s=540x960:r=2:d=1.5',
+   '-vf','ass=words.ass,format=rgb24','-threads','1','-f','rawvideo','pipe:1'],undefined,undefined,directory,undefined,true);
+ const firstWord=[],bottom=[];
+ for(let i=0;i<3;i++){
+  const mask=[];
+  let lower=0;
+  for(let y=530;y<660;y++)for(let x=120;x<420;x++){
+   if(data[((i*960+y)*540+x)*3]<140)continue;
+   if(y>=598)lower++;
+   else if(x<270)mask.push(y*540+x);
+  }
+  firstWord.push(mask);bottom.push(lower);
+ }
+ assert.ok(firstWord[0].length>100);
+ assert.deepEqual(bottom.slice(0,2),[0,0]);
+ assert.ok(bottom[2]>100);
+ for(const mask of firstWord.slice(1)){
+  assert.ok(Math.abs(mask[0]-firstWord[0][0])<2);
+  assert.ok(Math.abs(mask.length-firstWord[0].length)<20);
+ }
+});

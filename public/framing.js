@@ -62,7 +62,106 @@
   const group=groupScene(frames);
   return {groupScene:group,hostCamera:group?null:host(frames,ratio)};
  }
- const api={manual,detect,host,fitBox,groupScene,scene};
+ // The preview and encoder share a 1080 x 1920 stage. Source rectangles stay
+ // normalized so that switching to a smaller playback proxy changes no edits.
+ const even=n=>Math.round(n/2)*2;
+ const unit=n=>Math.round(n*1e6)/1e6;
+ const layoutModes=['camera','fit','blur','split','manual','crop'];
+ const layerKeys=['camera','gameplay','background'];
+ const maxShots=48;
+ function layer(value){
+  const w=clamp(even(value.w),64,1080),h=clamp(even(value.h),64,1920);
+  const sw=unit(clamp(value.sw,.02,1)),sh=unit(clamp(value.sh,.02,1));
+  return {x:clamp(even(value.x),0,1080-w),y:clamp(even(value.y),0,1920-h),w,h,
+   sx:unit(clamp(value.sx,0,1-sw)),sy:unit(clamp(value.sy,0,1-sh)),sw,sh,
+   hidden:value.hidden===true,fit:value.fit===true};
+ }
+ function coverBox(ratio,target,zoom=1,x=.5,y=.5){
+  const sw=Math.min(1,target/ratio)/zoom,sh=Math.min(1,ratio/target)/zoom;
+  return {sx:(1-sw)*x,sy:(1-sh)*y,sw,sh};
+ }
+ function initialLayers(doc,ratio,bands=false){
+  const layout=layoutModes.includes(doc.layout)?doc.layout:'fit';
+  const split=layout==='camera',top=bands?198:0,ch=bands?676:768,gh=bands?848:1152;
+  const box=fitBox(doc.camera||manual(doc,ratio),ratio,bands);
+  const inset=doc.fitInset!==false&&doc.inset;
+  let camera=layer({x:0,y:top+(doc.gameTop?gh:0),w:1080,h:ch,
+   sx:box.x,sy:box.y,sw:box.w,sh:box.h,hidden:!split});
+  let gameplay=layer({x:0,y:0,w:1080,h:1920,sx:doc.shared?.x??0,sy:0,sw:doc.shared?.w??1,sh:1,fit:true});
+  if(split){
+   const crop=inset?{sx:inset.x,sy:inset.y,sw:inset.w,sh:inset.h,fit:true}:
+    coverBox(ratio,1080/gh,doc.gameZoom??1,doc.gameFocus??.5,doc.gameY??.5);
+   gameplay=layer({x:0,y:top+(doc.gameTop?0:ch),w:1080,h:gh,...crop});
+  }else if(layout==='split'){
+   gameplay.h=1080;
+   camera=layer({x:0,y:1080,w:1080,h:840,sx:.5,sy:.5,sw:.5,sh:.5,fit:true});
+  }else if(layout==='manual'||layout==='crop'){
+   const crop=layout==='manual'?coverBox(ratio,9/16,doc.zoom??1,doc.cropX??.5,doc.cropY??.5):coverBox(ratio,9/16);
+   gameplay=layer({...gameplay,...crop,fit:false});
+  }
+  return {camera,gameplay,background:layout==='blur'||split&&inset?'blur':'black'};
+ }
+ function placed(value,ratio){
+  const p={...value},src=ratio*p.sw/p.sh,dst=p.w/p.h;
+  if(p.fit){
+   const w=Math.min(p.w,Math.max(2,even(p.h*src))),h=Math.min(p.h,Math.max(2,even(p.w/src)));
+   p.x+=even((p.w-w)/2);p.y+=even((p.h-h)/2);p.w=w;p.h=h;
+  }else{
+   const sw=Math.min(p.sw,p.sh*dst/ratio),sh=Math.min(p.sh,p.sw*ratio/dst);
+   p.sx+=(p.sw-sw)/2;p.sy+=(p.sh-sh)/2;p.sw=sw;p.sh=sh;
+  }
+  return p;
+ }
+ function activeLayers(doc){
+  return (!doc.outputRatio||doc.outputRatio==='9:16')&&doc.frameLayers?.layout===doc.layout&&layoutModes.includes(doc.layout);
+ }
+ function layersAt(frame,t){
+  const shot=frame.shots?.find(s=>s.start<=t&&t<s.end);
+  return Object.fromEntries(layerKeys.map(k=>[k,shot?.[k]??frame[k]]));
+ }
+ // Override only the selected property and only inside the chosen source
+ // range. Splitting a previously edited shot must preserve both neighbours.
+ function override(frame,changes,range=null){
+  const result={...frame},shots=frame.shots||[];
+  const apply=(s,next)=>{
+   for(const key of layerKeys)if(Object.hasOwn(changes,key)){
+    if(next[key]==null)delete s[key];else s[key]=next[key];
+   }
+  };
+  if(!range)apply(result,changes);
+  const edges=[...new Set([...shots,...(range?[range]:[])].flatMap(s=>[s.start,s.end]))].sort((a,b)=>a-b);
+  result.shots=[];
+  for(let i=1;i<edges.length;i++){
+   const start=edges[i-1],end=edges[i];
+   const part={...shots.find(s=>s.start<=start&&s.end>=end),start,end};
+   if(!range||start>=range.start&&end<=range.end)apply(part,range?changes:{});
+   if(!layerKeys.some(k=>part[k]!==undefined))continue;
+   const last=result.shots.at(-1);
+   if(last?.end===start&&layerKeys.every(k=>JSON.stringify(last[k])===JSON.stringify(part[k])))last.end=end;
+   else result.shots.push(part);
+  }
+  if(result.shots.length>maxShots)return null;
+  return result;
+ }
+ function trackAt(track,time){
+  if(!track?.points?.length)return .5;
+  const offset=Math.max(0,time/(track.interval||1)),i=Math.min(Math.floor(offset),track.points.length-1);
+  const from=track.points[i],next=track.points[i+1];
+  return next===undefined||track.cuts?.includes(i+1)?from:from+(next-from)*(offset-i);
+ }
+ function editTrack(track,time,duration,center,cut=false,until){
+  const interval=track?.interval>=.1&&track.interval<=1?track.interval:.25;
+  const n=Math.max(1,Math.ceil(duration/interval)),i=clamp(Math.round(time/interval),0,n-1);
+  const end=until===undefined?i+1:clamp(until>=duration-1e-6?n:Math.round(until/interval),i+1,n);
+  const value=unit(clamp(center,0,1));
+  const points=Array.from({length:n},(_,k)=>k>=i&&k<end?value:trackAt(track,k*interval));
+  const cuts=(track?.cuts||[]).filter(k=>(k<i||k>=end)&&k>0&&k<n);
+  if(cut&&i)cuts.push(i);
+  if(cut&&end<n&&!cuts.includes(end))cuts.push(end);
+  return {points,cuts:cuts.sort((a,b)=>a-b),interval};
+ }
+ const api={manual,detect,host,fitBox,groupScene,scene,layer,placed,initialLayers,
+  activeLayers,layersAt,override,trackAt,editTrack,layoutModes,maxShots,layerKeys};
  if(typeof module!=='undefined')module.exports=api;
  else window.clipFraming=api;
 })();

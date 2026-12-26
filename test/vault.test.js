@@ -3,6 +3,8 @@ const assert=require('node:assert/strict');
 const {captionsFor}=require('../lib/short-captions');
 const {presetSettings}=require('../lib/short-presets');
 const clip={...presetSettings('viral-streamer'),preset:'viral-streamer',layout:'camera',hook:'Jynxzi tried giving chat life advice',start:0,end:14.23,captions:[{start:1,end:3,text:'Just compare yourself'}]};
+const {fromPalette,palette}=require('../lib/title-reference');
+const art={'😭':fromPalette(palette(Buffer.alloc(30000,200)))};
 const titles=patch=>captionsFor({...clip,...patch}).preview.filter(e=>e.style==='Headline');
 test('Vault title highlights the subject and key detail in CLAUGH coral across two lines',()=>{
  assert.equal(clip.titleStyle,'vault');
@@ -31,37 +33,35 @@ test('Vault manual accents, all-white choice and legacy subtitles remain indepen
 test('CLAUGH exports a single trailing emoji in colour and previews it for the full clip',()=>{
  for(const icon of ['💀','😭']){
   const input={...clip,hook:'CaseOh doesn’t trust this hypnotist '+icon};
-  const {preview,ass}=captionsFor(input);
+  const {preview,ass}=captionsFor(input,null,art);
   const icons=preview.filter(c=>c.style==='TitleEmoji');
   assert.equal(icons.length,1);
   assert.equal(icons[0].to,input.end);
   assert.ok(icons[0].x+icons[0].size<930);
-  assert.ok(ass.includes('\\p1}')&&!ass.includes(icon));
+  assert.equal(ass.includes('\\p1}'),icon==='💀');
+  assert.ok(!ass.includes(icon));
   assert.equal(captionsFor({...input,hookEnabled:false}).preview.some(c=>c.style==='TitleEmoji'),false);
  }
 });
 
-test('The crying face fits one line and uses the same vector artwork in the editor and export',()=>{
- const {preview,ass}=captionsFor({...clip,hook:'Nah not this guy 😭'});
+test('The crying face fits one line and uses the same RGBA artwork in the editor and export',()=>{
+ const {preview,ass}=captionsFor({...clip,hook:'Nah not this guy 😭'},null,art);
  const emoji=preview.find(row=>row.style==='TitleEmoji');
  assert.equal(preview.filter(row=>row.style==='Headline').length,1);
  assert.ok(emoji.size>76&&emoji.x+emoji.size<930);
- assert.ok(emoji.layers.length>10);
- for(const {shape} of emoji.layers){
-  assert.match(shape,/^m [mlb0-9 -]+$/);
-  assert.ok(ass.includes(shape));
- }
+ assert.deepEqual(emoji.layers,[art['😭']]);
+ assert.ok(!ass.includes('\\p1}'));
 });
 
 test('CLAUGH keeps pasted crying icons aligned, including variation selectors and missing spaces',()=>{
  for(const suffix of ['😭',' 😭','😭️']){
-  const {preview,ass}=captionsFor({...clip,hook:'Nah not this guy'+suffix});
+  const {preview,ass}=captionsFor({...clip,hook:'Nah not this guy'+suffix},null,art);
   const icon=preview.find(row=>row.style==='TitleEmoji');
   const label=preview.find(row=>row.style==='Headline');
   assert.equal(icon.size,100);
   assert.ok(label.text.includes(','+icon.y+')'));
   assert.ok(icon.x+icon.size<930);
   assert.ok(!ass.includes('😭'));
-  assert.deepEqual(icon.layers,require('../lib/short-captions').titleEmoji('😭',0,0,100));
+  assert.deepEqual(icon.layers,require('../lib/short-captions').titleEmoji('😭',0,0,100,undefined,art));
  }
 });

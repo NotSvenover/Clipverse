@@ -1,0 +1,16 @@
+#titleControls,.titleFields{display:grid;min-width:0;gap:10px}
+#titleControls small{display:block;color:#b9b6ce;line-height:1.45;overflow-wrap:anywhere}
+#titleControls :is(select,input:not([type=checkbox])){width:100%;min-width:0}
+#titleControls input[type=color]{height:38px;padding:4px}
+#titleModes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+#titleModes button{padding:7px 3px;min-height:42px;font-size:13px;white-space:normal;line-height:1.2}
+#titleModes [aria-pressed=true]{color:#ece5ff;background:#493674;box-shadow:inset 0 0 0 1px #bc9dff}
+#titleControls #titleChips button{max-width:100%;overflow-wrap:anywhere}
+#titleControls #titleChips{margin:0}
+#titleControls #titleAdvanced{margin:0}
+#titleControls #titleAdvanced button{margin:0}
+#titleControls #titleTimeHint.warning{color:#ffd17f}
+#titleControls>div:not([id]){flex-wrap:wrap}
+#titleControls>div:not([id]) button:first-child{min-width:84px}
+#titleControls #titleSafety{color:#ffd17f}
+#titleControls :is(#titleReason,#titleSafety):empty{display:none}

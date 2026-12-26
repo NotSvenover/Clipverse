@@ -628,7 +628,7 @@ async function analyze(job,source,options,signal){
       if(labels?.length===1)segment.speaker=labels[0].id;
      }
      if(settings.skipBreaks)addEvidence(job,[
-      ...breaks.detect({segments:usable,levels,visuals,raw:frames.data,duration:length,offset}),
+      ...breaks.detect({segments:usable,levels,visuals,raw:frames.data,duration:length,offset,platform:source.platform}),
       ...(offset===0?sourceSignals?.breaks||[]:[]),
       ...(offset===0?source.providerBreaks||[]:[])
      ]);

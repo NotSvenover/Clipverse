@@ -1,15 +1,26 @@
 (()=>{
  'use strict';
  const el=id=>document.getElementById(id);
- function scanStatus(c){
+ function durationLabel(seconds){
+  const n=Math.round(seconds),h=Math.floor(n/3600),m=Math.floor(n/60)%60,s=n%60;
+  return [h&&h+' u',m&&m+' min',s&&s+' s'].filter(Boolean).join(' ')||'0 s';
+ }
+ function scanStatus(c,m=c){
   const details=[];
-  if(c.state==='offline'||c.status==='offline')return details;
-  const backlog=Math.round(c.backlog??c.deferredSeconds??0);
-  const recovered=Math.round(c.recovered??c.recoveredSeconds??0);
-  const missed=Math.round(c.skipped??c.missedSeconds??c.skippedSeconds??0)-backlog;
+  const state=c.state??c.status,gaps=m.connectionGaps;
+  const captured=m.capturedSeconds;
+  if(Number.isFinite(captured)&&captured>0)details.push(durationLabel(captured)+' beeld ontvangen');
+  if(gaps?.count>0&&gaps.seconds>0)details.push('Opname eerder '+gaps.count+'× onderbroken (ca. '+durationLabel(gaps.seconds)+')');
+  if(state==='offline')return details;
+  const lag=Number.isFinite(captured)&&Number.isFinite(m.analyzedSeconds)?captured-m.analyzedSeconds:c.lag??m.analysisLagSeconds;
+  if(state==='live'&&Number.isFinite(lag))details.push('Analyse '+Math.max(0,Math.round(lag))+' s achter');
+  const backlog=Math.round(m.deferredSeconds??c.backlog??0);
+  const recovered=Math.round(m.recoveredSeconds??c.recovered??0);
+  const missed=Math.round(m.missedSeconds??c.skipped??m.skippedSeconds??0)-backlog;
   if(backlog>0){
    const resume={gaming:'na gamemodus',eco:'na spaarstand',analysis:'zodra de analyseplek vrij is',pressure:'zodra je pc ruimte heeft'};
-   details.push(backlog+' s bewaard · '+(resume[c.deferredReason]?'analyse '+resume[c.deferredReason]:'wacht op analyse'));
+   const when=resume[m.deferredReason??c.deferredReason];
+   details.push(backlog+' s bewaard · '+(when?'analyse '+when:'wacht op analyse'));
   }
   if(missed>0)details.push(missed+' s niet geanalyseerd');
   if(recovered>0)details.push(recovered+' s ingehaald');
@@ -104,13 +115,25 @@
   if(Number.isFinite(at)&&age>=0&&age<=maxAge)return channel;
   return Number.isFinite(at)?{...pending,reason:'Geen recent beeld bevestigd'}:pending;
  }
+ // History, individual sessions and group aliases use the same physical
+ // monitor. Keep the rendered measurements in the card's refresh key.
+ function monitorView(channel,monitor,now=Date.now()){
+  // The group and studio snapshots can arrive in either order. An older
+  // alias must never display evidence from a different broadcast.
+  const broadcast=monitor?.meta?.broadcastId;
+  if(channel.shared&&channel.broadcastId&&broadcast&&String(channel.broadcastId)!==String(broadcast))
+   return {...channel,state:'checking',reason:'Gedeelde uitzending controleren',scans:null,processing:null,measurements:[]};
+  const row=withEvidence(channel,monitor,now);
+  return {...row,scans:monitor?.scans??row.scans,processing:monitor?.processing||row.processing,
+   measurements:scanStatus(row,monitor)};
+ }
  function render(s){
   group=s;
   const on=active(),manual=s.manual||[],channels=on?s.channels:[];
   const monitors=new Map((typeof state!=='undefined'&&state?.monitors||[]).map(m=>[m.id,m]));
   const now=Date.now();
   for(const id of observed.keys())if(monitors.get(id)?.status!=='live')observed.delete(id);
-  const rows=[...channels,...manual].map(c=>withEvidence(c,monitors.get(c.monitorId),now));
+  const rows=[...channels,...manual].map(c=>monitorView(c,monitors.get(c.monitorId),now));
   const recording=new Set(rows.filter(c=>c.state==='live').map(c=>c.monitorId)).size;
   const waiting=rows.filter(c=>c.state==='waiting').length;
   const total=channels.length+manual.length;
@@ -136,7 +159,7 @@
    el('liveBandwidth5').textContent='Media ontvangen ≈ '+mbps(network.receiveMbps)+' · limiet '+mbps(network.limitMbps)+(network.reason?' · '+network.reason:'');
   }
   const box=el('channels5'),focused=document.activeElement?.dataset?.removeChannel;
-  const key=JSON.stringify([s.run,rows,rows.map(c=>monitors.get(c.monitorId)?.processing)]);
+  const key=JSON.stringify([s.run,rows]);
   if(box.dataset.key===key)return s;
   const cards=rows.map(c=>{
    const card=document.createElement('article'),name=document.createElement('strong'),status=document.createElement('span');
@@ -149,12 +172,10 @@
    }
    if(c.shared)details.push('gedeelde uitzending');
    else if(c.manual)details.push('losse sessie');
-   const processing=monitors.get(c.monitorId)?.processing||c.processing;
-   if(processing)details.push(processing);
+   if(c.processing)details.push(c.processing);
    if(c.scans)details.push(c.scans+' scans');
-   if(Number.isFinite(c.lag)&&c.state==='live')details.push(c.lag+' s achter');
    if(c.reason)details.push(c.reason);
-   details.push(...scanStatus(c));
+   details.push(...c.measurements);
    status.textContent=details.join(' · ');card.append(name,status);
    const button=document.createElement('button');button.type='button';
    if(c.url&&c.state==='waiting'){
@@ -351,5 +372,5 @@
  window.addEventListener?.('online',()=>{
   if(failures&&retryAt!==Infinity&&!document.hidden)refresh().catch(e=>{if(!e.liveRead)error(e)});
  });
- window.liveChannels={refresh,start,prefill,groupTiming,scanStatus};
+ window.liveChannels={refresh,start,prefill,groupTiming,scanStatus,monitorView};
 })();

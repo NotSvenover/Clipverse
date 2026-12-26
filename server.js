@@ -1324,6 +1324,7 @@ app.get('/api/jobs/:id/history',(req,res)=>{
  if(!job)return res.status(404).json({error:'Deze taak bestaat niet meer.'});
  res.set('Cache-Control','no-store').json({events:job.events||[]});
 });
+const recordingCoverage=require('./lib/live-recovery').coverageIndex(all);
 app.get('/api/state',(req,res)=>{
  const status=require('./lib/queue-state');
  const compact=req.get('X-CV-Layout')==='compact';
@@ -1346,12 +1347,15 @@ app.get('/api/state',(req,res)=>{
  }
  const monitorJobs=Map.groupBy(jobs,job=>job.monitorId);
  const monitorClips=Map.groupBy(clips.filter(clip=>clip.export&&!clip.trashedAt),clip=>clip.monitorId);
- const monitorState=records('monitor').sort(newest).map(monitor=>{
+ const monitorRows=records('monitor').sort(newest);
+ const connectionGaps=recordingCoverage(monitorRows);
+ const monitorState=monitorRows.map(monitor=>{
   const now=Date.now(), active=monitors.has(monitor.id);
   const audience=liveAudience.get(monitor.id);
   const associated=monitorJobs.get(monitor.id)||[];
   const processing=associated.find(job=>['queued','running'].includes(job.status));
   return {...monitor,active,elapsedSeconds:Math.max(0,((active?now:monitor.finishedAt??now)-(monitor.startedAt??now))/1000),
+   connectionGaps:connectionGaps(monitor.id),
    chatEventsAt:active&&audience?.captureId===monitor.captureId?audience?.eventsAt:undefined,
    uptimeSeconds:monitor.status==='live'&&monitor.streamStartedAt?Math.max(0,(now-monitor.streamStartedAt)/1000):null,
    processing:processing?.stage,highlights:associated.reduce((sum,job)=>sum+(job.highlights||0),0),

@@ -33,6 +33,7 @@ function live(){
 
 test('live claims need recent advancing footage and cannot count shared monitors twice',async()=>{
  const x=live();
+ x.summary.names.push('alias');
  x.summary.channels.push({monitorId:'m',name:'alias',state:'live',shared:true});
  await x.refresh();
  assert.match(x.text(),/Neemt op/);
@@ -50,6 +51,35 @@ test('live claims need recent advancing footage and cannot count shared monitors
  assert.match(x.text(),/Laatste clips/);
 });
 
+test('an inconsistent channel reply cannot announce recovery or displace the last known rows',async()=>{
+ for(const patch of [
+  {limit:undefined},{limit:NaN},{limit:-1},{until:null},{names:[]},{names:['first','first'],channels:[{name:'first'},{name:'first'}]},
+  {manual:[{name:123}]},{names:[true],channels:[{name:true}]}
+ ]){
+  const x=live();
+  await x.refresh();
+  x.context.api=async()=>({...x.summary,...patch});
+  await x.refresh({background:true});
+  assert.equal(x.text(),'Status onbekend');
+  assert.equal(x.el('liveCount52').textContent,'Opnamestatus onbekend');
+  x.context.api=async()=>x.summary;
+  await x.refresh();
+  assert.match(x.text(),/Neemt op/);
+  assert.equal(x.writes.length,0);
+ }
+});
+test('a malformed write acknowledgement never triggers a repeated write or clears typed names',async()=>{
+ const x=live();await x.refresh();
+ x.el('liveUrl').value='next';
+ let posts=0;
+ x.context.post=async()=>{posts++;return {...x.summary,names:[]}};
+ try{await x.start({})}catch(e){assert.match(e.message,/bevestiging/)}
+ assert.equal(posts,1);
+ assert.equal(x.el('liveUrl').value,'next');
+ assert.equal(x.el('liveCount52').textContent,'Opnamestatus onbekend');
+ await x.refresh();
+ assert.equal(posts,1);
+});
 test('older servers must advance captured seconds within the same recording',async()=>{
  const x=live();
  delete x.monitor.lastSegmentAt;
@@ -92,7 +122,7 @@ test('a late read or network rejection never replaces a newer group update',asyn
  x.context.api=()=>{count++;return slow.promise};
  const checks=Array.from({length:6},()=>x.refresh({background:true}));
  x.el('liveUrl').value='next';
- x.context.post=async()=>({...x.summary,channels:[...x.summary.channels,{name:'next',state:'waiting'}],added:['next'],duplicates:[]});
+ x.context.post=async()=>({...x.summary,names:[...x.summary.names,'next'],channels:[...x.summary.channels,{name:'next',state:'waiting'}],added:['next'],duplicates:[]});
  await x.start({});
  slow.reject(Error('previous failed'));
  await Promise.all(checks);

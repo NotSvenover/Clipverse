@@ -257,14 +257,22 @@
    details.append(summary,window.clipQueue.diagnostic(problem.request));message.append(details);
   }
  }
+ // A response can be valid JSON and still omit a counter or a channel.
+ // Do not discard the last usable snapshot until all membership agrees.
+ function validSnapshot(s){
+  const named=value=>typeof value==='string'&&value.trim().length>0;
+  return Array.isArray(s?.channels)&&Array.isArray(s.names)&&s.names.length===s.channels.length&&
+   Number.isSafeInteger(s.recording)&&s.recording>=0&&Number.isSafeInteger(s.limit)&&s.limit>=0&&
+   Number.isFinite(s.until)&&s.until>=0&&new Set(s.names).size===s.names.length&&
+   s.names.every((name,i)=>named(name)&&s.channels[i]?.name===name)&&
+   (s.manual==null||Array.isArray(s.manual)&&s.manual.every(row=>named(row?.name)));
+ }
  async function read(){
   const current=++version;
   let s;
   try{
    s=await api(endpoint,{cache:'no-store',signal:globalThis.AbortSignal?.timeout(7000)});
-   if(!Array.isArray(s?.channels)||!Array.isArray(s.names)||!Number.isInteger(s.recording)||s.recording<0||
-      s.names.some((name,i)=>!name||s.channels[i]?.name!==name)||s.channels.some(row=>!row?.name)||
-      (s.manual!=null&&(!Array.isArray(s.manual)||s.manual.some(row=>!row?.name))))
+   if(!validSnapshot(s))
     throw Error('Livestatus is onvolledig.');
   }catch(problem){
    if(current!==version)return group;
@@ -281,7 +289,13 @@
  }
  async function update(body){
   const s=await post(endpoint,body);
-  ++version;return accept(s);
+  ++version;
+  if(!validSnapshot(s)){
+   const problem=Error('Onvolledige bevestiging. Controleer de groep voordat je het opnieuw probeert.');
+   stale(problem);
+   throw problem;
+  }
+  return accept(s);
  }
  async function change(button,body){
   button.disabled=true;

@@ -286,11 +286,14 @@
    const panel=$('#archiveMissed');
    const ordered=focusMonitor?[...rows].sort((a,b)=>Number(b.monitorId===focusMonitor)-Number(a.monitorId===focusMonitor)):rows;
    panel.hidden=!rows.length&&!focusMonitor;
-   $('#archiveMissedTitle').textContent=rows.length?'Niet live bekeken · '+rows.length:'Geen open tijdvak';
+   $('#archiveMissedTitle').textContent=rows.length?'Tijdvakken controleren · '+rows.length:'Geen open tijdvak';
    update('#archiveMissedRows',ordered.map(item=>{
-    const kind=item.reason==='connection'?'Onderbreking':'Geen liveanalyse';
+    const seconds=Math.max(1,Math.round((item.end-item.start)/1000))+' s';
+    const detail=item.reason!=='connection'?'Geen liveanalyse · '+seconds:
+     item.evidence==='source'?'Sprong in de brontijd · '+seconds:
+     'Verbinding onderbroken · ca. '+seconds+' · beeldverlies onbekend';
     return '<article class="archiveRow"><div><b>'+esc(item.channel)+' · '+stamp(item.start)+'</b>'+
-     '<small>'+kind+' · '+Math.ceil((item.end-item.start)/1000)+' s</small></div>'+
+     '<small>'+detail+'</small></div>'+
      '<button type="button" data-missed="'+esc(item.id)+'">Vind opname</button></article>';
    }).join('')||'<p>Er zijn geen gemiste stukken met een bekende uitzending.</p>');
    if(focusMonitor){

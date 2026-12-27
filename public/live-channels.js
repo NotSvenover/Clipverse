@@ -10,7 +10,11 @@
   const state=c.state??c.status,gaps=m.connectionGaps;
   const captured=m.capturedSeconds;
   if(Number.isFinite(captured)&&captured>0)details.push(durationLabel(captured)+' beeld ontvangen');
-  if(gaps?.count>0&&gaps.seconds>0)details.push('Opname eerder '+gaps.count+'× onderbroken (ca. '+durationLabel(gaps.seconds)+')');
+  if(gaps?.count>0&&gaps.seconds>0){
+   details.push('Opname eerder '+gaps.count+'× onderbroken (ca. '+durationLabel(gaps.seconds)+')');
+   if(gaps.sourceSeconds>0)details.push('Sprong in de brontijd van '+durationLabel(gaps.sourceSeconds));
+   if((gaps.sourceSeconds||0)<gaps.seconds)details.push('Beeldverlies bij opnieuw verbinden onbekend');
+  }
   if(state==='offline')return details;
   const lag=Number.isFinite(captured)&&Number.isFinite(m.analyzedSeconds)?captured-m.analyzedSeconds:c.lag??m.analysisLagSeconds;
   if(state==='live'&&Number.isFinite(lag))details.push('Analyse '+Math.max(0,Math.round(lag))+' s achter');

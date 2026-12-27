@@ -4,7 +4,7 @@
  const eligibility={eligible:'Geschikt volgens melding',restricted:'Beperking',unknown:'Status onbekend',noNotice:'Geen melding gezien'};
  const appeals={unknown:'onbekend',none:'geen',pending:'in behandeling',denied:'afgewezen',granted:'toegekend'};
  const states={unknown:'Onbekend',checked:'Nagekeken',concern:'Probleem'};
- const time=n=>Number(n.toFixed(2))+' s';
+ const time=n=>String(Number(n.toFixed(2))).replace('.',',')+' s';
  const date=s=>s?new Date(s).toLocaleString('nl-NL'):'tijd onbekend';
  function el(tag,text,cls){
   const node=document.createElement(tag);
@@ -330,11 +330,32 @@
     const alert=el('div',null,'pf-alerts');
     for(const text of report.alerts)alert.append(el('p',text));
     if(report.draft)alert.append(el('p','Opgeslagen concept · '+report.draft));
-    for(const item of data.findings){
+    const markers=new Set(data.cutMarkers||[]),covered=new Set(data.coveredMarkers||[]);
+    const cuts=el('div',null,'pf-cuts');
+    for(const [index,item] of data.findings.entries()){
+     if(covered.has(index))continue;
+     if(markers.has(index)&&Number.isFinite(item.start)){
+      const jump=seek(item.start);
+      jump.setAttribute('aria-label','Naar knip op '+time(item.start));
+      cuts.append(jump);
+      continue;
+     }
      const row=el('p');
-     if(item.start!==null)row.append(seek(item.start),' ');
+     if(item.start!==null){
+      const jump=seek(item.start);
+      if(item.end>item.start){
+       jump.textContent=time(item.start)+' – '+time(item.end);
+       jump.setAttribute('aria-label','Bekijk vanaf '+time(item.start)+', controleer tot '+time(item.end));
+      }
+      row.append(jump,' ');
+     }
      row.append(label(item.check)+' · '+item.text);
      alert.append(row);
+    }
+    if(cuts.childElementCount){
+     const groupCuts=group('Knippen bekijken ('+cuts.childElementCount+')');
+     groupCuts.append(el('small','Kies een tijd om de overgang in de video te bekijken.'),cuts);
+     alert.append(groupCuts);
     }
     const compare=group('Eerdere posts ('+report.related.length+') en verzendpogingen ('+report.attempts.length+')');
     compare.append(el('p','Een eerdere melding bewijst niets over deze export. Geen gegevens betekent dat de status onbekend is.'));

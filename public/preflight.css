@@ -35,6 +35,8 @@ dialog.cv-preflight {
 .cv-preflight .pf-range {align-items:end}
 .cv-preflight .pf-range button {margin-bottom:6px}
 .cv-preflight .pf-alerts p {padding-left:12px;border-left:3px solid #d5ad75}
+.cv-preflight .pf-cuts {display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.cv-preflight .pf-cuts button,.cv-preflight .pf-alerts p button {min-height:44px;font-variant-numeric:tabular-nums}
 .cv-preflight .pf-choices {margin:12px 0}
 .cv-preflight .pf-choices {flex-wrap:wrap}
 .cv-preflight .pf-choices button {flex:1 1 124px;min-height:44px}

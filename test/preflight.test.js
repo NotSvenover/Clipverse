@@ -269,3 +269,32 @@ test('Repeating a replay cannot falsely increase shared source time or use the s
  assert.deepEqual(answer.groups.similar,[]);
  assert.equal(a.segments[0].start,2);
 });
+
+test('routine trim navigation preserves timed warnings at the same instant and saved decisions',async t=>{
+ const {db,request}=await fixture(t);
+ const first=await request();
+ assert.deepEqual(first.cutMarkers,[]);
+ db.clip[0].export.sourceSegments=[{start:10,end:12},{start:20,end:21},{start:30,end:31}];
+ const a=await request(),byIndex=new Set(a.cutMarkers);
+ assert.deepEqual(a.cutMarkers.map(i=>a.findings[i].start),[2,3]);
+ assert.ok(a.findings.some((f,i)=>f.check==='overlay'&&f.start===2&&!byIndex.has(i)));
+ const items=[{id:'context',state:'concern',start:1,end:3,note:'Review the gap.'}];
+ const saved=await request({platform:'tiktok',key:a.reports.tiktok.key,previousId:null,items});
+ assert.deepEqual(saved.findings,a.findings);
+ const b=await request();
+ assert.deepEqual(b.reports.tiktok.current.items,items);
+ assert.equal(b.reports.tiktok.current.id,saved.id);
+ assert.ok(!b.reports.youtube.current&&!b.reports.instagram.current);
+ assert.deepEqual(b.cutMarkers,a.cutMarkers);
+});
+
+test('only fully covered privacy intervals with identical messages collapse in the display',()=>{
+ const {reviewNavigation}=require('../lib/preflight');
+ const note=(start,end,text='A',check='context')=>({start,end,text,check});
+ const findings=[note(9,12),note(5,13),note(9,12,'B'),note(11,14),note(11,13),
+  note(9,12,'A','overlay'),note(null,null),note(20,25),note(5,13),note(10,10)];
+ const raw=structuredClone(findings);
+ const nav=reviewNavigation(findings);
+ assert.deepEqual(nav.coveredMarkers.sort((a,b)=>a-b),[0,4,8]);
+ assert.deepEqual(findings,raw);
+});

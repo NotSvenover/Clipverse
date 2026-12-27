@@ -1,0 +1,69 @@
+/* One source at a time. Coordinates stay attached to that source. */
+#cvCrop{
+ color:var(--cv-text);background:var(--cv-layer);border:1px solid var(--cv-line);border-radius:20px;
+ width:min(820px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);padding:0;
+ box-shadow:0 24px 96px #000b;overflow:hidden;--pad:clamp(14px,3vw,24px);margin:auto;
+}
+#cvCrop[open]{display:flex;flex-direction:column}
+#cvCrop::backdrop{background:#05040bcc}
+#cvCrop :is(header,footer,.cvCropTools,.cvCropSeek){
+ display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+#cvCrop :is(header,footer){
+ position:static;flex:none;padding:14px var(--pad);background:transparent;
+ height:auto;min-height:0;width:100%;margin:0;border:0;box-shadow:none;
+}
+#cvCrop header{padding-bottom:10px}
+#cvCrop header small{font-weight:600;color:var(--cv-lilac);display:block}
+#cvCrop h2{margin:0;font-size:clamp(20px,4vw,25px);line-height:1.26;letter-spacing:-.02em}
+#cvCrop :is(small,p,label){color:var(--cv-dim);margin:0;line-height:1.4;font-size:14px}
+#cvCrop .cvCropBody{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0 var(--pad) 14px;overflow:auto;overscroll-behavior:contain}
+#cvCrop .cvCropStage{
+ position:relative;overflow:hidden;width:min(100%,var(--sWidth));margin:0 auto;
+ background:#07070a;user-select:none;isolation:isolate;
+}
+#cvCrop video{position:absolute;inset:0;pointer-events:none;width:100%;height:100%;max-height:none;object-fit:fill;border-radius:0}
+#cvCrop .cvCropArea{position:absolute;box-shadow:0 0 0 150vmax #01010abd;touch-action:none}
+#cvCrop button:not([data-edge]){
+ min-height:44px;background:var(--cv-surface);border:1px solid #494955;border-radius:12px;
+ color:var(--cv-text);font-size:15px;line-height:1.2;font-weight:600;padding:8px 16px;
+}
+#cvCrop button:not([data-edge]):hover{background:#363644}
+#cvCrop button.cvCropBack:not([data-edge]){padding:0;width:44px;font-size:25px;flex-shrink:0}
+#cvCrop button[data-edge]{
+ position:absolute;display:block;width:min(44px,35%);height:min(44px,35%);line-height:0;min-width:0;min-height:0;
+ transform:none;transition:none;background:transparent;padding:0;border:0;border-radius:0;box-shadow:none;
+ touch-action:none;
+}
+#cvCrop button[data-edge=move]{inset:0;width:100%;height:100%;cursor:move;box-shadow:inset 0 0 0 2px var(--cv-lilac)}
+#cvCrop button[data-edge]:not([data-edge=move])::before{
+ content:"";position:absolute;inset:0;width:18px;height:18px;border:solid #fff;border-width:4px 0 0 4px;
+ filter:drop-shadow(0 1px 3px #000);border-top-left-radius:5px;
+}
+#cvCrop .cvCropSmall button[data-edge]:not([data-edge=move])::before{width:min(14px,90%);height:min(14px,90%);border-width:3px 0 0 3px}
+#cvCrop [data-edge=nw]{top:0;left:0;cursor:nwse-resize}
+#cvCrop [data-edge=ne]{top:0;right:0;cursor:nesw-resize;scale:-1 1}
+#cvCrop [data-edge=sw]{bottom:0;left:0;cursor:nesw-resize;scale:1 -1}
+#cvCrop [data-edge=se]{bottom:0;right:0;cursor:nwse-resize;scale:-1 -1}
+#cvCrop button[data-edge]:focus-visible{outline:3px solid #fff;outline-offset:-6px;background:#a388ff33}
+#cvCrop .cvCropSeek{font-size:14px;font-weight:500;white-space:nowrap;gap:10px}
+#cvCrop .cvCropSeek input{width:100%;min-width:30px;flex:1;margin:0;padding:0;min-height:36px;accent-color:var(--cv-lilac)}
+#cvCrop output{font-variant-numeric:tabular-nums;font-size:14px;text-align:right;font-weight:600}
+#cvCrop .cvCropTools{gap:6px;flex-wrap:wrap}
+#cvCrop details{background:transparent;border:0;border-top:1px solid var(--cv-line);border-radius:0;padding:0;margin:0}
+#cvCrop summary{min-height:44px;padding:12px 0;font-size:15px;cursor:pointer}
+#cvCrop .cvCropNumbers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:8px}
+#cvCrop .cvCropNumbers label{display:grid;gap:4px;min-width:0}
+#cvCrop input[type=number]{display:block;width:100%;min-height:44px;padding:8px;min-width:0}
+#cvCrop p[role=status]{color:#ffdc94}
+#cvCrop p:empty{display:none}
+#cvCrop footer{justify-content:flex-end;border-top:1px solid var(--cv-line);background:#191920}
+#cvCrop footer [data-ok]{background:var(--cv-lilac);color:var(--cv-ink);border-color:transparent}
+#cvCrop footer [data-ok]:hover{background:#c9baff}
+#cvCrop footer [data-ok]:disabled{opacity:.5}
+@media (max-width:530px){
+ #cvCrop .cvCropNumbers{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #cvCrop footer{gap:8px}
+ #cvCrop footer button{flex:1;min-width:0;padding:8px 7px!important}
+ #cvCrop .cvCropTools button{font-size:14px;padding:8px 11px}
+}

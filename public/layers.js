@@ -118,7 +118,10 @@
  const editable=(doc,row)=>!doc.locks?.[row&&row.kind!=='sound'?'inserts':'audio'];
  function apply(doc,id,changes){
   const row=doc.layers?.find(item=>item.id===id);
-  if(row)Object.assign(row,changes);
+  if(row){
+   Object.assign(row,changes);
+   if(row.crop===undefined)delete row.crop;
+  }
   else if(!id)doc.sourceAudio={...editingRow(doc,null),...changes};
  }
  function change(update,id=selection){
@@ -248,6 +251,34 @@
   if(row.kind==='insert')return videoAsset(row.assetId)?.media;
   if(row.kind==='sound')return tracks.find(it=>it.id===row.assetId);
  }
+ function cropLayer(row){
+  const media=assetFor(row),id=row.id,owner=currentId;
+  const asset=row.kind==='insert'&&videoAsset(row.assetId);
+  const url=asset?'/api/sources/'+encodeURIComponent(asset.id)+'/video':video.getAttribute('src');
+  if(!url||!media||!window.cvLayerCrop)return message('De bron is nog niet beschikbaar.');
+  const key=v=>JSON.stringify([v.kind,v.id,v.assetId,v.seek,v.rate,v.duration,v.at,v.crop]);
+  const start=key(row),size=[media.width,media.height];
+  if(trial)endTrial(false);
+  video.pause();
+  const to=sourceTime(row,row.duration);
+  const t=clock(editor.activeDraft())-row.at;
+  const at=sourceTime(row,t>=0&&t<row.duration?t:Math.min(.1,row.duration/2));
+  try{
+   window.cvLayerCrop.open({media,crop:row.crop,url,from:row.seek,to,at,kind:row.kind,
+    load:asset&&typeof playSource==='function'?(v,status)=>playSource(v,asset,status):undefined,
+    apply(crop){
+     const doc=editor.activeDraft(),now=doc&&selectedLayer(doc),raw=now&&assetFor(now);
+     if(!now||owner!==editor.currentClip()?.id||!editable(doc,now)||key(now)!==start||
+        raw?.width!==size[0]||raw?.height!==size[1])
+      throw Error('De laag is gewijzigd. Sluit dit venster en open de uitsnede opnieuw.');
+     if(JSON.stringify(now.crop)===JSON.stringify(crop))return;
+     change({crop},id);
+     if(t<0||t>=now.duration)jump(now);
+     requestAnimationFrame(()=>by('Edit').querySelector('[data-layer-field="crop"]')?.focus({preventScroll:true}));
+    }
+   });
+  }catch(e){message(e.message);}
+ }
  function canAdd(kind,doc,replace=false){
   const layers=doc.layers||[],audio=kind==='sound',usesMedia=['sound','insert','replay'].includes(kind);
   if(doc.locks?.[audio?'audio':'inserts'])throw Error('Ontgrendel eerst '+(audio?'geluid':'tussenbeelden')+'.');
@@ -265,6 +296,7 @@
   const durationHint=old?.duration??(kind==='transition'?.4:kind==='text'?3:kind==='sound'?asset.duration:1.2);
   const row={...old,id:old?.id??crypto.randomUUID(),kind,enabled:old?.enabled??true,at:round(at),
    duration:round(Math.min(durationHint,old?durationHint:total-at,asset?.duration??Infinity))};
+  if(old&&old.assetId!==asset?.id)delete row.crop;
   if(kind==='text')Object.assign(row,{label:'',text:'Jouw tekst',keepClear:true,motion:'smooth',x:.5,y:.22,size:.62,tint:clipverseCaptions.titleInks(doc.titleTint,doc).accent});
   else if(styles[kind])row.style=Object.keys(styles[kind])[0];
   else{
@@ -479,6 +511,14 @@
      node('small',sourceLength(row).toLocaleString('nl-NL',{maximumFractionDigits:3})+' s uit de bron. De montageduur blijft gelijk.',fields);
     }
     if(row.kind!=='sound'){
+     const cut=action(row.crop?'Uitsnede aanpassen':'Beeld bijsnijden',()=>cropLayer(row),fields);
+     cut.dataset.layerField='crop';
+     cut.disabled=!window.cvLayerCrop?.sizeOK(assetFor(row));
+     if(row.crop){
+      const size=pair();
+      node('small',row.crop.width+' × '+row.crop.height+' px',size);
+      action('Volledig beeld',()=>change({crop:undefined},id),size);
+     }
      node('small','Sleep het beeld in de preview. Sleep de hoek om te schalen.',fields);
      number(fields,'size','Grootte',.1,1,true);
      const position=pair();
@@ -810,8 +850,18 @@
    const p=play(row.id,path,sound?'audio':'video',sourceTime(row,t),clamp(rate*rateOf(row),.0625,16),quiet?0:scale*row.volume*alpha,!comparison&&t>=0,comparison,
     row.kind==='insert'?videoAsset(row.assetId):null);
    if(t<0||sound||p.readyState<2||!p.videoWidth)continue;
-   const frame=previewBox(row,w,h,p.videoWidth,p.videoHeight,window.cvPreviewLayout?.raster(doc,editor.srcInfo()));
-   ctx.save();ctx.globalAlpha=alpha;ctx.drawImage(p,frame.x,frame.y,frame.w,frame.h);ctx.restore();
+   let crop;
+   if(row.crop){
+    const media=assetFor(row);
+    if(!media)continue;
+    try{crop=window.cvLayerCrop.project(row.crop,media,p.videoWidth,p.videoHeight)}
+    catch(e){if(!comparison)message(e.message);continue;}
+   }
+   const frame=previewBox(row,w,h,crop?.w||p.videoWidth,crop?.h||p.videoHeight,window.cvPreviewLayout?.raster(doc,editor.srcInfo()));
+   ctx.save();ctx.globalAlpha=alpha;
+   if(crop)ctx.drawImage(p,crop.sx,crop.sy,crop.sw,crop.sh,frame.x,frame.y,frame.w,frame.h);
+   else ctx.drawImage(p,frame.x,frame.y,frame.w,frame.h);
+   ctx.restore();
    if(comparison)continue;
    hits.push({row,frame});
    if(selection===row.id&&root.open&&video.paused&&editable(doc,row)){

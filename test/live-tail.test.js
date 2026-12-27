@@ -48,6 +48,7 @@ test('managed restart saves the final 20 s once, then an actual local retry clea
  // hard links, replay of the queue and final cleanup use the real modules.
  const context=vm.createContext({...f,crypto,path,require:key=>require('../'+key),
   fs,fsp,AbortController,AbortSignal,monitors,liveRecovery,monitorResume,retention,
+  sourceRetention:require('../lib/source-retention').create(f),
   lifecycle:{instance:'worker-a',previousInstance:'worker-a'},scanController:null,controllers:new Map(),
   liveAudience:new Map(),broadcasts:new Map(),settings:{channels:1},disk:{check(){}},
   liveRetention:load(),liveLane:{busy:()=>false},optionsFor:x=>x,conflict:()=>false,restoreWatchlist(){},

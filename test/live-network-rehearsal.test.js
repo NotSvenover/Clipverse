@@ -86,6 +86,7 @@ function fixture(t){
  let shuttingDown=false;
  const env=vm.createContext({DATA,rolling,db,get,save,all,disk,network,settings,app,
   monitors,broadcasts,liveReview,retention,liveRecovery,crypto,path,fs,Date:c.Wall,
+  sourceRetention:require('../lib/source-retention').create({db,DATA,get,save,disk}),
   transfers:require('../lib/source-acquisition').sharedWork(),
   AbortSignal,AbortController,delay:c.sleep,optionsFor:x=>x,restart:{stopping:()=>shuttingDown},
   require:key=>require('../'+key),liveAudience:new Map(),liveSpeech:{forget(){}},liveVisuals:{forget(){}},

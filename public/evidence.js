@@ -94,6 +94,7 @@
   }
   video.src=p.receipt?'/api/calendar/'+encodeURIComponent(p.receipt.id)+'/preview?proof='+p.receipt.proof:
    '/api/evidence/replay/'+encodeURIComponent(p.clipId)+'/'+p.stamp;
+  return video;
  }
  function submit(d,f,route,prepare,afterSave){
   const note=node('p',f);note.setAttribute('role','status');
@@ -127,21 +128,67 @@
    const clip=data.clips.find(c=>c.clipId===clipId);
    if(!clip)throw Error('Clip niet beschikbaar.');
    note.textContent=title(clip);
-   if(clip.stamp)player(d,clip);
+   const video=clip.stamp?player(d,clip):null;
    const f=node('form',d),g=grid(f);
    field(g,'story','Zou je dit verhaal kiezen?',['unknown','approve','reject']);
    field(g,'edit','Klopt de montage?',['unknown','approve','reject']);
-   field(f,'correction','Wat heb je aangepast of wat moet anders?','textarea').maxLength=800;
    const previous=data.reviews.filter(r=>r.clipId===clipId);
+   reviewControls(f,video,clip,data,previous);
+   field(f,'correction','Wat heb je aangepast of wat moet anders?','textarea').maxLength=800;
    if(previous.length){
     const box=fold(f,'Eerdere beoordelingen ('+previous.length+')');
-    for(const r of previous)reviewLine(box,r);
+    for(const r of previous)reviewLine(box,r,data);
    }
    submit(d,f,'review',input=>({...input,clipId,revision:clip.revision,stamp:clip.stamp}));
   }catch(err){note.textContent=err.message}
  }
- function reviewLine(box,r){
-  node('p',box,[title(r),date(r.at),'Verhaal '+labels[r.story],'Montage '+labels[r.edit],r.correction].filter(Boolean).join(' · '));
+ function reviewControls(f,video,clip,data,previous){
+  const gridBox=grid(f);
+  const el=field(gridBox,'element','Onderdeel',Object.entries(data.elements));
+  const beat=field(gridBox,'beat','Waar in het verhaal?',Object.entries(data.beats));
+  const moment=field(gridBox,'point','Moment in seconden (optioneel)','number');
+  const use=video&&button(f,'Dit moment kiezen',()=>{
+   video.pause();
+   moment.value=String(Math.max(0,Math.min(Math.round(video.currentTime*1000),Math.ceil(clip.seconds*1000)-1))/1000);
+   update();
+  });
+  if(use){
+   f.prepend(use);
+   use.disabled=true;
+   const ready=()=>{use.disabled=video.readyState<1||!Number.isFinite(clip.seconds)||clip.seconds<=0};
+   video.addEventListener('loadedmetadata',ready);
+   video.addEventListener('error',()=>{use.disabled=true});
+   ready();
+  }
+  const note=node('small',f);
+  const prev=field(f,'follows','Eerdere correctie controleren',[['','Nieuwe beoordeling']]);
+  function update(){
+   if(use)use.textContent=Number.isFinite(moment.valueAsNumber)?'Gekozen op '+fmt(moment.valueAsNumber)+' s · Opnieuw kiezen':'Dit moment kiezen';
+   note.textContent=el.value==='all'&&beat.value==='none'&&moment.value===''?
+    'Je oordeel over het verhaal geldt voor de hele clip.':
+    'Deze feedback geldt alleen voor je selectie. Het verhaal als geheel krijgt hierdoor geen andere score.';
+  }
+  function options(){
+   const rows=previous.filter(r=>r.sourceId===clip.sourceId&&r.revision<clip.revision&&r.correction&&(r.element||'all')===el.value);
+   prev.replaceChildren();
+   node('option',prev,'Nieuwe beoordeling').value='';
+   for(const r of rows.reverse())node('option',prev,'v'+r.revision+' · '+(r.point!=null?fmt(r.point)+' s · ':'')+r.correction.slice(0,90)).value=r.id;
+   prev.parentElement.hidden=prev.disabled=!rows.length;
+   update();
+  }
+  el.onchange=options;beat.onchange=moment.oninput=update;options();
+ }
+ function reviewLine(box,r,data){
+  const tag=[data.elements?.[r.element||'all'],data.beats?.[r.beat]&&r.beat!=='none'?data.beats[r.beat]:null,
+   Number.isFinite(r.point)?'Montage '+fmt(r.point)+' s':null,
+   Number.isFinite(r.sourcePoint)?'Bron '+fmt(r.sourcePoint)+' s':null];
+  node('p',box,[title(r),date(r.at),...tag,'Verhaal '+labels[r.story],'Montage '+labels[r.edit],r.correction].filter(Boolean).join(' · '));
+  if(r.previous){
+   const reason=data.reviews.find(old=>old.id===r.previous.id)?.correction;
+   const changed=r.previous.changed;
+   node('small',box,['Eerdere correctie op v'+r.previous.revision,reason,changed==null?'Vergelijking niet beschikbaar':
+    changed?'Instellingen gewijzigd':'Dezelfde instellingen'].filter(Boolean).join(' · '));
+  }
  }
  function storyFields(f){
   const info=grid(fold(f,'Verhaal en montage'));
@@ -487,6 +534,14 @@
   const replayable=availableReplay(data,p);
   node('p',parent,[p.creator,p.topic,p.format,p.slot,p.variant,p.seconds?fmt(p.seconds)+' s':'','Geplaatst '+date(p.publishedAt),p.firstFrame,p.firstLine].filter(Boolean).join(' · '));
   if(!reel||p.checkpoints.some(r=>r.views!=null))node('p',parent,'Weergaven sinds publicatie · '+p.checkpoints.map(({h,views})=>(h===168?'7 d':h+' u')+' → '+fmt(views)).join(' · '));
+  if(p.reviewIds?.length){
+   const own=fold(parent,'Feedback bij deze export ('+p.reviewIds.length+')');
+   for(const r of data.reviews)if(p.reviewIds.includes(r.id)){
+    reviewLine(own,r,data);
+    if(replayable&&Number.isFinite(r.point))replayMoment(own,p,data.elements[r.element||'all'],r.point,true);
+   }
+   node('small',own,'De cijfers horen bij de hele publicatie. Je kunt hieruit geen effect van één wijziging afleiden.');
+  }
   if(p.inconsistent)node('p',parent,'Weergaven zijn gedaald. Controleer de tellers. Deze reeks telt niet mee.','evAlert');
   for(const s of [...p.snapshots].reverse()){
    const description=reel?reelAge(s)+' · '+reelViews(s):fmt(s.age)+' uur oud · '+fmt(s.views)+' views';
@@ -871,12 +926,12 @@
    if(section==='Archief')return archive(content,data,rows,summary,edit);
    if(section==='Beoordelingen'){
     node('h2',content,'Jouw beoordelingen');
-    node('p',content,'Je oordeel over het verhaal en de montage geldt voor de clip zelf.');
+    node('p',content,'Beoordeel de hele clip of kies één onderdeel en een moment.');
     if(data.clips.length){
      const picker=field(content,'reviewClip','Clipversie',data.clips.map(c=>[c.clipId,title(c)+' · '+date(c.created)]));
      button(content,'Clip beoordelen',()=>review(picker.value));
     }
-    for(const r of data.reviews.slice().reverse())reviewLine(content,r);
+    for(const r of data.reviews.slice().reverse())reviewLine(content,r,data);
     if(!data.reviews.length)node('p',content,'Je hebt nog geen beoordelingen bewaard.');
     return;
    }

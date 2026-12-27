@@ -48,10 +48,10 @@ function trackRestriction(before,next,source=before,clockChanged=false){
     before.stageTrack&&(next.layout!=='track'||next.stageTrack===null))
   return 'Deze wijziging wist de beschermde volgpunten. Ontgrendel eerst de camera bij Versies.';
 }
-if(typeof module==='object'){module.exports={groups,isProtected,trackRestriction,switchesFrame};return}
-const editor=window.cvEditor,history=window.cvVersionEditor;
 const elements={all:'Hele montage',title:'Titel',captions:'Ondertiteling',camera:'Camera',gameplay:'Gameplay',
  layout:'Beeldindeling',timeline:'Tijdlijn',audio:'Geluid',inserts:'Tussenbeelden en effecten',output:'Uitvoer'};
+if(typeof module==='object'){module.exports={groups,elements,isProtected,trackRestriction,switchesFrame};return}
+const editor=window.cvEditor,history=window.cvVersionEditor;
 const kinds={automatic:'Eerste automatische montage',original:'Eerste montage',legacy:'Oudste beschikbare montage',
  autosave:'Automatisch bewaard',restore:'Hersteld',recover:'Lokaal concept hersteld',regenerate:'Opnieuw gemaakt',
  undo:'Ongedaan gemaakt',redo:'Opnieuw toegepast',lock:'Bescherming gewijzigd'};

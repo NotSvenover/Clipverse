@@ -1264,6 +1264,8 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
  // Ignore dormant manual layers before the automatic pass chooses a layout.
  if(clip.frameLayers&&!require('./public/framing').activeLayers(clip))clip={...clip,frameLayers:null};
  const adaptive=['speaker','viral','auto'].includes(clip.layout)?await framingFor(source.file,source.media,clip,signal):null;
+ const suggestedY=!preview&&autoRenders.has(clip.id)&&adaptive?.soloCaptionY;
+ if(suggestedY)clip={...clip,soloCaptionY:suggestedY};
  let tracking=adaptive?.tracking || (clip.layout==='track'?clip.tracking??await faces.track(source.file,source.media,clip.start,clip.end,signal):null);
  if(clip.sourceComedy&&clip.layout==='track'&&!clip.stageTrack&&tracking&&/\b(?:photo|picture|poster|shirt|jersey)\b/i.test(clip.hook)){
   tracking=await comedySource.includeProp(source,clip,tracking,signal);
@@ -1321,6 +1323,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
    // Commit only one validated revision. Keep a previous export until the replacement is ready.
    const beforeTint=applyClaugh&&{...latest};
    const journalFirstExport=autoRenders.has(clip.id)&&!applyClaugh&&analysisRecovery.untouched(latest);
+   if(suggestedY&&layout==='track')latest.soloCaptionY=suggestedY;
    if(applyClaugh)Object.assign(latest,{titleTint:'claugh',revision});
    latest.export={...meta,file:video,thumbnail,titleTint:clip.titleStyle==='vault'?clip.titleTint??'claugh':undefined};
    if(latest.radar||latest.preset==='viral-streamer')latest.checkBeforeUse=!!latest.narrative?.narrated||!!latest.narrative?.sequence||latest.sensitive||(!latest.hook&&latest.hookEnabled!==false)||latest.uncertainCamera||latest.uncertainSpeech||radar.review(meta);

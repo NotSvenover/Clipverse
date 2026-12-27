@@ -149,3 +149,64 @@ test('without cross-window locks hourly checking stays off, manual archive check
  assert.equal(box.checked,false);assert.match($('#radarStatus').textContent,/handmatig/);
  await $('#radarGo').onclick();assert.equal(actions[0].payload.latestOnly,false);
 });
+
+
+function comparisonUi(){
+ const original={id:'match',clipId:'clip',sourceId:'archive',liveId:'live',choices:[],evidence:[],eligible:false,
+  conflict:{},timing:{reference:{start:3},source:{start:40}}};
+ const actions=[];
+ let respond;
+ const ui=studio({post:async(path,payload)=>{
+  actions.push({path,payload});
+  if(!payload.diagnostic)return original;
+  return new Promise(resolve=>{respond=result=>resolve({...original,...result})});
+ }});
+ const box=ui.$('#archiveCompare');
+ const controls={},players=[0,1].map(()=>({pause(){this.paused=true},parentNode:{firstChild:{}}}));
+ let focused;
+ box.querySelectorAll=()=>players;
+ box.querySelector=key=>{
+  if(!box.innerHTML.includes(key.slice(1,key.startsWith('[')?-1:undefined)))return null;
+  return controls[key]??={focus(){focused=key}};
+ };
+ box.contains=button=>!!box.innerHTML&&Object.values(controls).includes(button);
+ return {actions,box,players,focus:()=>focused,
+  compare:()=>ui.$('#archiveHistory').onclick({target:{closest:()=>({dataset:{compare:'clip',source:'archive'}})}}),
+  reply:result=>respond(result),get:key=>box.querySelector('['+key+']')};
+}
+
+test('archive conflict refinement jumps to both local clocks but cannot unlock a draft',async()=>{
+ const ui=comparisonUi();
+ await ui.compare();
+ const go=ui.get('data-check-conflict');
+ const pending=go.onclick();await go.onclick();
+ assert.equal(ui.actions.length,2);
+ assert.equal(JSON.stringify(ui.actions[1]),JSON.stringify({path:'/api/radar/compare',payload:{id:'match',clipId:'clip',sourceId:'archive',diagnostic:true}}));
+ ui.reply({diagnostic:{status:'review',archiveAt:140,liveAt:5.25,sourceAt:42.5,residual:-4.3,bounds:{live:{start:3},source:{start:40}}}});
+ await pending;
+ assert.equal(ui.focus(),'[data-rewind-review]');
+ assert.match(ui.box.innerHTML,/4,30 s eerder/);
+ assert.match(ui.box.innerHTML,/live\/video#t=5\.25/);
+ assert.match(ui.box.innerHTML,/archive\/video#t=42\.5/);
+ assert.doesNotMatch(ui.box.innerHTML,/id="archiveCopy"/);
+ ui.get('data-rewind-review').onclick();
+ assert.deepEqual(ui.players.map(p=>p.currentTime),[3,40]);
+ ui.get('data-rewind-review').onclick();
+ assert.deepEqual(ui.players.map(p=>p.currentTime),[5.25,42.5]);
+ ui.players[1].paused=false;ui.players[0].onplay();
+ assert.equal(ui.players[1].paused,true);
+});
+test('a late conflict diagnostic cannot reopen the panel or substitute different media',async()=>{
+ const ui=comparisonUi();
+ await ui.compare();
+ const first=ui.get('data-check-conflict').onclick();
+ ui.reply({diagnostic:{status:'inconclusive'},liveId:'wrong'});
+ await first;
+ assert.match(ui.box.querySelector('#archiveCopyStatus').textContent,/opnieuw/);
+ const second=ui.get('data-check-conflict').onclick();
+ ui.get('data-close-compare').onclick();
+ ui.reply({diagnostic:{status:'inconclusive'}});
+ await second;
+ assert.equal(ui.box.hidden,true);
+ assert.equal(ui.box.innerHTML,'');
+});

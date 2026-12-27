@@ -167,6 +167,67 @@
   }
   return buttons.length?'<div class="archiveActions">'+buttons.join('')+'</div>':'';
  }
+ const decimal=n=>n.toFixed(2).replace('.',',');
+ function compareResult(box,r){
+  const live=r.timing.reference.start,matched=r.eligible&&!r.conflict&&!r.diagnostic;
+  const extra=r.diagnostic,review=extra?.status==='review';
+  const target=matched?live+r.offset:r.choices.find(s=>s.alternatives.length)?.alternatives[0]?.start??r.timing.source.start;
+  const at=review?extra.liveAt:live,other=review?extra.sourceAt:target;
+  const video=(name,id,from)=>'<div>'+name+' · '+decimal(from)+' s<video controls playsinline preload="metadata" aria-label="'+name+'" src="/api/sources/'+encodeURIComponent(id)+'/video#t='+Number(from)+'"></video></div>';
+  const evidence=r.evidence.map(k=>({image:'beeld',sound:'geluid',dialogue:'gesprek'})[k]).join(', ');
+  const hint=review?
+   '<p><b>Bekijk dit punt in beide opnames.</b> In de hele uitzending ligt het rond '+clock(extra.archiveAt)+'. '+
+   (Math.abs(extra.residual)<.01?'Het tijdstip komt overeen met de opnameklok.':
+    'Dat is '+decimal(Math.abs(extra.residual))+' s '+(extra.residual<0?'eerder':'later')+' dan de opnameklok aangaf.')+'</p>':
+   extra?'<p>Ook bij extra controle is de plek onzeker. Vergelijk de opnames zelf.</p>':
+   r.conflict?'<p>Beeld en geluid wijzen naar verschillende momenten. Je kunt dit stukje nauwkeuriger laten controleren.</p>'+
+    '<button data-check-conflict>Controleer dit stukje</button>':'';
+  box.innerHTML='<div class="archiveActions"><h3>Dezelfde scène?</h3><button data-close-compare>Sluiten</button></div>'+hint+
+   '<div class="archiveVideo">'+video('Live',r.liveId,at)+video('Archief',r.sourceId,other)+'</div>'+
+   (review?'<div class="archiveActions"><button data-rewind-review>Bekijk de hele scène</button></div>':'')+
+   (r.copyId?'<button data-edit="'+esc(r.copyId)+'">Open archiefconcept</button>':matched?
+    '<p>Overeenkomst · '+esc(evidence)+'</p><label><input id="archiveConfirmed" type="checkbox"> Ik heb beide beelden, de tekst en synchronisatie gecontroleerd.</label><button id="archiveCopy" disabled>Bewaar als apart concept</button>':
+    '<p>De hele scène is niet bevestigd. Je montage blijft ongewijzigd.</p>')+
+   '<p role="status" id="archiveCopyStatus"></p>';
+  const players=box.querySelectorAll('video');
+  for(const video of players)video.onplay=()=>{for(const other of players)if(other!==video)other.pause()};
+  box.querySelector('[data-close-compare]').onclick=()=>{box.replaceChildren();box.hidden=true};
+  if(review){
+   const toggle=box.querySelector('[data-rewind-review]');
+   let whole=false;
+   toggle.onclick=()=>{
+    whole=!whole;
+    const times=whole?[extra.bounds.live.start,extra.bounds.source.start]:[at,other];
+    players.forEach((v,i)=>{v.pause();v.currentTime=times[i];v.parentNode.firstChild.textContent=(i?'Archief':'Live')+' · '+decimal(times[i])+' s'});
+    toggle.textContent=whole?'Terug naar de afwijking':'Bekijk de hele scène';
+   };
+  }
+  const message=box.querySelector('#archiveCopyStatus');
+  const check=box.querySelector('[data-check-conflict]');
+  if(check)check.onclick=async()=>{
+   if(check.disabled)return;
+   check.disabled=true;
+   message.textContent='Extra beelden en geluid vergelijken…';
+   try{
+    const updated=await post('/api/radar/compare',{id:r.id,clipId:r.clipId,sourceId:r.sourceId,diagnostic:true});
+    if(!box.contains(check))return;
+    if(updated.id!==r.id||updated.sourceId!==r.sourceId||updated.liveId!==r.liveId||updated.clipId!==r.clipId||updated.eligible||!updated.diagnostic)throw Error('Vergelijk de opnames opnieuw.');
+    compareResult(box,updated);
+    (box.querySelector('[data-rewind-review]')||box.querySelector('[data-close-compare]'))?.focus({preventScroll:true});
+   }catch(error){message.textContent=error.message;check.disabled=false}
+  };
+  if(!matched||r.copyId)return;
+  const confirm=$('#archiveConfirmed'),copy=$('#archiveCopy');
+  confirm.onchange=()=>{copy.disabled=!confirm.checked};
+  copy.onclick=async()=>{
+   if(!confirm.checked||copy.disabled)return;
+   copy.disabled=confirm.disabled=true;
+   try{
+    const result=await post('/api/radar/copy',{id:r.id,confirmed:true});
+    message.innerHTML='Apart concept bewaard. <button data-edit="'+esc(result.id)+'">Open in editor</button>';
+   }catch(error){message.textContent=error.message;copy.disabled=confirm.disabled=false}
+  };
+ }
  async function compareArchive(button){
   const box=$('#archiveCompare');
   if(box.dataset.busy)return;
@@ -174,28 +235,7 @@
   box.scrollIntoView({block:'center'});
   try{
    const r=await post('/api/radar/compare',{clipId:button.dataset.compare,sourceId:button.dataset.source});
-   const start=r.timing.reference.start;
-   const other=r.eligible?start+r.offset:r.choices.find(s=>s.alternatives.length)?.alternatives[0]?.start??r.timing.source.start;
-   const video=(name,id,from)=>'<div>'+name+' · '+clock(from)+'<video controls playsinline preload="metadata" src="/api/sources/'+encodeURIComponent(id)+'/video#t='+Number(from)+'"></video></div>';
-   const evidence=r.evidence.map(k=>({image:'beeld',sound:'geluid',dialogue:'gesprek'})[k]).join(', ');
-   box.innerHTML='<div class="archiveActions"><h3>Dezelfde scène?</h3><button data-close-compare>Sluiten</button></div><div class="archiveVideo">'+
-    video('Live',r.liveId,start)+video('Archief',r.sourceId,other)+'</div><p>Overeenkomst · '+esc(evidence||'onvoldoende bewijs')+'</p>'+
-    (r.copyId?'<button data-edit="'+esc(r.copyId)+'">Open archiefconcept</button>':r.eligible?
-     '<label><input id="archiveConfirmed" type="checkbox"> Ik heb beide beelden, de tekst en synchronisatie gecontroleerd.</label><button id="archiveCopy" disabled>Bewaar als apart concept</button>':
-     '<p>Onzekere overeenkomst. Controleer de originele opnames. Je bestaande montage blijft behouden.</p>')+
-    '<p role="status" id="archiveCopyStatus"></p>';
-   box.querySelector('[data-close-compare]').onclick=()=>{box.replaceChildren();box.hidden=true};
-   if(!r.eligible||r.copyId)return;
-   const confirm=$('#archiveConfirmed'),copy=$('#archiveCopy'),message=$('#archiveCopyStatus');
-   confirm.onchange=()=>{copy.disabled=!confirm.checked};
-   copy.onclick=async()=>{
-    if(!confirm.checked)return;
-    copy.disabled=confirm.disabled=true;
-    try{
-     const result=await post('/api/radar/copy',{id:r.id,confirmed:true});
-     message.innerHTML='Apart concept bewaard. <button data-edit="'+esc(result.id)+'">Open in editor</button>';
-    }catch(error){message.textContent=error.message;copy.disabled=confirm.disabled=false}
-   };
+   compareResult(box,r);
   }catch(error){box.textContent=error.message}
   finally{delete box.dataset.busy}
  }

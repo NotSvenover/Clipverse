@@ -2000,6 +2000,15 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
      // session wait on itself or let an earlier completion clear its owner.
      const previousDrain=localDrains.size?Promise.all(localDrains):null,disconnect=Promise.withResolvers();
      let capacity;
+     function releaseClosed(error){
+      if(!recordGaps||active.aborted||detached)return;
+      if(localDrains.size>=2)return false;
+      // Freeze this session's clock before the next connection starts.
+      // Late completions may close analysis gaps only in their own journal.
+      recordGaps(true);
+      detached=true;
+      disconnect.resolve({error});
+     }
      const capture=ingest.capture(raw,dir,signal,6*3600,async(snapshot,start,end,final,historySeconds=0,parts,catchUp,handoff=false)=>{
       if(!handoff||signal.reason!==restartReason)signal.throwIfAborted();
       // Stop can be acknowledged while a restart is copying the closed segments.
@@ -2047,15 +2056,7 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
        analyzedTo=Math.max(analyzedTo,base+end);
       }
      },size,step,{timeline,restartReason,retainSeconds:retention.target,received:lease.received,
-      disconnected(error){
-       if(!recordGaps||active.aborted||detached)return;
-       if(localDrains.size>=2)return false;
-       // Freeze this session's clock before the next connection starts.
-       // Late completions may close analysis gaps only in their own journal.
-       recordGaps(true);
-       detached=true;
-       disconnect.resolve(error);
-      },
+      disconnected:releaseClosed,onTail:releaseClosed,
       recovery:fast?()=>{
        // A released network lease reports zero. The old files were already
        // budgeted. Never enlarge that allowance or ignore a new gaming hold.
@@ -2083,15 +2084,16 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
       // Only a settled owner may release its scratch files and its place.
       // A full set defers the next disconnect notification until one settles.
       const finished=capture.catch(error=>{
-       if(error!==interrupted&&!signal.aborted)console.warn('Lokale liveanalyse onderbroken',error?.code);
+       if(error!==interrupted.error&&!signal.aborted)console.warn('Lokale liveanalyse onderbroken',error?.code);
       }).finally(closeLocal).catch(error=>console.warn('Lokale opnamemap',error?.code))
        .finally(()=>localDrains.delete(finished));
       localDrains.add(finished);
-      throw interrupted;
+      if(interrupted.error)throw interrupted.error;
      }
      if(active.aborted)break;
-     retry=2000;failures=0;
-     status('reconnecting','Capturesessie afgesloten. Uitzending opnieuw controleren.');
+     // onTail already waited the normal hold while the last scan ran.
+     retry=interrupted?0:2000;failures=0;
+     status('reconnecting',interrupted?'Laatste deel wordt geanalyseerd. Uitzending opnieuw controleren.':'Capturesessie afgesloten. Uitzending opnieuw controleren.');
     }
    }catch(error){
     if(active.aborted)break;

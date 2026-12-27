@@ -52,7 +52,7 @@ function clock(){
 }
 
 async function trial({count=3,scanMs=96000,restMs=250,total=2,stopAt,restart=false,clocked=false,delays,
-                      group=false,changed=false,ptsJump,failed=false,deadline,stall=false,gameUntil,offline=false}={}){
+                      group=false,changed=false,ptsJump,failed=false,deadline,stall=false,gameUntil,offline=false,natural=false}={}){
  const c=clock(),network=createBudget(c),liveLane=lane(),controller=new AbortController();
  const settings={...resources.defaults,channels:1},restartReason=Error('managed restart');
  network.configure(()=>settings,()=>8*1024**3,()=>8*1024**3,()=>10);
@@ -125,7 +125,7 @@ async function trial({count=3,scanMs=96000,restMs=250,total=2,stopAt,restart=fal
      put(csv,take(csv)+[name,i*10,i*10+10].join(',')+'\n');
     }
     if(first&&stall)await c.sleep(360000,null,{signal});
-    if(starts.length<total)throw transport;
+    if(!natural&&starts.length<total)throw transport;
    }finally{recorders--;}
   },
   reviewShelf:{cleanup(s){liveRetention.release(s.id);drop('source',s.id);files.delete(s.file);}},
@@ -146,7 +146,7 @@ async function trial({count=3,scanMs=96000,restMs=250,total=2,stopAt,restart=fal
   }};
  vm.runInNewContext(worker,env);
  env.ingest={async inspect(){
-  if(offline&&probes)return {meta:{liveStatus:'offline'}};
+  if(offline&&probes||natural&&probes===total)return {meta:{liveStatus:'offline'}};
   assert.ok(++probes<=total);
   return {meta:{platform:'Twitch',broadcastId:changed&&probes>1?'222':'111',liveStatus:'live',broadcastStarted:c.epoch-600000},
    raw:{url:'https://fixture.invalid/live.m3u8',protocol:'m3u8',height:360,tbr:1000}};
@@ -186,6 +186,35 @@ test('a failed recorder releases its slot before a slow local scan, including a 
   assert.equal(r.monitor.analyzedSeconds,r.monitor.capturedSeconds);
   assert.equal(r.monitor.capturedSeconds,(options.count||3)*10+40);
  }
+});
+test('a clean playlist boundary rechecks the channel without waiting for a long local scan',async()=>{
+ for(const group of [false,true]){
+  const r=await trial({natural:true,group,scanMs:96000,clocked:true});
+  assert.equal(r.starts.length,2);
+  assert.ok(r.starts[1]>=32000&&r.starts[1]<=33000,'recheck after the normal two-second hold');
+  assert.equal(r.maxOpen,2);
+  assert.equal(r.monitor.analyzedSeconds,70);
+  assert.equal(r.monitor.capturedSeconds,70);
+  assert.equal(r.monitor.scans,2);
+  assert.deepEqual(r.markers,[['connection',30000,r.starts[1],'source']]);
+ }
+});
+test('clean playlist boundaries keep normal completion for a fast scan, stop and deadline',async()=>{
+ const fast=await trial({natural:true,scanMs:250});
+ assert.equal(fast.maxOpen,1);
+ assert.ok(fast.starts[1]>=32000&&fast.starts[1]<=34500);
+ const stopped=await trial({natural:true,stopAt:31000});
+ assert.deepEqual(stopped.starts,[0]);
+ const done=await trial({natural:true,deadline:31500});
+ assert.deepEqual(done.starts,[0]);
+ assert.equal(done.monitor.analyzedSeconds,30);
+});
+test('an offline reply to a clean boundary drains once without reopening the old broadcast',async()=>{
+ const r=await trial({natural:true,group:true,offline:true,scanMs:96000});
+ assert.deepEqual(r.starts,[0]);
+ assert.equal(r.monitor.analyzedSeconds,30);
+ assert.equal(r.monitor.scans,1);
+ assert.deepEqual(r.markers,[]);
 });
 test('closed backlog survives releasing the lease',async()=>{
  const backlog=await trial({count:20,scanMs:163000,restMs:30000});

@@ -39,7 +39,7 @@ dialog.cv-preflight {
 .cv-preflight .pf-choices {flex-wrap:wrap}
 .cv-preflight .pf-choices button {flex:1 1 124px;min-height:44px}
 .cv-preflight .pf-declaration {display:grid;gap:6px}
-.cv-preflight .pf-declaration select {width:100%;min-height:44px}
+.cv-preflight .pf-declaration select,.cv-preflight .pf-originality {width:100%;min-height:44px}
 .cv-preflight .pf-guidance {padding:10px 12px;border-radius:10px;background:#242139}
 .cv-preflight a {color:#ccbcff;text-underline-offset:3px}
 .cv-preflight .pf-range {flex-wrap:wrap}

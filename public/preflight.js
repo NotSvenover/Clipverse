@@ -81,6 +81,29 @@
   return panel;
  }
  const choices={unknown:'Nog onbekend',yes:'Ja',no:'Nee'};
+ function originalityField(block,options,previous){
+  const input=el('select',null,'pf-originality');
+  for(const [key,option] of Object.entries(options))input.append(new Option(option.label,key));
+  input.value=previous||'unknown';
+  const prompt=el('p',null,'pf-guidance');
+  prompt.id='pf-shorts-prompt';
+  prompt.setAttribute('role','status');
+  input.setAttribute('aria-describedby',prompt.id);
+  const help=group('Hoe kijkt YouTube naar hergebruik?');
+  input.oninput=()=>{
+   prompt.textContent=options[input.value].prompt;
+   help.open=input.value==='surface';
+  };
+  input.oninput();
+  const link=el('a','Uitleg van YouTube over originele Shorts ↗');
+  link.href='https://support.google.com/youtube/blog/470890423/prioritizing-original-content-on-shorts?hl=en';
+  link.target='_blank';
+  link.rel='noopener noreferrer';
+  help.append(el('p','YouTube kan kanalen die vooral materiaal van anderen met kleine aanpassingen plaatsen minder vaak aanbevelen in de Shorts-feed. Een eigen vergelijking, uitleg of verhaal kan de kijker een nieuw perspectief geven.'),link);
+  block.append(labelled('Wat voeg jij toe aan deze Short?',input),prompt,
+   el('small','Leg de rechten vast bij Bron en toestemming. Lees bij een Content ID-claim apart welke gevolgen YouTube vermeldt.'),help);
+  return input;
+ }
  function disclosureSummary(data){
   return 'AI-muziek · '+choices[data.music]+' / Ander realistisch AI-materiaal · '+choices[data.media]+' / Label · '+choices[data.label];
  }
@@ -227,6 +250,7 @@
       for(const item of row.items){
       version.append(el('p',label(item.id)+' · '+states[item.state]+(item.start===null?'':' · '+time(item.start)+' – '+time(item.end))+' '+item.note));
       if(item.disclosure)version.append(el('small',disclosureSummary(item.disclosure)));
+      if(report.originality&&item.id==='contribution')version.append(el('small','Eigen bijdrage · '+(report.originality[item.originality]?.label||'Eerdere notitie zonder keuze')));
      }
       history.append(version);
      }
@@ -254,12 +278,19 @@
       range.append(labelled(i?'Tot (s)':'Van (s)',field),here);
       return field;
      });
-     function changed(){
-      dirty.add(platform);update();block.firstChild.textContent=q.label+' · '+states[state.value];
+     const originality=q.id==='contribution'&&report.originality?originalityField(block,report.originality,value?.originality):null;
+     let legacy=!!originality&&value?.state==='checked'&&value.originality===undefined;
+     function summary(){
+      const kind=legacy?'Eerdere notitie zonder keuze':originality&&originality.value!=='unknown'?report.originality[originality.value].label:'';
+      block.firstChild.textContent=[q.label,kind,states[state.value]].filter(Boolean).join(' · ');
      }
-     block.firstChild.textContent=q.label+' · '+states[state.value];
+     function changed(){
+      legacy=false;
+      dirty.add(platform);update();summary();
+     }
+     summary();
      block.oninput=changed;
-     block.append(el('p',q.hint));
+     if(!originality)block.append(el('p',q.hint));
      const disclosure=q.id==='disclosure'?disclosureFields(block,platform,report.plannedLabel,value?.disclosure):null;
      block.append(labelled('Beoordeling',state),labelled('Toelichting of herstelvoorstel',note),range);
      if(q.id==='contribution'&&report.contribution){
@@ -268,11 +299,24 @@
       panel.append(sourceCard(report.contribution,openNote,showComparison));
      }
      sections.append(block);
-     fields.push({state,block,disclosure,read:()=>({id:q.id,state:state.value,note:note.value,start:pair[0].valueAsNumber,end:pair[1].valueAsNumber,...(disclosure?{disclosure:disclosure()}:{})})});
+     fields.push({state,block,note,disclosure,originality,read:()=>({id:q.id,state:state.value,note:note.value,
+      start:pair[0].valueAsNumber,end:pair[1].valueAsNumber,...(disclosure?{disclosure:disclosure()}:{}),
+      ...(originality&&!legacy?{originality:originality.value}:{})})});
     }
     const message=el('p');
     message.setAttribute('role','status');
     const save=button('Controle lokaal opslaan',async()=>{
+     const contribution=fields.find(f=>f.originality&&f.state.value==='checked');
+     if(contribution){
+      const missing=contribution.read().originality==='unknown';
+      if(missing||!contribution.note.value.trim()){
+       contribution.block.open=true;
+       message.textContent=missing?'Kies wat je aan de Short toevoegt of laat de beoordeling op Onbekend staan.':
+        'Beschrijf bij Eigen bijdrage kort wat de kijker in deze Short ziet.';
+       (missing?contribution.originality:contribution.note).focus();
+       return;
+      }
+     }
      const incomplete=fields.find(f=>f.disclosure&&f.state.value==='checked'&&Object.values(f.disclosure()).includes('unknown'));
      if(incomplete){
       const {block}=incomplete;

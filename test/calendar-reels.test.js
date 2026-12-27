@@ -65,7 +65,8 @@ test('calendar screen filters Reels, opens only the Meta planner and distinguish
  const form={elements:{text:{value:''}},querySelector:()=>null,addEventListener(){}};
  const modal={querySelector:q=>q==='form'?form:{},showModal(){}};
  const rows=[native,{...native,id:'tt',platform:'TikTok'},{...native,id:'yt',platform:'YouTube'},
-  {...native,id:'past',at:'2025-01-03T11:00:00Z'},{...native,id:'public',status:'completed',at:'2025-01-03T12:00:00Z'}];
+  {...native,id:'past',at:'2025-01-03T11:00:00Z'},{...native,id:'public',status:'completed',at:'2025-01-03T12:00:00Z',
+   publicationVerified:true,verifiedAt:'2025-01-03T12:03:00Z',postId:'12345678901234567'}];
  const calls=[];
  require('node:vm').runInNewContext(fs.readFileSync(require.resolve('../public/calendar.js'),'utf8'),{
   PlanTime:require('../public/plan-time'),window:{cvCalendar:require('../public/calendar-summary'),addEventListener(){}},

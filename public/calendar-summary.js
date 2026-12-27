@@ -7,8 +7,26 @@
  const validTime=row=>Number.isFinite(Date.parse(row?.at))&&
   (platform(row.platform)!=='Instagram'||/(?:Z|[+-]\d\d:\d\d)$/i.test(row.at));
  const localDate=ms=>T.local(ms).slice(0,10);
- const canPropose=(row,now=Date.now())=>!row.ambiguous&&!!platform(row.platform)&&
-  (platform(row.platform)!=='Instagram'||row.status==='studio'&&validTime(row)&&Date.parse(row.at)>now);
+ function instant(value){
+  if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(value))return NaN;
+  const ms=Date.parse(value),day=value.slice(0,10);
+  return Number.isFinite(ms)&&new Date(day).toISOString().slice(0,10)===day?ms:NaN;
+ }
+ // A completed transfer or an elapsed schedule says nothing about publication.
+ // Use the row's own observation time. An individual check can be newer than the import.
+ function published(row,now=Date.now()){
+  if(!row||row.status!=='completed'||row.publicationVerified!==true||row.ambiguous||!row.id)return false;
+  const at=instant(row.at),verified=instant(row.verifiedAt),p=platform(row.platform);
+  if(!(at<=verified&&verified<=now))return false;
+  if(p==='TikTok')return typeof row.videoId==='string'&&/^\d{15,22}$/.test(row.videoId);
+  return p==='Instagram'&&typeof row.postId==='string'&&/^\d+$/.test(row.postId);
+ }
+ function canPropose(row,now=Date.now()){
+  const p=platform(row.platform);
+  if(!p||row.ambiguous||row.publicationVerified===true||['completed','cancelled','failed','aborted','interrupted'].includes(row.status))return false;
+  if(p==='Instagram')return row.status==='studio'&&instant(row.at)>now;
+  return p!=='TikTok'||row.at==null||instant(row.at)>now;
+ }
  // Imported confirmations have a stable local id even before the native
  // planner exposes a post id. Never match different posts by title or date alone.
  function distinct(items){
@@ -68,7 +86,7 @@
   }
   return {byDay,alerts,rows,invalid:items.length-dated.length,unsupported:dated.length-supported.length};
  }
- const api={plus,localDate,summarize,platforms,platform,distinct,canPropose};
+ const api={plus,localDate,summarize,platforms,platform,distinct,canPropose,published,instant};
  if(typeof module==='object')module.exports=api;
  else window.cvCalendar=api;
 })();

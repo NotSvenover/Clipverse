@@ -119,9 +119,28 @@
   const shot=frame.shots?.find(s=>s.start<=t&&t<s.end);
   return Object.fromEntries(layerKeys.map(k=>[k,shot?.[k]??frame[k]]));
  }
+ // Playback order is independent of source order. The unmodified intervals
+ // between two custom crops are shots in their own right.
+ function shotRanges(segments,shots=[]){
+  if(!shots.length)return segments;
+  const ranges=[];
+  for(const part of segments){
+   let start=part.start;
+   for(const shot of shots){
+    if(shot.end<=start)continue;
+    if(shot.start>=part.end)break;
+    if(start<shot.start)ranges.push({start,end:shot.start});
+    const end=Math.min(part.end,shot.end);
+    ranges.push({start:Math.max(start,shot.start),end});
+    start=end;
+   }
+   if(start<part.end)ranges.push({start,end:part.end});
+  }
+  return ranges;
+ }
  // Override only the selected property and only inside the chosen source
  // range. Splitting a previously edited shot must preserve both neighbours.
- function override(frame,changes,range=null){
+ function override(frame,changes,range=null,{keepShots=false}={}){
   const result={...frame},shots=frame.shots||[];
   const apply=(s,next)=>{
    for(const key of layerKeys)if(Object.hasOwn(changes,key)){
@@ -133,11 +152,18 @@
   result.shots=[];
   for(let i=1;i<edges.length;i++){
    const start=edges[i-1],end=edges[i];
-   const part={...shots.find(s=>s.start<=start&&s.end>=end),start,end};
+   const prior=shots.find(s=>s.start<=start&&s.end>=end);
+   const part={...prior,start,end};
    if(!range||start>=range.start&&end<=range.end)apply(part,range?changes:{});
-   if(!layerKeys.some(k=>part[k]!==undefined))continue;
+   if(!layerKeys.some(k=>part[k]!==undefined)){
+    if(!range||!keepShots||!prior)continue;
+    // Resetting the last override should leave this shot selectable after
+    // reload. Reuse an existing property with its inherited value.
+    const key=layerKeys.find(k=>prior[k]!==undefined);
+    part[key]=frame[key];
+   }
    const last=result.shots.at(-1);
-   if(last?.end===start&&layerKeys.every(k=>JSON.stringify(last[k])===JSON.stringify(part[k])))last.end=end;
+   if(!keepShots&&last?.end===start&&layerKeys.every(k=>JSON.stringify(last[k])===JSON.stringify(part[k])))last.end=end;
    else result.shots.push(part);
   }
   if(result.shots.length>maxShots)return null;
@@ -161,7 +187,7 @@
   return {points,cuts:cuts.sort((a,b)=>a-b),interval};
  }
  const api={manual,detect,host,fitBox,groupScene,scene,layer,placed,initialLayers,
-  activeLayers,layersAt,override,trackAt,editTrack,layoutModes,maxShots,layerKeys};
+  activeLayers,layersAt,shotRanges,override,trackAt,editTrack,layoutModes,maxShots,layerKeys};
  if(typeof module!=='undefined')module.exports=api;
  else window.clipFraming=api;
 })();

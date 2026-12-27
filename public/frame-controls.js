@@ -22,9 +22,17 @@
  panel.id='frameControls';
  panel.innerHTML=`
   <summary>Beeld verplaatsen</summary>
+  <div id="frameShots" hidden>
+   <div class="frameJump">
+    <button type="button" id="framePrev" aria-label="Vorig shot" title="Vorig shot"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <select id="frameShot" aria-label="Ga naar een shot"></select>
+    <button type="button" id="frameNext" aria-label="Volgend shot" title="Volgend shot"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+   </div>
+   <small id="frameShotTime"></small>
+  </div>
   <p id="frameNotice" role="status"></p>
   <div id="frameTools">
-   <label>Pas aan voor<select id="frameScope"><option value="all">Hele clip</option><option value="part">Dit shot</option></select></label>
+   <label>Pas aan voor<select id="frameScope"><option value="all">Hele clip</option><option value="part">Dit shot</option><option value="segment" hidden disabled>Dit stuk</option></select></label>
    <div id="frameEdit">
     <div class="framePair"><button type="button" data-frame-layer="camera">Facecam</button><button type="button" data-frame-layer="gameplay">Spel / beeld</button></div>
     <div class="framePair"><button type="button" id="frameHide">Verberg</button><button type="button" id="frameReset">Herstel laag</button></div>
@@ -53,43 +61,113 @@
  canvas.tabIndex=0;
  canvas.setAttribute('aria-label','Montagebeeld. Selecteer een laag en gebruik de pijltjestoetsen.');
  let state=null,selected=null,drag=null,painted=null;
+ const scope=by('frameScope'),action=by('frameAction'),jump=by('frameShot');
+ let chosenScope=false,chosenAction=false;
  const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
  const visible=s=>s.selected&&!s.layers[s.selected].hidden;
  function deselect(){selected=null;guide.hidden=true;painted=null;}
  function message(text){by('frameNotice').textContent=text;}
+ function shotName(s,range){
+  const {camera,gameplay}=F.layersAt(s.frame,range.start);
+  if(!camera.hidden)return gameplay.hidden?'Facecam':'Twee lagen';
+  if(gameplay.fit&&gameplay.sw===1&&gameplay.sh===1)return 'Volledig';
+  return s.ratio*gameplay.sw<gameplay.sh?'Staand':'Uitsnede';
+ }
+ function markShot(index,ranges){
+  jump.selectedIndex=index;
+  by('framePrev').disabled=index===0;
+  by('frameNext').disabled=index===ranges.length-1;
+  const time=t=>t.toFixed(2).replace('.',','),range=ranges[index];
+  by('frameShotTime').textContent=range?
+   (index+1)+' van '+ranges.length+' · Bron '+time(range.start)+' – '+time(range.end)+' s':
+   'Kies een shot in de montage.';
+ }
+ function showShots(s){
+  by('frameShots').hidden=!s.portrait||!s.hasShots||s.ranges.length<2;
+  if(by('frameShots').hidden)return;
+  if(!painted||painted.doc!==s.doc||painted.ranges!==s.ranges){
+   jump.replaceChildren(...s.ranges.map((range,i)=>new Option(
+    'Shot '+(i+1)+' · '+shotName(s,range),String(i))));
+  }
+  markShot(s.index,s.ranges);
+ }
+ function goToShot(index){
+  if(!state||editor.activeDraft()!==state.doc||!state.ranges[index])return;
+  const {start,end}=state.ranges[index];
+  video.pause();scope.value='part';chosenScope=true;chosenAction=false;
+  selected=null;painted=null;markShot(index,state.ranges);
+  editor.seek((start+end)/2);
+  editor.drawFrame();
+ }
+ by('framePrev').onclick=()=>goToShot(jump.selectedIndex<0?jump.options.length-1:jump.selectedIndex-1);
+ by('frameNext').onclick=()=>goToShot(jump.selectedIndex+1);
+ jump.onchange=()=>goToShot(jump.selectedIndex);
+ function autoCrop(s){
+  return s.hasShots&&s.frame.layout==='blur'&&s.selected==='gameplay';
+ }
+ function editableBox(s){
+  const p=s.layers[s.selected];
+  // A full-width fitted landscape image can still move vertically. Its
+  // visible corners, not the transparent margins, are the resize handles.
+  return autoCrop(s)&&p.fit&&p.sw===1&&p.sh===1&&p.w===1080&&p.h===1920?F.placed(p,s.ratio):p;
+ }
+ function scopeRange(s){
+  return scope.value==='all'?null:scope.value==='segment'?s.part:s.range;
+ }
+ function canReset(s,keys){
+  const range=scopeRange(s);
+  if(!range)return s.custom;
+  return s.frame.shots.some(p=>p.start<range.end&&range.start<p.end&&
+   keys.some(k=>p[k]!==undefined&&JSON.stringify(p[k])!==JSON.stringify(s.frame[k])));
+ }
  function hint(s){
   if(!s.portrait)return 'Vrij plaatsen is beschikbaar in 9:16. Andere formaten tonen de hele bron.';
   if(!s.part)return 'Zet de afspeelkop binnen een geselecteerd shot.';
   if(s.locked)return 'Ontgrendel de beeldlaag om die te bewerken.';
   if(s.track)return 'Volg de spreker of kies zelf een vaste focus.';
-  if(s.frame.shots.length&&by('frameScope').value==='all')return 'Hele clip vervangt de wijzigingen aan deze laag in losse shots.';
+  if(s.hasShots&&scope.value==='all')return 'Hele clip vervangt de wijzigingen aan deze laag in losse shots.';
+  if(scope.value==='segment')return 'Je wijzigt deze laag in alle shots van dit stuk.';
+  if(autoCrop(s)&&action.value==='pan')return 'Sleep in beeld om de uitsnede te verschuiven.';
   return s.layers[s.selected].hidden?names[s.selected]+' is verborgen.':'Tik een laag aan of sleep in het beeld.';
  }
  function paint(s){
   const showGuide=selected&&visible(s)&&s.portrait&&!s.track&&video.paused&&s.part&&panel.open;
   guide.hidden=!showGuide;
   if(showGuide){
-   const p=s.layers[s.selected];
+   const p=editableBox(s);
    const w=canvas.clientWidth,h=canvas.clientHeight,scale=Math.min(w/1080,h/1920);
    Object.assign(guide.style,{left:(w/2+(p.x-540)*scale)+'px',top:(h/2+(p.y-960)*scale)+'px',
     width:p.w*scale+'px',height:p.h*scale+'px'});
   }
   if(painted&&painted.doc===s.doc&&painted.part===s.part&&painted.layout===s.layout&&painted.selected===s.selected&&
-    painted.shot===s.shot&&painted.trackCenter===s.trackCenter&&painted.open===panel.open&&painted.locked===s.locked)return;
+    painted.index===s.index&&painted.ranges===s.ranges&&painted.trackCenter===s.trackCenter&&painted.open===panel.open&&painted.locked===s.locked)return;
+  showShots(s);
   painted=s;
   legacy.classList.toggle('frameReplaced',s.custom||panel.open);
   legacyCrop?.classList.toggle('frameReplaced',s.custom||panel.open);
   by('frameTools').hidden=!s.portrait||!s.part;
   by('frameTrack').hidden=!s.track;by('frameEdit').hidden=s.track;
-  by('frameScope').options[1].disabled=s.doc.segments.length<2;
-  if(s.doc.segments.length<2)by('frameScope').value='all';
+  const canSegment=s.divided&&s.doc.segments.length>1;
+  scope.options[2].hidden=scope.options[2].disabled=!canSegment;
+  scope.options[1].disabled=!s.hasShots&&s.doc.segments.length<2;
+  if(!s.hasShots)chosenScope=false;
+  if(scope.options[1].disabled)scope.value='all';
+  else if((!chosenScope&&s.hasShots)||(scope.value==='segment'&&!canSegment))scope.value='part';
+  const layer=s.layers[s.selected];
+  if(!chosenAction)action.value=autoCrop(s)&&layer.w===1080&&layer.h===1920&&(layer.sw<1||layer.sh<1)?'pan':'move';
   message(hint(s));
   if(document.activeElement!==by('frameCenter'))by('frameCenter').value=+(s.trackCenter*100).toFixed(2);
   by('frameCenter').disabled=by('frameCut').disabled=s.locked;
   by('frameFollow').disabled=!s.doc.stageTrack||s.locked;
   by('frameRestore').hidden=!s.custom;
   if(s.track||!s.portrait)return;
-  const p=s.layers[s.selected];
+  const locks=s.doc.locks??{},both=Boolean(locks.layout||locks.camera||locks.gameplay);
+  const reset={all:'Herstel hele indeling',part:'Herstel dit shot',segment:'Herstel dit stuk'};
+  by('frameRestore').textContent=reset[scope.value];
+  by('frameRestore').disabled=both||!canReset(s,F.layerKeys);
+  for(const name of ['frameGroup','framePair','frameBelow'])by(name).disabled=both;
+  by('frameBackground').disabled=!!locks.layout;
+  const p=editableBox(s);
   for(const button of panel.querySelectorAll('[data-frame-layer]'))button.setAttribute('aria-pressed',String(button.dataset.frameLayer===s.selected));
   by('frameHide').textContent=p.hidden?'Toon laag':'Verberg laag';
   by('frameHide').disabled=s.locked||!p.hidden&&s.layers[s.selected==='camera'?'gameplay':'camera'].hidden;
@@ -100,11 +178,14 @@
   }
   by('frameFit').checked=p.fit;by('frameFit').disabled=s.locked||p.hidden;
   by('frameBackground').value=s.layers.background;
-  by('frameReset').disabled=s.locked||!s.custom;
+  by('frameReset').title=scope.value==='all'?'Herstel deze laag in de hele clip':
+   scope.value==='segment'?'Herstel deze laag in dit stuk':'Herstel deze laag in dit shot';
+  by('frameReset').disabled=s.locked||!canReset(s,[s.selected]);
  }
  function prepare(info){
   const {doc,layout,clip,t,elapsed,camera,inset,shared,gold,tracking}=info;
-  if(state?.clip.id!==clip.id){deselect();drag=null;by('frameScope').value='all';by('frameAction').value='move';}
+  const changed=state?.clip.id!==clip.id;
+  if(changed){deselect();drag=null;scope.value='all';action.value='move';chosenScope=chosenAction=false;}
   const ratio=video.videoWidth/video.videoHeight,custom=F.activeLayers(doc);
   const base=F.layoutModes.includes(layout)?layout:'blur';
   const initial=custom?doc.frameLayers.initial:F.initialLayers({...doc,layout:base,camera,inset,shared},ratio,gold);
@@ -113,19 +194,26 @@
   const part=doc.segments.find(p=>p.start<=t&&t<p.end);
   const key=selected||(layers.camera.hidden?'gameplay':'camera'),track=layout==='track';
   const locked=Boolean(doc.locks?.layout||doc.locks?.[track?'camera':key]);
-  state={...info,ratio,frame,custom,layers,part,selected:key,track,locked,
-   shot:frame.shots.find(p=>p.start<=t&&t<p.end),portrait:!doc.outputRatio||doc.outputRatio==='9:16',
+  const hasShots=Boolean(custom&&!track&&frame.shots.length);
+  // Segment edges can move in place while dragging a timeline handle.
+  const bounds=hasShots?doc.segments.map(p=>p.start+'-'+p.end).join('/'):'';
+  const ranges=!hasShots?doc.segments:state?.frame.shots===frame.shots&&state.bounds===bounds?
+   state.ranges:F.shotRanges(doc.segments,frame.shots);
+  const index=ranges.findIndex(p=>p.start<=t&&t<p.end),divided=ranges.length>doc.segments.length;
+  if(changed&&divided)panel.open=true;
+  state={...info,ratio,frame,custom,layers,part,selected:key,track,locked,hasShots,bounds,open:panel.open,
+   ranges,index,range:ranges[index],divided,portrait:!doc.outputRatio||doc.outputRatio==='9:16',
    trackCenter:track?F.trackAt(tracking,elapsed):.5};
   paint(state);
  }
  function editFrame(s,changes){
-  const part=by('frameScope').value==='part'?s.part:null;
+  const part=scopeRange(s);
   if(!s.part||!s.portrait)return null;
   if(s.doc.locks?.layout||Object.keys(changes).some(k=>s.doc.locks?.[k])){
    message('Ontgrendel de laag om die te bewerken.');return null;
   }
-  const frame=F.override(s.frame,changes,part);
-  if(!frame){message('Te veel verschillende uitsneden. Herstel een shot.');return null;}
+  const frame=F.override(s.frame,changes,part,{keepShots:scope.value==='part'&&s.divided});
+  if(!frame){message('Maximaal '+F.maxShots+' aangepaste shots. Je eerdere uitsneden zijn bewaard.');return null;}
   if([frame,...frame.shots].some(x=>(x.camera??frame.camera).hidden&&(x.gameplay??frame.gameplay).hidden)){
    message('Houd minstens één laag zichtbaar in elk shot.');return null;
   }
@@ -135,14 +223,14 @@
   if(s.locked||!s.part||!s.portrait)return null;
   const speed=s.doc.speed??1;
   const duration=s.doc.segments.reduce((sum,p)=>sum+p.end-p.start,0)/speed;
-  const part=by('frameScope').value==='part'?s.part:null;
+  const part=scope.value==='part'?s.part:null;
   const start=part?Math.max(0,s.elapsed-(s.t-part.start)/speed):0;
   const end=part?start+(part.end-part.start)/speed:duration;
   const stageTrack=F.editTrack(s.tracking,start,duration,value,by('frameCut').checked,end);
   return {...s.doc,layout:'track',stageTrack};
  }
  function apply(changes){
-  if(!state||editor.activeDraft()!==state.doc)return;
+  if(!state||editor.activeDraft()!==state.doc||video.seeking)return;
   video.pause();
   const next=editFrame(state,changes);
   if(next)editor.commit(next);
@@ -150,10 +238,13 @@
  function update(key,value){
   if(!state)return;
   const which=state.selected;
-  apply({[which]:F.layer({...state.layers[which],[key]:value})});
+  const p=['x','y','w','h'].includes(key)?editableBox(state):state.layers[which];
+  apply({[which]:F.layer({...p,[key]:value})});
  }
  function pick(key){
-  selected=key;panel.open=true;painted=null;editor.drawFrame();
+  selected=key;
+  if(state?.hasShots)window.cvWorkbench?.select('frame');
+  panel.open=true;painted=null;editor.drawFrame();
  }
  for(const button of panel.querySelectorAll('[data-frame-layer]'))button.onclick=()=>pick(button.dataset.frameLayer);
  for(const input of panel.querySelectorAll('[data-frame-field]'))input.onchange=()=>{
@@ -165,7 +256,7 @@
  by('frameFit').onchange=e=>update('fit',e.target.checked);
  by('frameBackground').onchange=e=>apply({background:e.target.value});
  by('frameHide').onclick=()=>update('hidden',!state.layers[state.selected].hidden);
- by('frameReset').onclick=()=>apply({[state.selected]:by('frameScope').value==='part'?null:state.frame.initial[state.selected]});
+ by('frameReset').onclick=()=>apply({[state.selected]:scope.value==='all'?state.frame.initial[state.selected]:null});
  by('frameGroup').onclick=()=>{
   const layers=F.initialLayers({layout:'blur'},state.ratio);
   apply({...layers,camera:{...state.layers.camera,hidden:true}});
@@ -187,9 +278,11 @@
  by('frameBelow').onclick=()=>pair(true);
  by('frameRestore').onclick=()=>{
   if(!state?.custom||state.doc.locks?.layout||state.doc.locks?.camera||state.doc.locks?.gameplay)return message('Ontgrendel de beeldlagen om de indeling te herstellen.');
+  if(scope.value!=='all')return apply({camera:null,gameplay:null,background:null});
   deselect();editor.editDoc(doc=>{doc.layout=state.frame.origin||doc.layout;doc.frameLayers=null;});
  };
- by('frameScope').onchange=()=>{painted=null;editor.drawFrame();};
+ scope.onchange=()=>{chosenScope=true;painted=null;editor.drawFrame();};
+ action.onchange=()=>{chosenAction=true;message(hint(state));};
  by('frameCenter').onfocus=()=>video.pause();
  by('frameCenter').onchange=e=>{
   if(!Number.isFinite(e.target.valueAsNumber)){painted=null;editor.drawFrame();return;}
@@ -229,10 +322,10 @@
  }
  function pointer(event,enabled){
   if(event.type==='pointerdown'){
-   if(!enabled||!state?.part||!state.portrait||event.button!==0||drag||state.doc!==editor.activeDraft())return;
+   if(!enabled||!state?.part||!state.portrait||event.button!==0||drag||state.doc!==editor.activeDraft()||video.seeking)return;
    const at=anchor(event);
    let corner='';
-   if(selected&&!guide.hidden)corner=handle(state.layers[selected],at);
+   if(selected&&!guide.hidden)corner=handle(editableBox(state),at);
    const target=corner?selected:['camera','gameplay'].find(k=>{
     // Keep handles on the editable frame, but let clicks through its transparent margins.
     const layer=state.layers[k],p=layer.fit?F.placed(layer,state.ratio):layer;
@@ -243,7 +336,7 @@
    pick(target);canvas.focus({preventScroll:true});
    if(state.locked)return;
    event.preventDefault();
-   const pan=event.shiftKey||by('frameAction').value==='pan';
+   const pan=event.shiftKey||action.value==='pan';
    drag={start:state,at,corner,pan,id:event.pointerId};
    canvas.setPointerCapture(event.pointerId);
    return;
@@ -262,7 +355,7 @@
     const center=clamp(start.trackCenter-dx*span/1080,span/2,1-span/2);
     drag.next=editFocus(start,center);
    }else{
-    const p=start.layers[start.selected],next=transform(p,dx,dy,corner,pan);
+    const p=pan?start.layers[start.selected]:editableBox(start),next=transform(p,dx,dy,corner,pan);
     if(JSON.stringify(p)===JSON.stringify(next)){
      drag.next=null;editor.drawFrame();message(pan?'Verklein de bronuitsnede om te schuiven.':'Sleep een hoek om de laag eerst kleiner te maken.');return;
     }
@@ -276,12 +369,16 @@
  }
  canvas.addEventListener('keydown',event=>{
   if(event.key==='Escape'){drag=null;deselect();editor.drawFrame();return;}
-  if(!state||!selected||stage.dataset.mode!=='edit'||state.locked||!state.part||state.track||!visible(state))return;
+  if(!state||(!selected&&!(state.hasShots&&panel.open))||stage.dataset.mode!=='edit'||!state.part||state.track)return;
   const step=event.shiftKey?20:2;
   const delta={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]}[event.key];
   if(!delta)return;
   event.preventDefault();event.stopPropagation();
-  apply({[selected]:transform(state.layers[selected],...delta,'',by('frameAction').value==='pan')});
+  if(state.locked||!visible(state)||video.seeking)return;
+  selected=state.selected;
+  const pan=action.value==='pan',p=pan?state.layers[selected]:editableBox(state);
+  const next=transform(p,...delta,'',pan);
+  if(JSON.stringify(next)!==JSON.stringify(p))apply({[selected]:next});
  });
  window.addEventListener('cv-editor-paint',()=>{
   const cameraLocked=Boolean(editor.activeDraft()?.locks?.camera);
@@ -289,7 +386,7 @@
   layoutHint.hidden=!cameraLocked;
   if(state?.clip.id!==editor.currentClip()?.id){
    state=null;deselect();drag=null;panel.open=false;
-   by('frameTools').hidden=true;message('Open de bewerkte video om de positie aan te passen.');
+   by('frameShots').hidden=by('frameTools').hidden=true;message('Open de bewerkte video om de positie aan te passen.');
    legacy.classList.remove('frameReplaced');legacyCrop?.classList.remove('frameReplaced');
   }
  });

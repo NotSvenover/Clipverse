@@ -1944,7 +1944,7 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
      timeline=liveRetention.session(dir,base);
      if(!previous)Object.assign(monitor,{analysisGaps:[],missedSeconds:0,recoveredSeconds:0,analyzedSeconds:0});
      const sessionStartedAt=Date.now();
-     recordGaps=liveRecovery.session({monitor,meta,base,opened:sessionStartedAt,save,gaps:timeline.gaps});
+     recordGaps=liveRecovery.session({monitor,meta,base,opened:sessionStartedAt,save,gaps:timeline.gaps,sourceClock:timeline.sourceClock});
      let captureEnd=base,analyzedTo=base;
      delete monitor.lastSegmentAt;
      await ingest.capture(raw,dir,signal,6*3600,async(snapshot,start,end,final,historySeconds=0,parts,catchUp,handoff=false)=>{

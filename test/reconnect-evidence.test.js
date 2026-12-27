@@ -12,9 +12,11 @@ function fixture(){
  const db=new Map();
  const all=kind=>kind===recovery.kind?[...db.values()]:[];
  const save=(kind,r)=>{assert.equal(kind,recovery.kind);db.set(r.id,structuredClone(r))};
- const connect=(at,gaps=[])=>recovery.session({monitor:m,meta,base:m.capturedSeconds,opened:epoch+at,save,gaps});
- const record=(at,duration,lastSegmentAt=at+duration*1000,gaps=[])=>{
-  const track=connect(at,gaps);
+ const connect=(at,gaps=[],sourceClock)=>recovery.session({monitor:m,meta,base:m.capturedSeconds,opened:epoch+at,save,gaps,sourceClock});
+ const record=(at,duration,lastSegmentAt=at+duration*1000,gaps=[],pts)=>{
+  const clock={};
+  const track=connect(at,gaps,clock);
+  if(pts!==undefined)clock.observe(pts);
   delete m.lastSegmentAt;
   m.capturedSeconds+=duration;
   m.analyzedSeconds=m.capturedSeconds;
@@ -46,6 +48,86 @@ test('repeated failed playlists and eventual media journal a short reconnect exa
  f.record(140000,40);
  assert.deepEqual(f.summary(),{count:2,seconds:60});
  assert.deepEqual(f.list().map(g=>g.end-g.start),[40000,20000]);
+});
+
+test('a fast restart records only a corroborated jump between two closed captures',()=>{
+ for(const backfill of [false,true]){
+  const f=fixture();
+  f.record(0,60.031982,70000,[],1400);
+  const prior=structuredClone(f.m.archiveClock);
+  assert.equal(prior.sourceEndMs,61432);
+  // A header or an abandoned attempt alone must not advance the checkpoint.
+  const abandoned={},fail=f.connect(75500,[],abandoned);
+  abandoned.observe(78432);fail(true);
+  assert.deepEqual(f.m.archiveClock,prior);assert.deepEqual(f.list(),[]);
+  f.m.archiveClock=JSON.parse(JSON.stringify(prior));
+  const clock={},done=f.connect(77000,[],clock);
+  clock.observe(backfill?61432:81432);
+  clock.observe(91432);
+  f.m.capturedSeconds+=40;f.m.analyzedSeconds=f.m.capturedSeconds;
+  f.m.lastSegmentAt=epoch+117000;
+  done();done(true);
+  assert.equal(f.m.archiveClock.sourceEndMs,backfill?101432:121432);
+  if(backfill){
+   assert.deepEqual(f.list(),[]);assert.equal(clock.shiftMs,undefined);
+  }else{
+   const [gap]=f.list();
+   assert.equal(gap.start,prior.end);
+   assert.equal(gap.end,epoch+77000+clock.shiftMs);
+   assert.equal(gap.evidence,'source');assert.equal(gap.end-gap.start,20000);
+   assert.deepEqual(f.summary(),{count:1,seconds:20,sourceSeconds:20});
+   assert.equal(f.m.archiveClock.end,gap.end+40000);
+  }
+ }
+});
+
+test('source time includes earlier holes once and offsets the next analysis window',()=>{
+ const f=fixture();
+ f.record(0,50,70000,[{at:20,seconds:10}],1400);
+ assert.equal(f.m.archiveClock.sourceEndMs,61400);
+ const clock={},done=f.connect(77100,[],clock);
+ clock.observe(81400);
+ f.m.capturedSeconds=90;f.m.analyzedSeconds=50;
+ done(true);
+ assert.deepEqual(f.list().map(g=>[g.reason,g.start-epoch,g.end-epoch]),[
+  ['analysis',80000,120000],['connection',60000,80000],['connection',20000,30000]]);
+ f.m.analyzedSeconds=90;done(true);
+ assert.deepEqual(f.summary(),{count:2,seconds:30,sourceSeconds:30});
+ f.record(126000,20,147000,[],121400);
+ assert.equal(f.list().length,2);
+});
+
+test('legacy clocks, stale IDs, timestamp resets and wrap do not invent a source jump',()=>{
+ for(const alter of [
+  f=>delete f.m.archiveClock.sourceEndMs,
+  f=>delete f.m.archiveClock.lastSegmentAt,
+  f=>{f.m.archiveClock.captureId='other'},
+  f=>{f.m.archiveClock.channel='other'},
+  f=>{f.m.archiveClock.streamId='1111'},
+  f=>{f.m.capturedSeconds+=10},
+  f=>{f.m.archiveClock.sourceEndMs=95443700}
+ ]){
+  const f=fixture();
+  f.record(0,60,70000,[],1400);alter(f);
+  f.record(77000,40,117000,[],81400);
+  assert.ok(f.list().every(g=>g.evidence!=='source'));
+ }
+ for(const pts of [undefined,NaN,null,Infinity,-1,'81400',1400,60900,61500,62399,120000,95443718]){
+  const f=fixture();
+  f.record(0,60,70000,[],1400);
+  f.record(77000,40,117000,[],pts);
+  assert.deepEqual(f.list(),[],String(pts));
+ }
+ const wrap=fixture();
+ wrap.record(0,60,70000,[],95400000);
+ assert.equal(wrap.m.archiveClock.sourceEndMs,undefined);
+ wrap.record(77000,40,117000,[],36282);
+ assert.deepEqual(wrap.list(),[]);
+ const slow=fixture();
+ slow.record(0,60,70000,[],1400);
+ slow.record(94000,40,134000,[],61400);
+ assert.deepEqual(slow.summary(),{count:1,seconds:34});
+ assert.equal(slow.list()[0].evidence,undefined);
 });
 
 test('one fast segment of grace covers normal rollovers and delayed final parts',()=>{
@@ -97,6 +179,23 @@ function fragment(file,from,to){
  assert.ok(start>=0&&end>start);
  return js.slice(start,end);
 }
+test('only the matching HLS input header may set a clock and no signed diagnostics escape',()=>{
+ const reader=vm.runInNewContext(fragment('../lib/ingest.js','function hlsDiagnostics','async function command')+'\nhlsDiagnostics');
+ const url='https://invalid.local/part?a=SECRET',starts=[];
+ const read=reader(url,value=>starts.push(value));
+ const header="[info] Input #0, hls, from '"+url+"':\r\n";
+ const duration='[info]   Duration: N/A, start: 81.432000, bitrate: N/A\r\n';
+ read(duration+header.replace('SECRET','other')+duration);
+ assert.deepEqual(starts,[]);
+ for(const char of header+duration)read(char);
+ read(header+duration.replace('81.432','99.000'));
+ read('[error] '+url+' Server returned 503 Service Unavailable\r\n');
+ assert.deepEqual(starts,[81432]);
+ assert.equal(read.error,'HTTP Error 503');
+ const metadata=reader(url,()=>assert.fail('untrusted metadata'));
+ metadata(header+'[info]   Metadata:\r\n'+duration+header+duration);
+});
+
 test('both the live status and archive distinguish source time from unknown loss',async()=>{
  const scan=vm.runInNewContext(fragment('live-channels.js','function durationLabel','const field=')+'\nscanStatus');
  const message=gaps=>scan({status:'live',connectionGaps:gaps}).join(' ');

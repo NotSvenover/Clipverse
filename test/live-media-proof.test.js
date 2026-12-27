@@ -115,6 +115,9 @@ async function worker(phase){
   if(phase==='resume'){
    const [old]=rows('monitor').filter(m=>m.url.endsWith('/captureproof'));
    mainId=old.id;
+   assert.equal(old.archiveClock.captureId,old.captureId,'the persisted source clock belongs to this capture');
+   assert.equal(old.archiveClock.capturedSeconds,old.capturedSeconds,'include the closed, pending suffix');
+   assert.ok(Number.isSafeInteger(old.archiveClock.sourceEndMs),'HLS timestamps survive the worker restart');
    const now=Date.now.bind(Date),shift=Math.max(0,old.archiveClock.end+40000-now());
    Date.now=()=>now()+shift;
   }

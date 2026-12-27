@@ -81,7 +81,7 @@ test('replay validation measures consumed source time while audio and video end 
  const graph=compile({layers:[slow]},()=>source,extra)('anull')[1];
  assert.deepEqual(extra.slice(0,4),['-ss','3.75','-t','0.25']);
  assert.match(graph,/atempo=0\.5,atrim=duration=0\.5/);
- assert.match(graph,/gte\(t,0\.25\).*lt\(t,0\.75\)/);
+ assert.match(graph,/gte\(round\(t\*100000\),25000\).*lt\(round\(t\*100000\),75000\)/);
  assert.throws(()=>compile({layers:[{...slow,seek:3.76}]},()=>source),/te kort/);
  assert.throws(()=>compile({layers:[{...slow,seek:3.1,rate:2}]},()=>source),/te kort/);
  const fast=[];
@@ -128,7 +128,7 @@ test('replays, effects, transitions and audio keep their own output times, befor
   {kind:'transition',id:'dip',style:'black',at:1,duration:.4},sound];
  const composition=compile({layers},(id,kind)=>kind==='music'?{file:__filename,duration:.35}:source,extra,formats);
  const first=composition('loudnorm=I=-16'),retry=composition('anull');
- assert.match(first[1],/\[3:v:0\].*overlay=.*gte\(t,0.25\).*lt\(t,0.75\).*hue=s=0.*fade=t=out.*fade=t=in.*ass=test/);
+ assert.match(first[1],/\[3:v:0\].*overlay=.*gte\(round\(t\*100000\),25000\).*lt\(round\(t\*100000\),75000\).*hue=s=0.*fade=t=out.*fade=t=in.*ass=test/);
  assert.match(first[1],/\[4:a:0\].*adelay=4800S:all=1.*amix=.*duration=first:normalize=0/);
  assert.equal(retry[1],first[1].replace('loudnorm=I=-16','anull'));
  assert.equal(extra.filter(x=>x==='-i').length,4);

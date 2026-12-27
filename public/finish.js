@@ -86,7 +86,9 @@
  const defaults={speed:1,outputRatio:'9:16',outputSize:1080,outputFps:0,bitrate:0,contrast:1,brightness:0,saturation:1};
  root.innerHTML='<details><summary>Export en kleur</summary><div id="outputControls"></div><small>9:16 voor Shorts, Reels en TikTok. Andere formaten tonen het volledige beeld, eventueel met randen. Bronformaat behoudt de bronresolutie. Gebruik Rendercontrole voor het exacte resultaat.</small></details>'+
  '<details><summary>Eigen stijl en referenties</summary><label>Profielnaam<input id="profileName" maxlength="60"></label><button type="button" id="saveStyle">Huidige stijl bewaren</button><label>Referenties · eerste 120 s per bestand<input id="references" type="file" accept="video/*" multiple></label><button type="button" id="measure">Meten en bewaren</button><select aria-label="Opgeslagen profiel" id="profiles"></select><p id="measurement"></p><label>Intensiteit kleur<input id="strength" type="range" min="0" max="100" value="65"></label><label class="inline"><input type="checkbox" id="matchRatio">Ook gedeeld standaardformaat van referenties gebruiken</label><button type="button" id="applyStyle">Profiel toepassen</button><p role="status" id="styleMessage"></p></details>'+
- '<details><summary>Montageassistent · vaste opdrachten</summary><input id="command" aria-label="Montageopdracht" placeholder="Verwijder de eerste 3 seconden"><small>Ook mogelijk · gebruik [profielnaam], maak filmisch (cinematic), maak precies 30 seconden, kleinere ondertitels, podcast, high energy, spreker volgen, verwijder stiltes tussen ondertitels.</small><button type="button" id="suggest">Voorstel</button><p id="proposal"></p><button type="button" disabled id="accept">Toepassen</button><button type="button" id="undoCommand">Ongedaan maken</button></details>'+
+ '<details id="montageAssistant"><summary>Montageassistent · vaste opdrachten</summary><input id="command" aria-label="Montageopdracht" placeholder="Verwijder de eerste 3 seconden"><small>Ook mogelijk · gebruik [profielnaam], maak filmisch (cinematic), maak precies 30 seconden, kleinere ondertitels, podcast, high energy, spreker volgen, stiltes controleren.</small><button type="button" id="suggest">Voorstel</button><p role="status" id="proposal"></p>'+
+ '<div id="pauseReview" hidden><div id="pauseTrials" hidden><button type="button" id="pauseBefore" aria-label="Beluister de hele pauze">Voor</button> <button type="button" id="pauseAfter" aria-label="Beluister de kortere pauze">Na</button> <button type="button" id="pauseSkip">Overslaan</button></div><button type="button" id="pauseClear">Voorstel wissen</button></div>'+
+ '<button type="button" disabled id="accept">Toepassen</button><button type="button" id="undoCommand">Ongedaan maken</button></details>'+
  '<details id="copySheet"><summary>Tekst onder je post</summary><label>Platform<select id="copyPlatform"><option value="tiktok">TikTok</option><option value="youtube">YouTube Shorts</option></select></label><button type="button" id="copyIdeas">Tekst voorstellen</button><div id="copyVariants"></div><label>Je tekst<textarea id="ideas" rows="5"></textarea></label><button type="button" disabled id="copyText">Tekst kopiëren</button><small role="status" id="copied">Kladblok per clip, zolang de studio open is.</small></details>';
  document.querySelector('#studioSettings').append(root);
  const controls={};
@@ -110,11 +112,19 @@
   };
   l.append(c);by('outputControls').append(l);
  }
+ let pause;
+ function clearProposal(message=''){
+  pause?.controller.abort();pause=undefined;
+  e.pausePreview.stop();
+  by('pauseReview').hidden=by('pauseTrials').hidden=true;
+  by('accept').disabled=true;by('accept').onclick=null;by('accept').textContent='Toepassen';
+  by('proposal').textContent=message;
+ }
  const paint=()=>{
   const doc=e.activeDraft();if(!doc)return;
   for(const [k,c] of Object.entries(controls))c.value=doc[k]??defaults[k];
   controls.outputSize.disabled=doc.outputRatio==='original';
-  by('accept').disabled=true;by('proposal').textContent='';
+  clearProposal();
  };
  window.addEventListener('cv-editor-paint',paint);paint();
  const saved=()=>JSON.parse(localStorage.getItem('cv.profiles.1')||'[]');
@@ -166,29 +176,104 @@
   e.editDoc(d=>cvTitles.preset(d,settings));
   msg.textContent=keepRatio?'De beeldverhouding blijft gelijk vanwege je bescherming bij Versies.':'Profiel toegepast op het concept.';
  };
+ const stale='De montage is gewijzigd. Vraag een nieuw voorstel aan.';
+ function fresh(job){
+  if(!job||pause!==job)return false;
+  const clip=e.currentClip(),doc=e.activeDraft();
+  if(clip?.id===job.id&&doc===job.doc&&JSON.stringify(doc)===job.snapshot&&
+     (job.revision===undefined||e.matches(job.id,job.revision)))return true;
+  clearProposal(stale);
+  return false;
+ }
+ function showPause(job){
+  if(!fresh(job))return;
+  e.pausePreview.stop();
+  const hit=job.proposals[job.index];
+  if(!hit){clearProposal('De pauzes zijn overgeslagen. De montage blijft gelijk.');return}
+  const part=job.doc.segments[hit.part];
+  if(!part||!Number.isInteger(hit.part)||!Number.isFinite(hit.start)||!Number.isFinite(hit.end)||
+     hit.start<=part.start||hit.end>=part.end||hit.end-hit.start<=.85){
+   clearProposal('Dit voorstel past niet in de montage.');return;
+  }
+  const seconds=t=>t.toFixed(2).replace('.',',');
+  by('proposal').textContent='Pauze '+(job.index+1)+' van '+job.proposals.length+' · deel '+(hit.part+1)+
+   ' · bron '+seconds(hit.start)+'–'+seconds(hit.end)+' s. Beluister voor en na. Blijft de reactie intact als je '+
+   seconds(hit.end-hit.start)+' seconde weghaalt?'+(job.limited?' De eerste acht pauzes zijn onderzocht.':'');
+  by('pauseTrials').hidden=false;
+  by('accept').textContent='Deze pauze inkorten';by('accept').disabled=false;
+  by('accept').onclick=()=>{
+   if(!fresh(job)||job.proposals[job.index]!==hit)return;
+   const next=structuredClone(e.activeDraft());
+   next.segments.splice(hit.part,1,{start:part.start,end:hit.start},{start:hit.end,end:part.end});
+   const {start,end}=cvCut.bounds(job.doc.segments);
+   if(!cvCut.validated(next.segments,start,end)){
+    clearProposal('Deze knip past niet op de tijdlijn.');return;
+   }
+   clearProposal();
+   e.commit(next,undefined,{keepTitle:true});
+   if(e.activeDraft()===next){
+    by('proposal').textContent='Deze pauze is ingekort. De bron is behouden.';
+    by('undoCommand').focus({preventScroll:true});
+   }
+  };
+ }
+ async function requestPause(){
+  const clip=e.currentClip(),doc=e.activeDraft();
+  if(!clip||!doc)return;
+  if(!e.pausePreview.ready()){clearProposal('Kies Bewerkt en wacht tot de video geladen is.');return}
+  e.video.pause();
+  const job=pause={id:clip.id,doc,snapshot:JSON.stringify(doc),controller:new AbortController(),index:0};
+  by('pauseReview').hidden=false;
+  by('proposal').textContent='Ik controleer het brongeluid tussen de zinnen…';
+  try{
+   const saved=await e.saveDraft();
+   if(!fresh(job))return;
+   job.revision=e.currentClip().revision;
+   if(!saved||!Number.isSafeInteger(job.revision)||!e.matches(job.id,job.revision)){
+    clearProposal('Controleer eerst of de montage is opgeslagen.');return;
+   }
+   const result=await post('/api/clips/'+job.id+'/pause-review',{revision:job.revision},job.controller.signal);
+   if(!fresh(job))return;
+   if(result.id!==job.id||result.revision!==job.revision||!Array.isArray(result.proposals)){clearProposal(stale);return}
+   if(!result.proposals.length){clearProposal(result.message||'Geen duidelijke pauze gevonden.');return}
+   job.proposals=result.proposals;job.limited=result.limited;showPause(job);
+  }catch(problem){
+   if(pause===job)clearProposal(problem.message||'Het brongeluid kon niet worden gecontroleerd.');
+  }
+ }
+ for(const [id,after] of [['pauseBefore',false],['pauseAfter',true]]){
+  const button=by(id);
+  button.onclick=()=>{if(fresh(pause)&&pause.proposals)e.pausePreview.play(pause.proposals[pause.index],button,after)};
+ }
+ by('pauseSkip').onclick=()=>{
+  if(fresh(pause)&&pause.proposals){pause.index++;showPause(pause)}
+ };
+ by('pauseClear').onclick=()=>{clearProposal();by('command').focus()};
+ window.addEventListener('cv-state',()=>{if(pause)fresh(pause)});
+ for(const event of ['cv-editor-seek','hashchange']){
+  window.addEventListener(event,()=>{if(pause)clearProposal()});
+ }
+ by('montageAssistant').ontoggle=()=>{if(!by('montageAssistant').open&&pause)clearProposal()};
+ by('montageAssistant').onkeydown=event=>{
+  if(event.key==='Escape'&&pause){event.preventDefault();by('pauseClear').click()}
+  if(event.key==='Enter'&&event.target===by('command')&&!event.isComposing){event.preventDefault();by('suggest').click()}
+ };
  by('suggest').onclick=()=>{
+  clearProposal();
   const q=by('command').value.trim().toLowerCase(),draft=e.activeDraft(),d=structuredClone(draft);
   const number=Number(q.match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(',','.')),skip=/eerste|first/.test(q);
   const desc=by('proposal');by('accept').disabled=true;
   if(!q||/^(niet|geen|don't)\b/.test(q)){desc.textContent='Geef één opdracht.';return}
   const profile=saved().find(p=>q==='gebruik '+p.name.toLowerCase()||q==='use '+p.name.toLowerCase());
   if(profile){cvTitles.preset(d,styleSettings(profile.settings));desc.textContent='Gebruik opgeslagen instellingen van '+profile.name+'.'}
+  else if(/\b(?:stiltes?|silences?)\b/.test(q)){
+   if(/^(?:(?:verwijder|knip|controleer|zoek|remove|trim|check|find)\s+)?(?:(?:de|alle|the|all)\s+)?(?:stiltes?|silences?)(?:\s+(?:tussen ondertitels|controleren|inkorten|verwijderen|weghalen|weg))?[.!?]?$/.test(q))void requestPause();
+   else desc.textContent='Typ “stiltes” voor een luisterproef per pauze.';
+   return;
+  }
   else if(/rood|red highlight/.test(q)){d.accent='FF3434';d.emphasis=true;desc.textContent='Gesproken woorden rood markeren waar woordtijdcodes bestaan.'}
   else if(/kleiner|smaller/.test(q)){d.captionSize=Math.max(38,(d.captionSize||76)-10);desc.textContent='Ondertitels naar '+d.captionSize+' px.'}
-  else if(/stiltes|silence/.test(q)){
-   const cuts=[];
-   for(const part of d.segments){
-    const spans=d.captions.filter(c=>c.text.trim()&&c.end>part.start&&c.start<part.end).sort((a,b)=>a.start-b.start);
-    let from=part.start,end=from;
-    for(const c of spans){
-     if(end>from&&c.start-end>1.5){cuts.push({start:from,end:end+.35});from=c.start-.25}
-     end=Math.max(end,c.end);
-    }
-    cuts.push({start:from,end:part.end});
-   }
-   if(cuts.length>24){desc.textContent='Meer dan 24 segmenten. Kies een korter fragment.';return}
-   desc.textContent='Knip '+(cuts.length-d.segments.length)+' gaten tussen ondertitels. Ook muziek of reacties kunnen wegvallen.';d.segments=cuts;
-  }else if(number>0&&/sec|second/.test(q)){
+  else if(number>0&&/sec|second/.test(q)){
    let left=number*(d.speed??1);const result=[];
    for(const {start,end} of d.segments){
     const take=Math.min(end-start,left);
@@ -211,7 +296,7 @@
   if(JSON.stringify(d)===JSON.stringify(draft)){desc.textContent='Geen wijziging mogelijk.';return}
   by('accept').disabled=false;by('accept').onclick=()=>{if(e.activeDraft()===draft)e.commit(d)};
  };
- by('command').oninput=()=>{by('accept').disabled=true;by('proposal').textContent=''};
+ by('command').oninput=()=>clearProposal();
  by('undoCommand').onclick=()=>e.restoreHistory('undo');
  // This scratchpad never saves a social draft. Keep manual alternatives
  // separate by clip and platform, even when the editor changes underneath it.

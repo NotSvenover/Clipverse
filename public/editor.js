@@ -604,7 +604,7 @@ function commit(next,previous,operation={}){
   }
   next.stageTrack=null;
  }
- if(!operation.restoreRevision)cvTitles.recut(before,next,currentClip());
+ if(!operation.restoreRevision&&!operation.keepTitle)cvTitles.recut(before,next,currentClip());
  current.undo.push(historyItem(current,before));
  if(current.undo.length>100)current.undo.shift();
  current.redo=[];
@@ -1176,6 +1176,7 @@ const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 function sourceAt(elapsed,segments){return cvCut.sourceAt(segments,elapsed);}
 function setMode(next,sourceTime){
  if(next==='proof'&&!readyProof())return;
+ if(mode!==next)window.dispatchEvent(new Event('cv-editor-seek'));
  cancelListen();
  const clip=currentClip(),doc=activeDraft();
  const previous=mode==='proof'?clip?.preview:mode==='export'?clip?.export:null;
@@ -1202,6 +1203,7 @@ rendered.addEventListener('timeupdate',()=>{
   followWindow(cvCut.position(activeDraft().segments,sourcePosition()).index);
 });
 function seek(t){
+ window.dispatchEvent(new Event('cv-editor-seek'));
  cancelListen();
  if(mode==='export'||mode==='proof')setMode('edit');
  video.currentTime=clamp(t,0,srcInfo().duration);
@@ -1608,7 +1610,8 @@ async function prepareExport(id,shown){
  if(!latest()||latest().revision!==revision||entry?.dirty||entry?.pending||entry?.conflict)throw Error(stale);
  return {revision};
 }
-window.cvEditor={matches:(id,v)=>current?.id===id&&current.revision===v&&!current.conflict&&!current.dirty&&!current.pending&&currentClip()?.revision===v,cutAction,activeDraft,currentClip,srcInfo,editDoc,commit,restoreHistory,paintEditor,renderStudio,prepareExport,saveDraft:()=>current&&saveDraft(current),drawFrame,seek,video,canvas};
+window.cvEditor={matches:(id,v)=>current?.id===id&&current.revision===v&&!current.conflict&&!current.dirty&&!current.pending&&currentClip()?.revision===v,cutAction,activeDraft,currentClip,srcInfo,editDoc,commit,restoreHistory,paintEditor,renderStudio,prepareExport,saveDraft:()=>current&&saveDraft(current),drawFrame,seek,video,canvas,
+ pausePreview:{ready:()=>mode==='edit'&&video.readyState>=1,play:listenToPause,stop:()=>{if(listening?.review)cancelListen()}}};
 function updatePosition(){
  const t=player().currentTime||0;
  const at=sourcePosition();
@@ -1625,10 +1628,56 @@ let playingPart=-1,listening;
 function cancelListen(){
  if(!listening)return;
  const {button,label,name}=listening;
+ if(listening.review)$('#previewStatus').textContent='Luisterproef gestopt.';
  listening=undefined;
  button.textContent=label;
  button.setAttribute('aria-label',name);
  video.pause();
+}
+// Use the editor player for both trials. The jump in the second trial is a
+// preview only. A real user seek always invalidates a proposed cut.
+function trialSeek(time){
+ listening.target=time;
+ video.currentTime=time;
+ playingPart=listening.review.part;
+ followWindow(playingPart);updatePosition();
+}
+video.addEventListener('seeking',()=>{
+ if(listening?.review&&Math.abs(listening.target-video.currentTime)<.025)return;
+ window.dispatchEvent(new Event('cv-editor-seek'));
+});
+video.addEventListener('seeked',()=>{if(listening?.review)delete listening.target});
+function pauseWindow(review,part){
+ // Keep a reaction spanning several caption rows audible in both trials.
+ // Bound the extra context and never play outside this retained part.
+ const rows=activeDraft().captions.filter(c=>c.start>=part.start&&c.end<=part.end).sort((a,b)=>a.start-b.start);
+ const left=rows.findLast(c=>c.end<=review.start);
+ let through=review.end;
+ for(const row of rows){
+  if(row.start<review.end)continue;
+  if(row.start-through>1.6||row.start>review.end+6.5)break;
+  through=row.end;
+  if(/[.!?]["'”’)]?$/u.test(row.text.trim()))break;
+ }
+ return {
+  start:Math.max(part.start,review.start-4,Math.min(review.start-1.6,(left?.start??review.start)-.16)),
+  end:Math.min(part.end,review.end+6.5,Math.max(review.end+2.2,through+.24))
+ };
+}
+async function listenToPause(review,button,after){
+ if(listening?.button===button){cancelListen();return}
+ cancelListen();
+ const part=activeDraft()?.segments[review.part],status=$('#previewStatus');
+ if(!part||mode!=='edit'||video.readyState<1){status.textContent='Wacht tot de montage is geladen.';return}
+ const range=pauseWindow(review,part);
+ video.pause();
+ const trial=listening={entry:current,review,after,button,range,label:button.textContent,name:button.getAttribute('aria-label')};
+ button.textContent='Stop';button.setAttribute('aria-label','Stop de luisterproef');
+ status.textContent=after?'Luisterproef met kortere pauze.':'Luisterproef met de hele pauze.';
+ trialSeek(range.start);
+ try{await video.play()}catch(problem){
+  if(listening===trial){cancelListen();status.textContent=problem.message;}
+ }
 }
 async function listenToCaption(item,button){
  if(!current)return;
@@ -1652,10 +1701,14 @@ async function listenToCaption(item,button){
 }
 function checkListen(ended=false){
  if(!listening)return false;
- const {entry,range}=listening;
+ const {entry,range,review}=listening;
  if(entry!==current||mode!=='edit'){cancelListen();return true}
+ if(review&&!ended&&!video.seeking&&listening.after&&video.currentTime>=review.start){
+  listening.after=false;trialSeek(review.end);return true;
+ }
  if(!ended&&(video.seeking||video.currentTime<range.end-.0001))return true;
  cancelListen();
+ if(review){$('#previewStatus').textContent='Luisterproef afgelopen.';return true}
  seek(range.focus);
  $('#previewStatus').textContent=range.partial?'De zin loopt door tot buiten dit fragment.':'Terug bij de gekozen tekst.';
  return true;

@@ -2208,6 +2208,7 @@ app.patch('/api/clips/:id',(req,res)=>{
  if(!versions.commit(c,next,{reason:input.editReason,target:input.historyTarget}))return res.status(409).json({error:'Een andere editor heeft deze clip gewijzigd.',clip:get(c.id,'clip')});
  res.json(next);
 });
+require('./lib/pause-review').register(app,{get,enqueue});
 app.post('/api/clips/:id/sync-words',async(req,res)=>{
  const clip=get(req.params.id,'clip');
  if(!clip||clip.trashedAt)return res.sendStatus(404);

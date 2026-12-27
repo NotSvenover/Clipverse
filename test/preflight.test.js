@@ -31,6 +31,36 @@ async function fixture(t,real=false){
  }
  return {request,db,file};
 }
+test('archived delivery hints invalidate a stale comparison but never replace signed evidence or transfer between platforms',async t=>{
+ const {request,db}=await fixture(t);
+ const publishedAt='2026-02-11T08:12:00.000Z';
+ db.evidence.push({id:'ev',platform:'tiktok',video:'id',publishedAt,withoutExport:true,snapshots:[{visibility:'public'}]});
+ db.post5=[{platform:'tiktok',video:'id',clip:'old',published:Date.parse(publishedAt),views:4}];
+ db.clip.push({id:'old',sourceId:'s',start:10,end:15,revision:1,export:{revision:1,media:{duration:5},sourceSegments:[{start:10,end:15}]},
+  title:'Do not echo this draft',captions:[{start:10,end:15,text:'lost luggage at the main terminal'}]});
+ const before=structuredClone(db),first=await request();
+ const {tiktok,youtube,instagram}=first.reports;
+ assert.equal(tiktok.channel.compared,0);
+ assert.equal(tiktok.channel.total,0);
+ assert.equal(tiktok.channel.archive.inspected,1);
+ assert.equal(tiktok.channel.archive.possible.length,1);
+ assert.equal(tiktok.channel.archive.possible[0].seconds,4);
+ assert.ok(tiktok.alerts.some(a=>a.includes('eerder gebruikt')));
+ assert.doesNotMatch(JSON.stringify(first),/lost luggage|Do not echo/);
+ assert.equal(youtube.channel.archive,undefined);
+ assert.equal(instagram.channel.archive,undefined);
+ assert.deepEqual(db,before);
+ const receipt=await request({key:tiktok.key,platform:'tiktok',previousId:null,items:[]});
+ assert.deepEqual(receipt.channel.archive,tiktok.channel.archive);
+ assert.deepEqual(db.evidence,before.evidence);
+ db.post5[0].clip='missing';
+ const second=await request();
+ assert.equal(second.reports.tiktok.channel.archive.inspected,0);
+ assert.equal(second.reports.tiktok.current,null);
+ assert.equal(second.reports.youtube.key,youtube.key);
+ await request({key:tiktok.key,platform:'tiktok',previousId:receipt.id,items:[]},409);
+ assert.equal(db.preflight.length,1);
+});
 test('Real MP4 probe, overlay inspection and local notes round trip without social writes',async t=>{
  const {request,db}=await fixture(t,true);
  const report=await request();

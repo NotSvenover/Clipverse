@@ -103,10 +103,20 @@
   return card;
  }
  function channelPanel(channel){
-  const {groups,rows,compared,total}=channel;
-  const summary=groups.similar.length?groups.similar.length+' met overlap':compared?'geen sterke overlap gevonden':'overlap onbekend';
+  const {groups,rows,compared,total,archive}=channel;
+  const summary=groups.similar.length?groups.similar.length+' met overlap':archive?.possible.length?'controleer oude montage':compared?'geen sterke overlap gevonden':'overlap onbekend';
   const panel=group('Kanaal vergelijken · '+summary);
-  panel.append(el('p',total?compared+' van '+total+' gekoppelde openbare posts inhoudelijk vergeleken.':'Publicatiegeschiedenis onbekend. Koppel een gepubliceerde video en leg een openbare meting vast.'));
+  if(archive){
+   const count=archive.possible.length;
+   panel.append(el('strong','Oudere posts zonder exacte export'),
+    el('p',archive.inspected+' van '+archive.total+' openbare posts vergeleken via een mogelijk bijpassend project. '+(count?'Controleer de volgende posts.':'Overlap met de geplaatste bestanden blijft onbekend.')));
+   for(const hit of archive.possible){
+    const reason=[hit.seconds>0?time(hit.seconds)+' gedeeld bronbeeld':'',hit.spoken>0?Math.round(hit.spoken*100)+'% gedeelde woordgroepen':''].filter(Boolean).join(' · ');
+    panel.append(el('p',date(hit.publishedAt)+' · '+hit.video),el('small',reason));
+   }
+   if(archive.inspected)panel.append(el('p','Video-ID en publicatieminuut komen overeen. De montage kan later veranderd zijn. Deze aanwijzingen tellen niet mee voor ranglijsten of training.'));
+  }
+  if(total||!archive)panel.append(el('p',total?compared+' van '+total+' gekoppelde openbare posts inhoudelijk vergeleken.':'Publicatiegeschiedenis onbekend. Koppel een gepubliceerde video en leg een openbare meting vast.'));
   if(!total)return panel;
   panel.append(el('p','Vergelijk het verhaal, de titelbelofte en wat de kijker erbij krijgt. Een vaste stijl of maker telt niet mee. Overlap voorspelt geen beperking of bereik.'),
    el('strong','Deze montage · '+(channel.title||'titel onbekend')),el('p',channel.addition||'Beschrijf het verschil bij Eigen bijdrage.'));
@@ -122,6 +132,7 @@
     if(key==='watch')section.append(el('p',time(row.watch)+' gemiddeld · '+date(row.watchAt)));
     if(key==='views')section.append(el('p',row.views+' weergaven · '+date(row.viewsAt)));
     if(!ev){section.append(el('p','Bron en dialoog onbekend voor deze versie.'));continue}
+    if(ev.excerpt)section.append(el('strong',Math.round(ev.excerpt*100)+'% van de kortere montage zit ook in de langere. Controleer of het hetzelfde moment is.'));
     if(ev.intervals.length)section.append(el('p','Gedeeld bronbeeld · '+ev.intervals.map(i=>time(i.start)+' – '+time(i.end)).join(', ')));
     else section.append(el('p',ev.seconds===null?'Geen vergelijkbare brontijdlijn.':'Geen gedeelde bronseconden.'));
     if(ev.spoken!==null)section.append(el('p',Math.round(ev.spoken*100)+'% gedeelde woordgroepen'+(ev.example?' · “'+ev.example+'”':'')));

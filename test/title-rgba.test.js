@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const os=require('node:os');
 const {execFileSync}=require('node:child_process');
-const {palette,fromPalette,decodeReference,overlayTitles}=require('../lib/title-reference');
+const {palette,fromPalette,decodeReference,readLibrary,overlayTitles}=require('../lib/title-reference');
 const {captionsFor}=require('../lib/short-captions');
 const {presetSettings}=require('../lib/short-presets');
 const {ffmpeg}=require('../lib/media');
@@ -18,6 +18,38 @@ test('missing reference is reported without replacing artwork or dropping the ti
  assert.ok(!preview.some(c=>c.style==='TitleEmoji'));
  assert.throws(()=>decodeReference('cry',Buffer.alloc(10),ffmpeg),/Verkeerd/);
  assert.throws(()=>fromPalette([]),/Incomplete/);
+});
+test('a legacy palette cannot silently replace a missing approved crying face',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'title-legacy-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'title-cry.json');
+ const original=JSON.stringify(palette(Buffer.alloc(30000,190)));
+ fs.writeFileSync(file,original);
+ const {preview,ass,titleWarnings}=captionsFor({...clip,hook:'Wait?! 😭'},null,readLibrary(dir));
+ assert.match(titleWarnings.join(' '),/😭 ontbreekt/);
+ assert.ok(!preview.some(c=>c.style==='TitleEmoji'));
+ assert.ok(!ass.includes('😭')&&ass.includes('Wait?!'));
+ assert.equal(fs.readFileSync(file,'utf8'),original);
+});
+test('recalculated checksums on altered local artwork do not repin either approved face',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'title-pins-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ fs.mkdirSync(path.join(dir,'title-art'));
+ for(const [id,side,sourceHash] of [
+  ['cry-v1',250,'666526c32add30e488d98e45076599caf5599359703f506e578477f93840c5fb'],
+  ['joy-v1',160,'8badb6a4f0a47001619e0dff2b3baedab63138f2913b07b80401a69ff94e1317']
+ ]){
+  const bytes=Buffer.alloc(side*side*4,255);
+  const sha256=require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+  fs.writeFileSync(path.join(dir,'title-art',id+'.json'),JSON.stringify({
+   id,side,sourceHash,sha256,rgba:bytes.toString('base64'),scope:'local-only'
+  }));
+ }
+ const {preview,ass,titleWarnings}=captionsFor({...clip,hook:'Wait?! 😭😂'},null,readLibrary(dir));
+ assert.match(titleWarnings.join(' '),/😭 ontbreekt/);
+ assert.match(titleWarnings.join(' '),/😂 ontbreekt/);
+ assert.ok(!preview.some(c=>c.style==='TitleEmoji'));
+ assert.doesNotMatch(ass,/😭|😂/u);
 });
 test('paired artwork reserves both boxes after punctuation even on a long second line',()=>{
  for(const title of ['Wait?!','Ron and Lacy let AI play GeoGuessr']){

@@ -5,7 +5,9 @@
 #batch .radar .radarTools label:last-child{display:flex;align-items:center;font-size:14px}
 #archiveMissedRows{display:grid;gap:10px;max-height:min(50vh,420px);overflow:auto;overscroll-behavior:contain}
 #batch #archiveMissedRows article{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-height:auto}
-#archiveMissedRows article div{display:grid;gap:4px}
+#archiveMissedRows article div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+#batch #archiveMissedRows button{min-height:44px}
+#archiveMissedRows article:focus-visible{outline:2px solid var(--cv-lilac);outline-offset:-3px}
 #archiveMissedRows small{color:#c6c6d6}
 #archiveMissedRows b{overflow-wrap:anywhere}
 #archiveMissedNote:empty{display:none}

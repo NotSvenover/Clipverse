@@ -61,6 +61,109 @@ test('editing the source while a live gap is loading cannot select the old resul
  late.resolve([{name:'old',vod:'5678',liveGap:'target',range:{start:1,end:60},estimate:{windows:1}}]);
  await pending;assert.equal($('#archiveSource').value,'another');assert.equal($('#archiveOptions').hidden,true);
 });
+test('job and source refresh update the archive proof, preserve manual options and invalidate stale previews',async()=>{
+ const item={id:'gap',start:100000,end:197000,channel:'fixture',reason:'connection',evidence:'source'};
+ const snapshots=[],calls=[],preview=Promise.withResolvers();
+ let phase='open',reads=0;
+ const {$,state,events}=studio({
+  api:async path=>{
+   if(path!=='/api/radar/missed')return [];
+   reads++;
+   return [{...item,archiveStatus:phase}];
+  },
+  post:path=>{calls.push(path);return preview.promise}
+ });
+ const tick=async()=>{events['cv-state']();await new Promise(resolve=>setImmediate(resolve));snapshots.push($('#archiveMissedRows').innerHTML)};
+ await tick();await tick();
+ assert.equal(reads,1);
+ const pending=$('#archiveMissedRows').onclick({target:{closest:()=>({dataset:{missed:item.id}})}});
+ const job={id:'job',archiveVersion:'v',status:'queued'};
+ state.jobs.push(job);phase='queued';await tick();
+ preview.resolve([{name:'fixture',vod:'5678',liveGap:item.id,range:{start:0,end:157},estimate:{windows:1}}]);
+ await pending;
+ assert.equal($('#archiveOptions').hidden,true);
+ assert.equal($('#archiveSource').value,'');
+ assert.match(snapshots.at(-1),/Al in de wachtrij/);
+ assert.doesNotMatch(snapshots.at(-1),/Vind opname/);
+ for(const [status,label] of [['running','loopt'],['paused','Gepauzeerd'],['failed','mislukt']]){
+  job.status=phase=status;await tick();assert.ok(snapshots.at(-1).includes(label));
+ }
+ assert.match(snapshots.at(-1),/Vind opname/);
+ job.status='done';phase='complete';
+ state.sources.push({id:'s',name:'file',radar:{version:'v'},missing:false});
+ await tick();
+ assert.match(snapshots.at(-1),/Archief volledig nagekeken/);
+ assert.doesNotMatch(snapshots.at(-1),/Vind opname|hersteld/);
+ assert.match($('#archiveMissedTitle').textContent,/1 van 1 nagekeken/);
+ state.sources[0].missing=true;phase='stale';await tick();
+ assert.match(snapshots.at(-1),/gewijzigd of weg.*Vind opname/);
+ assert.deepEqual(calls,['/api/radar/preview']);
+});
+test('a failed manual lookup and a stopped import both allow a fresh lookup without launching a second job',async()=>{
+ const item={id:'gap',start:100000,end:197000,channel:'fixture',reason:'connection'};
+ const calls=[];
+ let phase='open';
+ const {$,state,events}=studio({
+  location:{get hash(){return '#batch'},set hash(value){assert.equal(value,'batch')}},
+  api:async path=>path==='/api/radar/missed'?[{...item,archiveStatus:phase}]:[],
+  post:async path=>{
+   calls.push(path);
+   if(calls.length===1)throw Error('Niet beschikbaar.');
+   return [{name:'fixture',vod:'5678',liveGap:item.id,range:{start:0,end:157},estimate:{windows:1}}];
+  }
+ });
+ const button={dataset:{missed:item.id}};
+ const find=()=>$('#archiveMissedRows').onclick({target:{closest:()=>button}});
+ await find();
+ assert.equal(button.disabled,false);
+ assert.match($('#archiveMissedNote').textContent,/Niet beschikbaar/);
+ await find();
+ assert.equal($('#radarGo').hidden,false);
+ phase='fetching';state.radar.active=true;events['cv-state']();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal($('#radarGo').hidden,true);
+ phase='interrupted';state.radar.active=false;events['cv-state']();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.match($('#archiveMissedRows').innerHTML,/onderbroken.*Vind opname/);
+ await find();
+ assert.equal($('#radarGo').hidden,false);
+ assert.deepEqual(calls,Array(3).fill('/api/radar/preview'));
+});
+test('an open panel rechecks file identity, withdraws unverified results and recovers after a failed refresh',async()=>{
+ const item={id:'gap',start:100000,end:197000,channel:'fixture',reason:'connection'};
+ let now=1000,reads=0;
+ const {$,events}=studio({
+  Date:class extends Date{static now(){return now}},
+  api:async path=>{
+   if(path!=='/api/radar/missed')return [];
+   if(++reads===2)throw Error('Offline');
+   return [{...item,archiveStatus:reads===1?'complete':'stale'}];
+  }
+ });
+ const tick=async()=>{events['cv-state']();await new Promise(resolve=>setImmediate(resolve))};
+ $('#archiveMissed').open=true;await tick();
+ assert.match($('#archiveMissedRows').innerHTML,/volledig nagekeken/);
+ now+=29999;await tick();assert.equal(reads,1);
+ now++;await tick();assert.equal(reads,2);
+ assert.doesNotMatch($('#archiveMissedRows').innerHTML,/volledig nagekeken/);
+ assert.match($('#archiveMissedTitle').textContent,/onbekend/);
+ await tick();assert.equal(reads,3);
+ assert.match($('#archiveMissedRows').innerHTML,/gewijzigd of weg.*Vind opname/);
+});
+test('a late response for an older job cannot replace the current gap list',async()=>{
+ const stale=Promise.withResolvers();
+ let first=true;
+ const item={id:'gap',start:100000,end:197000,channel:'fixture',reason:'connection'};
+ const {$,state,events}=studio({api:async path=>{
+  if(path!=='/api/radar/missed')return [];
+  if(first){first=false;return stale.promise}
+  return [{...item,archiveStatus:'partial'}];
+ }});
+ state.jobs.push({id:'job',archiveVersion:'v',status:'done'});events['cv-state']();
+ stale.resolve([{...item,archiveStatus:'complete'}]);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.match($('#archiveMissedRows').innerHTML,/deels nagekeken.*Vind opname/);
+});
 test('archive picker keeps the exact link time, previews before import and escapes provider text',async()=>{
  const {$,window,actions}=studio();
  const url='https://www.twitch.tv/videos/5678?t=20m00s';

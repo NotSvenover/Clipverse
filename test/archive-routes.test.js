@@ -83,6 +83,122 @@ test('recover a live session from the exact VOD clock only after preview, never 
  assert.equal((await app.api('',confirm)).code,400);
  assert.equal((await app.api('/missed')).value.length,0);
 });
+function gapFixture(app){
+ const liveStart=Date.parse(date);
+ const item={start:liveStart+364000,end:liveStart+461000,reason:'connection',evidence:'source'};
+ const journal={id:'live-gap-'+require('node:crypto').randomUUID(),channel:'example',monitorId:'watcher',
+  streamId:base.streamId,liveStart,items:[item]};
+ app.save('live-gap',journal);
+ const liveGap=journal.id+'_'+item.start+'_'+item.end;
+ return {journal,item,request:{source:id,mode:'gaps',from:334,to:491,liveGap},
+  status:async()=> (await app.api('/missed')).value[0].archiveStatus};
+}
+test('97-second interruption stays in the live journal while the exact archive pass queues, fails, retries and finishes',async()=>{
+ const app=application(),{journal,request,status}=gapFixture(app);
+ assert.equal(await status(),'open');
+ await app.api('',request);
+ const job=app.get('job0','job');
+ for(const state of ['queued','running','paused','failed']){
+  app.save('job',{...job,status:state});
+  assert.equal(await status(),state);
+  const estimate=(await app.api('/preview',{liveGap:request.liveGap})).value[0].estimate;
+  assert.equal(estimate.windows,state==='failed'?1:0);
+ }
+ await app.api('',request);
+ assert.equal(await status(),'complete');
+ assert.equal(app.acquisitions,1);
+ assert.deepEqual(app.scheduled,['job0','job0']);
+ assert.deepEqual(app.get(journal.id,'live-gap'),journal);
+ const result=(await app.api('/missed')).value[0];
+ assert.deepEqual(Object.keys(result).sort(),['archiveStatus','channel','end','evidence','id','monitorId','reason','start']);
+ const record=app.get(service.key(id),service.kind);
+ app.save(service.kind,{...record,status:'fetching',entries:[]});
+ app.radarState.active=true;
+ assert.equal(await status(),'fetching');
+ app.radarState.active=false;
+ assert.equal(await status(),'interrupted');
+ app.save(service.kind,{...record,status:'stopped',entries:[]});
+ assert.equal(await status(),'interrupted');
+ app.save(service.kind,{...record,status:'failed',entries:[]});
+ assert.equal(await status(),'failed');
+ app.save(service.kind,record);
+ app.save('job',{...job,status:'cancelled'});
+ assert.equal(await status(),'interrupted');
+ await app.api('',request);
+ assert.equal(await status(),'complete');
+ assert.equal(app.acquisitions,1);
+ assert.deepEqual(app.scheduled,['job0','job0','job0']);
+});
+test('a revised gap, different stream, shifted clock or stale local file cannot inherit a completed pass',async()=>{
+ const app=application(),{journal,item,request,status}=gapFixture(app);
+ await app.api('',request);
+ assert.equal(await status(),'complete');
+ for(const change of [{streamId:'999'},{channel:'other'},{liveStart:null},{liveStart:journal.liveStart-30001}]){
+  app.save('live-gap',{...journal,...change});
+  assert.equal(await status(),'open');
+ }
+ app.save('live-gap',{...journal,items:[{...item,start:item.start+1}]});
+ assert.equal(await status(),'changed');
+ app.save('live-gap',journal);
+ const source=app.get('source0','source'),r=source.radar;
+ for(const change of [{file:__filename+'.absent'},{trashedAt:Date.now()},{temporary:true},{sha256:'other'},
+   {radar:{...r,identity:{...r.identity,mtimeMs:0}}},{radar:{...r,date:new Date(journal.liveStart+1).toISOString()}},
+   {radar:{...r,streamId:'other'}},{radar:{...r,scan:{start:330,end:500}}},{radar:{...r,mediaEnd:r.scan.end-1}}]){
+  app.save('source',{...source,...change});
+  assert.equal(await status(),'stale');
+  assert.equal((await app.api('/preview',{liveGap:request.liveGap})).value[0].estimate.windows,1);
+ }
+ app.save('source',source);
+ const job=app.get('job0','job');
+ for(const change of [{analysisSeconds:job.analysisSeconds-1},{radarAudit:null},{sourceId:'x'},{archiveVersion:'old'}]){
+  app.save('job',{...job,...change});
+  assert.equal(await status(),'failed');
+ }
+ app.save('job',job);
+ assert.equal(await status(),'complete');
+ const record=app.get(service.key(id),service.kind);
+ app.save(service.kind,{...record,id:service.key('9000'),vod:'9000'});
+ assert.equal(await status(),'open');
+});
+test('separate scans must cover the gap and both margins without counting the surrounding editable media',async()=>{
+ const app=application(),{request,status}=gapFixture(app);
+ await app.api('',{source:id,mode:'full',from:364,to:461});
+ assert.equal(await status(),'partial');
+ const first=app.get('job0','job');
+ app.save('job',{...first,status:'queued'});
+ assert.equal(await status(),'partPending');
+ app.save('job',first);
+ await app.api('',request);
+ assert.equal(await status(),'complete');
+ assert.equal(app.acquisitions,3);
+ const last=app.get('job2','job');
+ app.save('job',{...last,status:'queued'});
+ assert.equal(await status(),'queued');
+ app.save('job',{...last,status:'failed'});
+ assert.equal(await status(),'partial');
+ app.save('job',last);
+ await app.api('',{source:id,mode:'full',from:650,to:800});
+ assert.equal(await status(),'complete');
+});
+test('only overlapping files are checked once per refresh and even a millisecond of missing margin remains open',async()=>{
+ const app=application(),{journal,item,request,status}=gapFixture(app);
+ await app.api('',{source:id,mode:'full'});
+ const items=Array.from({length:20},(_,i)=>({...item,start:item.start+i*10000,end:item.start+i*10000+2000}));
+ app.save('live-gap',{...journal,items});
+ const reads=[];
+ const result=require('../lib/archive-gap-status').list(app.all,{
+  get(key,kind){reads.push(kind+':'+key);return app.get(key,kind)}
+ },()=>false);
+ assert.equal(result.length,20);
+ assert.ok(result.every(row=>row.archiveStatus==='complete'));
+ assert.deepEqual(reads,['source:source1','job:job1']);
+ app.save('live-gap',journal);
+ const middle=app.get('source1','source'),record=app.get(service.key(id),service.kind);
+ record.entries[1].scan.start=middle.radar.scan.start=request.from+.001;
+ app.save('source',middle);app.save(service.kind,record);
+ assert.equal(await status(),'partial');
+ assert.equal((await app.api('/preview',{liveGap:request.liveGap})).value[0].estimate.windows,1);
+});
 test('preview has no media side effects, validates input and rejects concurrent runs',async()=>{
  const app=application();
  assert.equal((await app.api('',{},false)).code,400);

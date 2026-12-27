@@ -210,9 +210,11 @@ test('both the live status and archive distinguish source time from unknown loss
   {id:'scan',channel:'three',start:epoch,end:epoch+5000,reason:'analysis'}
  ];
  const run=vm.runInNewContext(fragment('batch.js',"let missedKey=","$('#archiveMissedRows').onclick")+'\nmissedHistory',
-  {state:{monitors:[{id:'m',archiveChanged:'v1'}]},api:async()=>rows,update:(key,html)=>{fields[key]=html},$:get,stamp,esc,status:assert.fail});
+  {state:{monitors:[{id:'m',archiveChanged:'v1'}],jobs:[],sources:[]},lookupGap:'',
+   api:async()=>rows,update:(key,html)=>{fields[key]=html},$:get,stamp,esc,status:assert.fail});
  await run();
  assert.match(fields['#archiveMissedTitle'].textContent,/Tijdvakken controleren/);
+ assert.match(fields['#archiveMissedTitle'].textContent,/0 van 3 nagekeken/);
  const html=fields['#archiveMissedRows'];
  assert.match(html,/Verbinding onderbroken · ca\. 20 s · beeldverlies onbekend/);
  assert.match(html,/Sprong in de brontijd · 10 s/);

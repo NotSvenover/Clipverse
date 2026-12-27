@@ -1962,6 +1962,92 @@ async function prepareExport(id,shown){
 }
 window.cvEditor={matches:(id,v)=>current?.id===id&&current.revision===v&&!current.conflict&&!current.dirty&&!current.pending&&currentClip()?.revision===v,cutAction,activeDraft,currentClip,srcInfo,editDoc,commit,restoreHistory,paintEditor,renderStudio,prepareExport,saveDraft:()=>current&&saveDraft(current),drawFrame,seek,video,canvas,
  pausePreview:{ready:()=>mode==='edit'&&video.readyState>=1,play:listenToPause,stop:()=>{if(listening?.review)cancelListen()}}};
+
+// The workbench moves the paired-platform control into Output during startup.
+window.addEventListener('DOMContentLoaded',()=>{
+ const button=document.createElement('button');
+ button.id='makeYouTubeCopy';button.type='button';button.textContent='YouTube-kopie';
+ button.setAttribute('aria-haspopup','dialog');
+ button.onclick=()=>{if(current)void youtubeCopy(current.id,current.revision);};
+ pairButton.before(button);
+});
+async function youtubeCopy(id,shown){
+ if($('#youtubeCopy'))return;
+ const origin=location.hash,opened=current,entry=drafts.get(id),path='/api/clips/'+encodeURIComponent(id);
+ const dialog=document.createElement('dialog');
+ dialog.id='youtubeCopy';
+ dialog.style.maxWidth='min(540px,94vw)';
+ dialog.style.overflowWrap='anywhere';
+ dialog.setAttribute('aria-labelledby','youtubeCopyTitle');
+ dialog.innerHTML='<h2 id="youtubeCopyTitle">YouTube-kopie</h2>'+
+  '<p>Je krijgt een apart concept met dezelfde knippen en beeldlagen. Je origineel blijft intact.</p>'+
+  '<div id="youtubeTracks"></div><p role="status" id="youtubeCopyStatus">Montage controleren…</p>'+
+  '<div class="actions"><button type="button" class="primary" id="youtubeCopyMake" disabled>Maak kopie</button>'+
+  '<button type="button" id="youtubeCopyCancel">Annuleren</button></div>';
+ document.body.append(dialog);
+ const list=$('#youtubeTracks'),make=$('#youtubeCopyMake'),note=$('#youtubeCopyStatus');
+ const close=()=>dialog.close();
+ $('#youtubeCopyCancel').onclick=close;
+ window.addEventListener('hashchange',close);
+ dialog.onclose=()=>{window.removeEventListener('hashchange',close);dialog.remove();};
+ dialog.showModal();
+ const active=()=>dialog.open&&location.hash===origin&&opened===current;
+ const stale=revision=>entry?.conflict||entry?.dirty||entry?.pending||entry&&entry.revision!==revision||
+  state.clips.find(c=>c.id===id)?.revision!==revision||loadLocalDraft(id);
+ try{
+  const {revision}=await prepareExport(id,shown);
+  if(!active())return close();
+  const plan=await api(path+'/youtube-copy?revision='+revision);
+  if(!active())return close();
+  if(plan.id!==id||plan.revision!==revision||stale(revision))throw Error('Open de nieuwste montage en probeer opnieuw.');
+  const tracks=plan.tracks;
+  const guidance=document.createElement('p');
+  if(plan.locked&&tracks.length)guidance.textContent='Het geluid is beschermd bij Versies. Alle geluidssporen blijven behouden.';
+  else if(tracks.length)guidance.textContent='Vink alleen de muziek aan die je wilt weglaten. Laat stemmen en effecten uitgevinkt.';
+  else guidance.textContent='Geen losse geluidslaag beschikbaar.';
+  if(plan.sourceAudio)guidance.textContent+=' Muziek in de opname kan niet apart worden verwijderd.';
+  list.append(guidance);
+  const selected=()=>Array.from(list.querySelectorAll('input:checked'),box=>box.value);
+  const seconds=t=>Number(t.toFixed(3)).toLocaleString('nl-NL')+' s';
+  if(!plan.locked)for(const [index,track] of tracks.entries()){
+   const label=document.createElement('label'),box=document.createElement('input');
+   label.className='inline';label.style.display='flex';label.style.minHeight='40px';
+   box.type='checkbox';box.value=track.id;
+   label.append(box,(index+1)+'. '+track.name+' · '+seconds(track.at)+' – '+seconds(track.at+track.duration));
+   list.append(label);
+   box.onchange=()=>{make.textContent=selected().length?'Kopie zonder deze muziek':'Maak kopie';};
+  }
+  note.textContent='Bij dezelfde keuze open je de bestaande kopie. Controleer de rechten voor YouTube apart.';
+  make.disabled=false;
+  make.onclick=async()=>{
+   if(make.disabled||!active())return;
+   const omitMusic=selected();
+   make.disabled=true;
+   const inputs=list.querySelectorAll('input');
+   for(const input of inputs)input.disabled=true;
+   try{
+    if(stale(revision))throw Error('De montage is gewijzigd. Open de kopieeropties opnieuw.');
+    note.textContent='Kopie voorbereiden…';
+    const result=await post(path+'/duplicate',{target:'youtube',revision,omitMusic});
+    await refresh();
+    if(!state.clips.some(c=>c.id===result.id))await refresh();
+    if(!active())return close();
+    if(stale(revision)||!state.clips.some(c=>c.id===result.id)||
+      opened&&opened!==entry&&(opened.dirty||opened.pending||opened.conflict)){
+     note.textContent='Kijk in Mijn clips voor de kopie. Je huidige montage blijft open.';
+     $('#youtubeCopyCancel').textContent='Sluiten';
+     return;
+    }
+    close();
+    studioOpen(result.id);
+   }catch(problem){
+    note.textContent=problem.message;
+    make.disabled=false;
+    for(const input of inputs)input.disabled=false;
+   }
+  };
+ }catch(problem){note.textContent=problem.message;}
+}
 function updatePosition(){
  const t=player().currentTime||0;
  const at=sourcePosition();
@@ -2546,6 +2632,7 @@ document.addEventListener('click',async event=>{
   await post('/api/clips/'+data.recut+'/recut',{});
   location.hash='queue';
  };
+ if(data.youtubeCopy)return youtubeCopy(data.youtubeCopy,Number(data.revision));
  if(data.duplicate){
   const origin=location.hash;
   button.disabled=true;

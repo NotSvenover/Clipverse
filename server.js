@@ -2485,7 +2485,10 @@ app.post('/api/clips/:id/platform-pair',(req,res)=>{
  for(const item of clips)save('clip',item);
  res.json({ids:clips.map(item=>item.id)});
 });
+const youtubeCut=require('./lib/youtube-cut').create({db,get,save});
+app.get('/api/clips/:id/youtube-copy',youtubeCut.plan);
 app.post('/api/clips/:id/duplicate',(req,res)=>{
+ if(req.body?.target!==undefined||req.body?.omitMusic!==undefined)return youtubeCut.copy(req,res);
  const original=get(req.params.id,'clip');
  if(!original||original.trashedAt)return res.sendStatus(404);
  const copy={...original,id:crypto.randomUUID(),title:(original.title||'Clip').slice(0,110)+' (kopie)',created:new Date().toISOString(),revision:1,favorite:false};

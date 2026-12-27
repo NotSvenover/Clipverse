@@ -50,12 +50,14 @@
    '<button data-edit="'+id+'" data-focus="'+field+'">'+label+'</button>').join('');
   const lineage=clip.recutOf||clip.duplicateOf||clip.parentClipId;
   const suggestions=clip.captions?.find(part=>part.text?.length>=8)?.text||src?.name||clip.title;
-  const hashtags='#TikTok'+(clip.layout==='split'?' #Gaming':'')+(src?.platform==='Twitch'?' #Twitch':'');
+  const youtube=clip.platformEdit==='youtube';
+  const hashtags=(youtube?'#Shorts':'#TikTok')+(clip.layout==='split'?' #Gaming':'')+(src?.platform==='Twitch'?' #Twitch':'');
   const media=ready?clip.export.media:null;
   return `<details data-key="actions"><summary>Meer opties</summary>
     ${window.clipLibrary.labels(clip.id)}
     <div class="actions">
      <button data-rename="${id}">Hernoemen</button><button data-duplicate="${id}">Dupliceren</button>
+     ${src&&!src.missing?'<button aria-haspopup="dialog" data-youtube-copy="'+id+'" data-revision="'+esc(clip.revision)+'">YouTube-kopie</button>':''}
      ${clip.sourceComedy&&!clip.shortEnding?'<button data-recut="'+id+'">'+(clip.recutOf?'Korter einde als kopie':'Opnieuw monteren als kopie')+'</button>':''}
      ${lineage?'<button data-origin-clip="'+esc(lineage)+'">Eerdere montage</button>':''}
      ${src?'<button data-collection-source="'+esc(src.id)+'">Bron bekijken</button>':''}
@@ -71,7 +73,7 @@
      <div class="actions">${vote}</div>
      ${clip.reviewVersion===4?'<p>Wending op '+time(clip.peak-clip.start)+' · '+esc(clip.turnEvidence)+'</p>'+(clip.preference?'<p>Je eerdere beoordeling · '+esc(clip.preference)+' punten</p>':''):
       clip.components?reasons(clip)+'<dl><dt>Audioverandering</dt><dd>'+esc(clip.components.audioChange??'—')+'</dd><dt>Beeldverandering</dt><dd>'+esc(clip.components.visualChange)+'</dd><dt>Transcriptgelijkenis</dt><dd>'+esc(clip.components.semanticSimilarity??'—')+'</dd></dl>':''}
-     <p>Titelvoorstel voor YouTube · ${esc(clip.title)}</p><p>Titelvoorstel voor TikTok · ${esc(clip.title?.slice(0,75))}</p>
+     <p>Titelvoorstel voor YouTube · ${esc(clip.title)}</p>${youtube?'':'<p>Titelvoorstel voor TikTok · '+esc(clip.title?.slice(0,75))+'</p>'}
      <p>${esc(suggestions)} ${hashtags}</p>
      ${warnings.length?'<p class="cvIssue">'+esc(warnings.join(' '))+'</p>':''}
     </details>

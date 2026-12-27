@@ -862,11 +862,13 @@ function wordControls(cue,i){
   '<small>Vul een korte zin in om de woordtijden te verdelen.</small>');
  const grouping='<label>Groep<select'+base+' data-field="wordsPerGroup"><option value="">Standaard</option>'+
   Array.from({length:8},(_,n)=>'<option value="'+(n+1)+'"'+selected(cue.wordsPerGroup,n+1)+'>'+ (n+1)+(n?' woorden':' woord')+'</option>').join('')+'</select></label>';
+ const names=nameGlossary.available()&&!cue.blocked&&!cue.sensitive&&!cue.privacyReview&&!words.some(w=>w.sensitive||w.privacyReview);
  return speaker+'<div class="studioPair">'+grouping+mark(cue,base)+'</div>'+words.map((word,j)=>{
   const attrs=base+' data-word="'+j+'"';
   const unsure=word.checkText===true;
   return '<div class="cueWord'+(unsure?' checkText':'')+'"><div class="cueActions"><button type="button" class="cueTime" data-cue-seek="'+i+'" data-word="'+j+'">'+word.start.toFixed(2)+' s</button>'+cuePlay(i,j)+
-    (unsure?'<button type="button" data-confirm-spelling="'+j+'" aria-label="Spelling klopt voor '+esc(word.text)+'">Klopt zo</button>':'')+'</div>'+
+    (unsure?'<button type="button" data-confirm-spelling="'+j+'" aria-label="Spelling klopt voor '+esc(word.text)+'">Klopt zo</button>':'')+
+    (names?'<button type="button" data-add-name="'+j+'" aria-controls="nameGlossary" aria-label="Eigen naam bij woord '+(j+1)+' in zin '+(Number(i)+1)+'">Eigen naam</button>':'')+'</div>'+
     (cue.timing==='estimated'||word.estimated===true?'<span class="cueEstimate">Geschat</span>':'')+
     '<div class="studioPair"><label>Woord '+(j+1)+'<input type="text" maxlength="200"'+attrs+' data-field="text" value="'+esc(word.text)+'"></label>'+mark(word,attrs)+'</div>'+
     cueBounds(word,attrs)+(j?'<label class="cueBreak"><input type="checkbox"'+attrs+' data-field="breakBefore"'+(word.breakBefore===true?' checked':'')+'>Nieuwe groep vanaf hier</label>':'')+'</div>';
@@ -923,11 +925,178 @@ const nameListen=nameBox.querySelector('.nameListen');
 const nameNext=nameBox.querySelector('.nameNext');
 const nameUse=nameBox.querySelector('.nameUse');
 let nameOffer,nameEvidence,nameRequest;
+// This list lives in this browser only. Keep both inputs outside the caption
+// controls, settings, undo history, autosaves and clip versions.
+const nameGlossary=(()=>{
+ const panel=document.createElement('details');
+ panel.id='nameGlossary';panel.hidden=true;
+ panel.innerHTML='<summary>Eigen namen <span></span></summary>'+
+  '<small>Alleen in deze browser voor clips uit deze bron. Je kiest per voorstel.</small>'+
+  '<label>Juiste naam<input id="glossaryName" type="text" maxlength="64" autocomplete="off" spellcheck="false"></label>'+
+  '<label>Herkend als (optioneel)<input id="glossaryHeard" type="text" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="glossaryHelp"></label>'+
+  '<small id="glossaryHelp">Typ de exacte spelling of laat leeg om op klank te zoeken.</small>'+
+  '<div class="nameActions"><button type="button" class="nameSave">Naam bewaren</button>'+
+  '<button type="button" class="nameCancel" hidden>Annuleren</button></div>'+
+  '<small role="status"></small><button type="button" class="nameReset" hidden>Onleesbare lijst wissen</button>'+
+  '<ul aria-label="Bewaarde namen"></ul>';
+ nameBox.after(panel);
+ const name=panel.querySelector('#glossaryName'),heard=panel.querySelector('#glossaryHeard');
+ const save=panel.querySelector('.nameSave'),cancel=panel.querySelector('.nameCancel');
+ const list=panel.querySelector('ul'),message=panel.querySelector('[role=status]'),clear=panel.querySelector('.nameReset');
+ let saved,editing=-1,wordTarget;
+ function available(){
+  const clip=currentClip(),src=clip&&source(clip.sourceId);
+  return Boolean(window.clipverseNameReview?.glossaryEntries&&src?.id&&!current.conflict&&
+   !clip.sensitive&&!clip.privacyReview&&!src.sensitive&&!src.privacyReview&&!src.temporary);
+ }
+ function reset(){
+  name.value=heard.value=message.textContent='';
+  save.textContent='Naam bewaren';cancel.hidden=true;
+  editing=-1;wordTarget=undefined;
+ }
+ function render(){
+  const {entries,problem}=saved;
+  panel.querySelector('summary span').textContent=entries.length?'· '+entries.length:'';
+  save.disabled=name.disabled=heard.disabled=!!problem;
+  clear.hidden=!problem||saved.raw==null;
+  list.replaceChildren();
+  for(const [index,entry] of entries.entries()){
+   const row=document.createElement('li'),text=document.createElement('strong');
+   text.textContent=entry.name;
+   row.append(text);
+   if(entry.heard){
+    const alias=document.createElement('small');alias.textContent='Herkend als ‘'+entry.heard+'’';row.append(alias);
+   }
+   const actions=document.createElement('div');actions.className='nameActions';
+   for(const [key,label] of [['editName','Wijzig'],['removeName','Verwijder']]){
+    const button=document.createElement('button');button.type='button';
+    button.textContent=label;button.dataset[key]=index;
+    button.setAttribute('aria-label',label+' '+entry.name);
+    actions.append(button);
+   }
+   row.append(actions);list.append(row);
+  }
+  if(problem)message.textContent=problem;
+ }
+ function sync(){
+  if(!available()){
+   if(saved){
+    saved=undefined;reset();list.replaceChildren();panel.querySelector('summary span').textContent='';
+    panel.open=false;panel.hidden=true;
+    for(const button of $('#captionList').querySelectorAll('[data-add-name]'))button.hidden=true;
+   }
+   return;
+  }
+  const clip=currentClip(),sourceId=clip.sourceId,key='clipverse-names-v1:'+sourceId;
+  let raw,problem,entries=[];
+  try{raw=localStorage.getItem(key)}
+  catch{problem='Deze browser blokkeert de lokale woordenlijst.'}
+  const same=saved?.key===key&&saved.clipId===clip.id;
+  if(same&&raw===saved.raw)return saved;
+  if(raw!=null){
+   try{
+    const data=JSON.parse(raw);
+    if(data?.sourceId!==sourceId)throw Error();
+    entries=clipverseNameReview.glossaryEntries(data.entries,sourceId);
+   }catch{problem='De lokale woordenlijst is onleesbaar. Je bewaarde gegevens blijven staan.'}
+  }
+  const draft=same&&(name.value||heard.value);
+  if(draft){
+   editing=-1;wordTarget=undefined;save.textContent='Naam bewaren';
+   message.textContent='De lijst is elders gewijzigd. Controleer je invoer voor je die bewaart.';
+  }else reset();
+  if(!same)panel.open=false;
+  saved={key,sourceId,clipId:clip.id,raw,entries,problem};
+  if(panel.hidden)for(const button of $('#captionList').querySelectorAll('[data-add-name]'))button.hidden=false;
+  panel.hidden=false;render();
+  return saved;
+ }
+ function start(index,target){
+  const state=sync();
+  if(!state)return;
+  panel.open=true;
+  if(state.problem){panel.querySelector('summary').focus();return}
+  if(name.value||heard.value||editing!==-1){
+   message.textContent='Bewaar of annuleer eerst je invoer.';name.focus();return;
+  }
+  const word=target&&activeDraft()?.captions[target.i]?.words?.[target.j];
+  const text=clipverseNameReview.glossaryWord(word?.text);
+  if(text)index=state.entries.findIndex(e=>e.name===text||e.heard===text);
+  const entry=state.entries[index];
+  editing=entry?index:-1;wordTarget=target;
+  name.value=entry?.name??text;
+  heard.value=entry?.heard??(entry?'':text);
+  save.textContent=entry?'Wijziging bewaren':'Naam bewaren';cancel.hidden=false;
+  message.textContent='';name.focus();name.select();
+ }
+ function change(remove=-1){
+  const before=saved,state=sync();
+  if(!state||state.problem||state!==before)return;
+  const rows=state.entries.slice(),index=editing<0?rows.length:editing,target=wordTarget;
+  if(remove>=0){
+   if(!rows[remove]||!confirm('Verwijder ‘'+rows[remove].name+'’ uit je eigen namen? Je ondertitels blijven staan.'))return;
+   rows.splice(remove,1);
+  }else rows[index]={name:name.value,heard:heard.value.trim()};
+  let entries;
+  try{entries=clipverseNameReview.glossaryEntries(rows,state.sourceId)}
+  catch(error){message.textContent=error.message;return}
+  try{
+   // A storage event can arrive after a click in another tab.
+   if(localStorage.getItem(state.key)!==state.raw){sync();paintNameChecks();return}
+   if(entries.length)localStorage.setItem(state.key,JSON.stringify({sourceId:state.sourceId,
+    entries:entries.map(({name,heard})=>({name,heard}))}));
+   else localStorage.removeItem(state.key);
+  }catch{message.textContent='Bewaren mislukt. Controleer de lokale opslag in deze browser.';return}
+  reset();sync();
+  const preferred=remove<0?{...target,name:entries[index].name}:undefined;
+  const match=paintNameChecks(false,preferred);
+  message.textContent=remove>=0?'Naam verwijderd. Je tekst blijft staan.':
+   match?'Naam bewaard. Controleer het voorstel.':'Naam bewaard. Geen nieuw voorstel voor deze clip.';
+  if(match&&target){message.textContent='';panel.open=false;nameListen.focus()}
+  else name.focus();
+ }
+ function fromWord(i,j){
+  const cue=activeDraft()?.captions[i];
+  if(!cue?.words?.[j]||cue.blocked||cue.sensitive||cue.privacyReview||cue.words.some(w=>w.sensitive||w.privacyReview))return;
+  start(-1,{i,j});
+ }
+ list.onclick=event=>{
+  const before=saved;
+  if(sync()!==before)return;
+  const {editName,removeName}=event.target.dataset;
+  if(editName!==undefined)start(Number(editName));
+  if(removeName!==undefined){
+   if(name.value||heard.value||editing!==-1){message.textContent='Bewaar of annuleer eerst je invoer.';name.focus();return}
+   change(Number(removeName));
+  }
+ };
+ panel.oninput=()=>{message.textContent='';cancel.hidden=!name.value&&!heard.value&&editing===-1};
+ panel.onkeydown=event=>{
+  if(event.isComposing||event.target!==name&&event.target!==heard)return;
+  if(event.key==='Enter'){event.preventDefault();change()}
+  if(event.key==='Escape'){event.preventDefault();reset();panel.querySelector('summary').focus()}
+ };
+ save.onclick=()=>change();
+ cancel.onclick=()=>{reset();name.focus()};
+ clear.onclick=()=>{
+  const before=saved;
+  if(sync()!==before||!before?.problem||before.raw==null||
+     !confirm('Wis de onleesbare woordenlijst van deze bron in deze browser? Je ondertitels blijven staan.'))return;
+  try{
+   if(localStorage.getItem(before.key)===before.raw)localStorage.removeItem(before.key);
+  }catch{message.textContent='Wissen mislukt. Controleer de lokale opslag in deze browser.';return}
+  paintNameChecks();
+ };
+ window.addEventListener('storage',e=>{if(saved&&(e.key===null||e.key===saved.key))paintNameChecks()});
+ window.addEventListener('cv-state',()=>{if(current&&available()!==Boolean(saved))paintNameChecks()});
+ return {available,fromWord,entries:()=>sync()?.entries??[]};
+})();
 function nameContext(){
+ const glossary=nameGlossary.entries();
  const clip=currentClip();
  if(!clip||clip.sensitive||clip.privacyReview||current.conflict)return;
  const recording=source(clip.sourceId);
- if(recording)return {sourceId:clip.sourceId,clipId:clip.id,source:recording,glossary:[],
+ if(recording)return {sourceId:clip.sourceId,clipId:clip.id,source:recording,glossary,
   analysisJobId:clip.analysisJobId,modelEvidence:nameEvidence};
 }
 async function loadNameEvidence(entry){
@@ -944,16 +1113,23 @@ async function loadNameEvidence(entry){
   paintNameChecks();
  }catch{/* Title and creator review still work without a retained transcript. */}
 }
-function paintNameChecks(advance=false){
+function paintNameChecks(advance=false,preferred){
  const ctx=nameContext();
  const list=ctx&&window.clipverseNameReview?clipverseNameReview.suggestions(activeDraft(),ctx):[];
  nameBox.hidden=!list.length;
  if(!list.length){
   if(nameOffer&&listening?.button===nameListen)cancelListen();
+  if(nameOffer){
+   for(const node of nameBox.querySelectorAll('strong,small'))node.textContent='';
+   nameListen.removeAttribute('aria-label');nameUse.removeAttribute('aria-label');
+  }
   nameOffer=undefined;return;
  }
+ const matches=x=>x.basis==='glossary'&&x.term===preferred?.name;
+ const target=preferred?list.findIndex(x=>matches(x)&&x.i===preferred.i&&x.j===preferred.j):-1;
+ const chosen=target>=0?target:preferred?list.findIndex(matches):-1;
  const index=list.findIndex(x=>x.stamp===nameOffer?.stamp);
- const i=index===-1?0:(index+(advance?1:0))%list.length;
+ const i=chosen>=0?chosen:index===-1?0:(index+(advance?1:0))%list.length;
  const next=list[i];
  if(next.stamp!==nameOffer?.stamp&&listening?.button===nameListen)cancelListen();
  nameOffer=next;
@@ -964,6 +1140,7 @@ function paintNameChecks(advance=false){
  nameUse.textContent=next.join?'Voeg samen':'Neem over';
  nameUse.setAttribute('aria-label',next.join?'Voeg samen tot '+next.to:'Neem '+next.to+' over');
  nameNext.hidden=list.length<2;
+ return chosen>=0;
 }
 nameNext.onclick=()=>paintNameChecks(true);
 nameListen.onclick=()=>{
@@ -1023,6 +1200,11 @@ $('#captionList').addEventListener('toggle',event=>{
   refreshCueControls(event.target.closest('.cue'),item,index);
 },true);
 $('#captionList').addEventListener('click',event=>{
+ const addName=event.target.dataset.addName;
+ if(addName!==undefined){
+  nameGlossary.fromWord(Number(event.target.closest('details').dataset.cueOptions),Number(addName));
+  return;
+ }
  const index=event.target.dataset.confirmSpelling;
  if(index!==undefined){
   const row=event.target.closest('.cue'),cue=Number(event.target.closest('details').dataset.cueOptions);
@@ -2044,7 +2226,7 @@ $('#redoEdit').onclick=()=>restoreHistory('redo');
 $('#splitEdit').onclick=splitEdit;
 $('#removeEdit').onclick=removeEdit;
 document.addEventListener('keydown',event=>{
- if(location.hash!=='#edit'||!current||event.target.closest('dialog,input,textarea,select,[contenteditable]')||event.defaultPrevented)return;
+ if(location.hash!=='#edit'||!current||event.target.closest('dialog,input,textarea,select,[contenteditable],#nameGlossary,#nameReview,[data-add-name]')||event.defaultPrevented)return;
  const key=event.key.toLowerCase(),modifier=event.ctrlKey||event.metaKey;
  const action=modifier&&key==='z'?()=>restoreHistory(event.shiftKey?'redo':'undo'):
  modifier&&key==='y'?()=>restoreHistory('redo'):modifier?null:

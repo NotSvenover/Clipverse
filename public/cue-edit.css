@@ -25,6 +25,19 @@
 #edit #nameReview button:not([hidden]){min-height:44px;flex:1 1 auto;padding:8px 11px}
 #edit #nameReview .nameUse{color:#1b112f;background:#c9b6ff}
 #edit #nameReview button[hidden]{display:none}
+#edit #nameGlossary[hidden],#edit #nameGlossary button[hidden],#edit #nameGlossary :is(ul,small):empty{display:none}
+#edit #nameGlossary summary span{color:#cdb9ff;font-weight:600}
+#edit #nameGlossary small{display:block;color:#cbc6db;line-height:1.45;overflow-wrap:anywhere}
+#edit #nameGlossary label{display:grid;gap:4px;min-width:0}
+#edit #nameGlossary input{width:100%;min-width:0;max-width:100%;min-height:44px}
+#edit #nameGlossary .nameActions{display:flex;flex-wrap:wrap;gap:6px}
+#edit #nameGlossary button:not([hidden]){flex:1 1 auto;padding:8px 11px;min-height:44px}
+#edit #nameGlossary button.nameSave{color:#1b112f;background:#c9b6ff}
+#edit #nameGlossary ul{list-style:none;padding:0;margin:10px 0;max-height:300px;overflow:auto}
+#edit #nameGlossary li{padding:10px 0;display:grid;gap:5px;border-top:1px solid var(--wb-rule,#383943);overflow-wrap:anywhere}
+#edit #nameGlossary [role=status]{color:#e2d5ff}
+#edit .wbPanel #nameGlossary[open]>:is(label,div){margin-block:6px}
+#edit #captionList button[data-add-name]{min-height:44px;border:1px solid #554d68;background:transparent;color:#ded4fa}
 #edit #checkWords:not([hidden]){display:flex;justify-content:center;align-items:center;width:100%;margin:8px 0;min-height:44px;background:#31283b;color:#ffe4b2;border:1px solid #81654b}
 #edit #captionList .cueWord.checkText{padding:10px;border:1px solid #8e6d40;border-radius:12px;background:#30272c}
 #edit #captionList .checkText [data-confirm-spelling]{color:#ffe7b0;background:#403139;border:1px solid #8e6d40;min-height:36px}

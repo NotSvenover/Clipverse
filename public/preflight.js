@@ -136,6 +136,53 @@
   return panel;
  }
  const choices={unknown:'Nog onbekend',yes:'Ja',no:'Nee'};
+ function youtubeSummary(options,item){
+  if(item.youtubeClaim)return options.claims[item.youtubeClaim];
+  if(item.youtubeRights)return Object.entries(options.materials).map(([key,label])=>
+   label+' · '+options.rights[item.youtubeRights[key]]).join(' / ');
+  return '';
+ }
+ function youtubeFields(block,options,id,previous){
+  const rights=id==='rights',grid=el('div',null,'pf-youtube');
+  const controls={};
+  function choice(key,label,list,saved){
+   const input=controls[key]=el('select');
+   for(const [code,name] of Object.entries(list)){
+    if(key!=='footage'||code!=='absent')input.append(new Option(name,code));
+   }
+   input.value=saved||'unknown';
+   grid.append(labelled(label,input));
+  }
+  if(rights){
+   for(const [key,label] of Object.entries(options.materials))choice(key,label,options.rights,previous?.youtubeRights?.[key]);
+   block.append(el('p','Kies ‘Eigen werk’ voor materiaal dat je zelf hebt gemaakt. Noteer de bron en waar de toestemming voor YouTube staat. De muziek en de andere platforms blijven ongewijzigd.'),grid);
+  }else{
+   choice('claim','Wat meldt YouTube Studio bij deze upload?',options.claims,previous?.youtubeClaim);
+   const hint=el('p',null,'pf-guidance');
+   hint.setAttribute('role','status');
+   const help={
+    unknown:'Laat dit open als je het Impactoverzicht bij deze upload nog niet hebt gezien.',
+    checking:'De uitslag staat nog open. Controleer later opnieuw in YouTube Studio.',
+    none:'Geen claim gezien bij deze controle. Beoordeel je gebruiksrechten apart.',
+    unresolved:'Er staat een claim. Neem het gevolg voor de zichtbaarheid pas over als YouTube dat vermeldt.',
+    noVisibilityImpact:'Kies dit alleen als YouTube expliciet geen gevolgen voor de zichtbaarheid meldt. Dit bevestigt geen toestemming of aanbeveling.',
+    regional:'Noteer waar de video volgens YouTube is geblokkeerd.',
+    blocked:'YouTube meldt een wereldwijde blokkade voor deze upload. Deze notitie heeft geen gevolgen voor andere platforms.'
+   };
+   controls.claim.oninput=()=>{hint.textContent=help[controls.claim.value]};
+   controls.claim.oninput();
+   const link=el('a','Meldingen in YouTube Studio ↗');
+   link.href='https://support.google.com/youtube/answer/17011221?hl=nl';
+   link.target='_blank';
+   link.rel='noopener noreferrer';
+   block.append(grid,hint,link);
+  }
+  return {
+   legacy:!!previous&&previous[rights?'youtubeRights':'youtubeClaim']===undefined,
+   read:()=>rights?{youtubeRights:Object.fromEntries(Object.entries(controls).map(([k,input])=>[k,input.value]))}:{youtubeClaim:controls.claim.value},
+   missing:()=>Object.values(controls).find(input=>input.value==='unknown')
+  };
+ }
  function originalityField(block,options,previous){
   const input=el('select',null,'pf-originality');
   for(const [key,option] of Object.entries(options))input.append(new Option(option.label,key));
@@ -299,13 +346,14 @@
      history.querySelectorAll('details').forEach(node=>node.remove());
      history.firstChild.textContent='Opgeslagen controles ('+report.history.length+')';
      for(const row of report.history){
-      const version=group(date(row.created)+' · versie '+row.revision+(row.key===report.key?' · huidige gegevens':' · oudere gegevens'));
+      const version=group(date(row.created)+' · versie '+row.revision+(row.key===report.key||row.id===report.current?.id?' · huidige gegevens':' · oudere gegevens'));
       version.append(el('p',[row.origin.name,row.origin.creator,row.hook,row.draft].filter(Boolean).join(' · ')));
       for(const item of row.findings||[])version.append(el('p',(item.start===null?'':time(item.start)+' · ')+item.text));
       for(const text of row.alerts||[])version.append(el('p',text));
       for(const item of row.items){
       version.append(el('p',label(item.id)+' · '+states[item.state]+(item.start===null?'':' · '+time(item.start)+' – '+time(item.end))+' '+item.note));
       if(item.disclosure)version.append(el('small',disclosureSummary(item.disclosure)));
+      if(report.youtubeReview&&(item.youtubeRights||item.youtubeClaim))version.append(el('small',youtubeSummary(report.youtubeReview,item)));
       if(report.originality&&item.id==='contribution')version.append(el('small','Eigen bijdrage · '+(report.originality[item.originality]?.label||'Eerdere notitie zonder keuze')));
      }
       history.append(version);
@@ -335,9 +383,21 @@
       return field;
      });
      const originality=q.id==='contribution'&&report.originality?originalityField(block,report.originality,value?.originality):null;
-     let legacy=!!originality&&value?.state==='checked'&&value.originality===undefined;
+     const yt=platform==='youtube'&&report.youtubeReview&&['rights','shorts'].includes(q.id);
+     if(!originality&&!(yt&&q.id==='rights'))block.append(el('p',q.hint));
+     const youtube=yt?youtubeFields(block,report.youtubeReview,q.id,value):null;
+     let legacy=!!originality&&value?.state==='checked'&&value.originality===undefined||!!youtube?.legacy;
      function summary(){
-      const kind=legacy?'Eerdere notitie zonder keuze':originality&&originality.value!=='unknown'?report.originality[originality.value].label:'';
+      let kind=legacy?'Eerdere notitie zonder keuze':originality&&originality.value!=='unknown'?report.originality[originality.value].label:'';
+      if(youtube&&!legacy){
+       const item=youtube.read();
+       if(item.youtubeClaim&&item.youtubeClaim!=='unknown')kind=youtubeSummary(report.youtubeReview,item);
+       if(item.youtubeRights){
+        const values=Object.values(item.youtubeRights);
+        if(values.includes('missing'))kind='Toestemming ontbreekt';
+        else if(values.includes('unknown')&&values.some(v=>v!=='unknown'))kind='Deels onbekend';
+       }
+      }
       block.firstChild.textContent=[q.label,kind,states[state.value]].filter(Boolean).join(' · ');
      }
      function changed(){
@@ -346,7 +406,6 @@
      }
      summary();
      block.oninput=changed;
-     if(!originality)block.append(el('p',q.hint));
      const disclosure=q.id==='disclosure'?disclosureFields(block,platform,report.plannedLabel,value?.disclosure):null;
      block.append(labelled('Beoordeling',state),labelled('Toelichting of herstelvoorstel',note),range);
      if(q.id==='contribution'&&report.contribution){
@@ -355,13 +414,27 @@
       panel.append(sourceCard(report.contribution,openNote,showComparison));
      }
      sections.append(block);
-     fields.push({state,block,note,disclosure,originality,read:()=>({id:q.id,state:state.value,note:note.value,
+     fields.push({state,block,note,disclosure,originality,youtube,read:()=>({id:q.id,state:state.value,note:note.value,
       start:pair[0].valueAsNumber,end:pair[1].valueAsNumber,...(disclosure?{disclosure:disclosure()}:{}),
+      ...(youtube&&!legacy?youtube.read():{}),
       ...(originality&&!legacy?{originality:originality.value}:{})})});
     }
     const message=el('p');
     message.setAttribute('role','status');
     const save=button('Controle lokaal opslaan',async()=>{
+     for(const field of fields){
+      if(!field.youtube||field.state.value!=='checked')continue;
+      const {youtubeRights,youtubeClaim}=field.read();
+      if(!youtubeRights&&!youtubeClaim)continue;
+      const missing=field.youtube.missing();
+      if(missing||youtubeRights&&!field.note.value.trim()){
+       field.block.open=true;
+       message.textContent=missing?'Maak de keuze voor YouTube of laat de beoordeling op Onbekend staan.':
+        'Vermeld bij Bron en toestemming waar de rechten voor YouTube zijn vastgelegd.';
+       (missing||field.note).focus();
+       return;
+      }
+     }
      const contribution=fields.find(f=>f.originality&&f.state.value==='checked');
      if(contribution){
       const missing=contribution.read().originality==='unknown';

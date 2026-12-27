@@ -51,7 +51,7 @@ function clock(){
  return {epoch,Wall,now:()=>t,setTimeout:later,clearTimeout:clear,sleep,run};
 }
 
-async function trial({count=3,scanMs=96000,restMs=250,repeat=false,stopAt,restart=false,
+async function trial({count=3,scanMs=96000,restMs=250,total=2,stopAt,restart=false,clocked=false,delays,
                       group=false,changed=false,ptsJump,failed=false,deadline,stall=false,gameUntil,offline=false}={}){
  const c=clock(),network=createBudget(c),liveLane=lane(),controller=new AbortController();
  const settings={...resources.defaults,channels:1},restartReason=Error('managed restart');
@@ -88,7 +88,7 @@ async function trial({count=3,scanMs=96000,restMs=250,repeat=false,stopAt,restar
  const monitor={id:'fixture',url:'https://www.twitch.tv/fixture',platform:'Twitch',kind:'channel',
   options:{fastLive:true,duration:30},minutes:deadline?deadline/60000:null,watchlist:!group,enabled:!group,
   ...(group?{groupRun:'fixture',probeBroadcastId:'111'}:{})};
- const starts=[],scans=[],total=repeat?3:2,transport=Error('closed HLS recorder');
+ const starts=[],scans=[],transport=Error('closed HLS recorder');
  let folders=0,open=0,recorders=0,analyzers=0,probes=0,fault,maxOpen=0,maxRecorders=0,maxAnalyzers=0;
  const env={DATA,rolling,crypto,path,Date:c.Wall,URL,AbortSignal,AbortController,ffmpeg:'stub',delay:c.sleep,
   all,get,save,settings,liveRecovery,liveRetention,retention,liveLane,liveAudience:new Map(),optionsFor:x=>x,
@@ -114,7 +114,8 @@ async function trial({count=3,scanMs=96000,restMs=250,repeat=false,stopAt,restar
    }
    const first=!starts.length,csv=path.join(cwd,'parts.csv');
    starts.push(c.now());maxRecorders=Math.max(maxRecorders,++recorders);
-   if(ptsJump!=null)onSourceStart(1000+(first?0:count*10000+ptsJump));
+   if(clocked)onSourceStart(1000+c.now());
+   else if(ptsJump!=null)onSourceStart(1000+(first?0:count*10000+ptsJump));
    put(csv,'');
    try{
     for(let i=0;i<(first?count:4);i++){
@@ -133,7 +134,10 @@ async function trial({count=3,scanMs=96000,restMs=250,repeat=false,stopAt,restar
     maxAnalyzers=Math.max(maxAnalyzers,++analyzers);
     try{
      take(source.file);scans.push(source.liveWindow);
-     await liveLane(()=>c.sleep(scans.length===1?scanMs:restMs,null,{signal}));
+     const duration=delays?.[scans.length-1]??(scans.length===1?scanMs:restMs);
+     await liveLane(()=>c.sleep(duration,null,{signal}));
+     take(source.file);
+     for(const part of get('context-'+source.id,'live-context').parts)take(path.join(DATA,'live-context',part.file));
     }catch(error){if(!signal.aborted)throw error;}
     finally{analyzers--;}
    }
@@ -156,7 +160,7 @@ async function trial({count=3,scanMs=96000,restMs=250,repeat=false,stopAt,restar
  }};
  await c.run(env.monitorStream(monitor,controller.signal));
  if(fault)throw fault;
- assert.equal(maxRecorders,1);assert.equal(maxAnalyzers,1);assert.ok(maxOpen<=2);
+ assert.equal(maxRecorders,1);assert.equal(maxAnalyzers,1);assert.ok(maxOpen<=Math.min(total,3));
  assert.equal(network.snapshot().captures,0);assert.equal(env.broadcasts.size,0);
  assert.equal(open,0);assert.equal(liveLane.busy(),false);
  const markers=()=>all('live-gap').flatMap(liveRecovery.rows).map(g=>[g.reason,g.start-c.epoch,g.end-c.epoch,g.evidence]);
@@ -171,7 +175,7 @@ async function trial({count=3,scanMs=96000,restMs=250,repeat=false,stopAt,restar
    restored.release(source.id);
   }
  }else assert.equal(queued.length,0);
- return {starts,scans,monitor,markers:markers(),prior,restored:queued.length};
+ return {starts,scans,monitor,markers:markers(),prior,restored:queued.length,maxOpen};
 }
 
 test('a failed recorder releases its slot before a slow local scan, including a group owner',async()=>{
@@ -183,15 +187,46 @@ test('a failed recorder releases its slot before a slow local scan, including a 
   assert.equal(r.monitor.capturedSeconds,(options.count||3)*10+40);
  }
 });
-test('closed backlog survives releasing the lease, with a single bounded local drain',async()=>{
+test('closed backlog survives releasing the lease',async()=>{
  const backlog=await trial({count:20,scanMs:163000,restMs:30000});
  assert.deepEqual(backlog.starts,[0,203500]);
  assert.equal(backlog.scans.filter(s=>s.catchUp).length,1);
  assert.equal(backlog.monitor.recoveredSeconds,40);assert.equal(backlog.monitor.missedSeconds,0);
  assert.deepEqual(backlog.markers,[]);
- const retry=await trial({repeat:true});
- assert.deepEqual(retry.starts,[0,33500,133500]);
- assert.deepEqual(retry.markers,[['connection',73500,133500,undefined]]);
+});
+test('a second error releases the recorder while both prior sources remain available',async()=>{
+ for(const group of [false,true]){
+  const retry=await trial({total:3,group,clocked:true});
+  assert.deepEqual(retry.starts,[0,33500,80000]);
+  assert.equal(retry.maxOpen,3);
+  assert.equal(retry.monitor.capturedSeconds,110);assert.equal(retry.monitor.analyzedSeconds,110);
+  assert.equal(retry.monitor.missedSeconds,0);
+  assert.deepEqual(retry.markers,[['connection',30000,33500,'source'],['connection',73500,80000,'source']]);
+ }
+});
+test('a third interruption waits for a slot only while two earlier sessions are draining',async()=>{
+ const blocked=await trial({total:4,scanMs:206000});
+ assert.deepEqual(blocked.starts,[0,33500,80000,249500]);
+ assert.deepEqual(blocked.markers,[['connection',120000,249500,undefined]]);
+ const released=await trial({total:4,scanMs:66000});
+ assert.deepEqual(released.starts,[0,33500,80000,132500]);
+ assert.deepEqual(released.markers,[['connection',120000,132500,undefined]]);
+ const sequence=await trial({total:6,delays:[206000,60000,60000]});
+ assert.deepEqual(sequence.starts,[0,33500,80000,249500,381000,444000]);
+ assert.equal(sequence.monitor.capturedSeconds,230);assert.equal(sequence.monitor.analyzedSeconds,230);
+ assert.equal(sequence.monitor.missedSeconds,0);
+});
+test('Stop, a finite deadline and restart each settle all three session owners',async()=>{
+ const pending={total:3,scanMs:196000};
+ const stopped=await trial({...pending,stopAt:110000});
+ assert.deepEqual(stopped.markers,[['analysis',0,30000,undefined],['analysis',33500,73500,undefined],['analysis',80000,100000,undefined]]);
+ assert.equal(stopped.scans.length,1);
+ const restored=await trial({...pending,stopAt:110000,restart:true});
+ assert.deepEqual(restored.prior,stopped.markers);
+ assert.equal(restored.restored,3);assert.equal(restored.monitor.recoveredSeconds,90);
+ assert.deepEqual(restored.markers,[]);
+ const ended=await trial({...pending,deadline:110000});
+ assert.equal(ended.monitor.analyzedSeconds,90);assert.deepEqual(ended.markers,[]);
 });
 test('late completion cannot clear a source jump, a failed scan or a different broadcast',async()=>{
  assert.deepEqual((await trial({ptsJump:3500})).markers,[['connection',30000,33500,'source']]);

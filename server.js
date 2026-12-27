@@ -1905,7 +1905,10 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
   // must not hold the last recording slot until somebody manually stops it.
   if(!monitor.groupRun&&!active.aborted&&['offline','waiting','reconnecting'].includes(value))restoreWatchlist();
  };
- let retry=2000, failures=0,draining;
+ // A second interruption can arrive before the first local scan finishes.
+ // Bound retained sessions independently of the single recording slot.
+ const localDrains=new Set();
+ let retry=2000, failures=0;
  try{
   while(!active.aborted){
    let dir, acquired, timeline, lease, recordGaps,detached=false;
@@ -1918,7 +1921,7 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
     for(const job of all('job').filter(item=>item.monitorId===monitor.id && item.status==='failed' && item.errorCode==='CLIPVERSE_STORAGE')){
      const source=get(job.sourceId,'source');
      if(source){
-      if(draining)await draining;
+      if(localDrains.size)await Promise.all(localDrains);
       active.throwIfAborted();
       await processLiveJob(job,source,active);
      }
@@ -1979,7 +1982,9 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
      recordGaps=liveRecovery.session({monitor,meta,base,opened:sessionStartedAt,save,gaps:timeline.gaps,sourceClock:timeline.sourceClock});
      let captureEnd=base,analyzedTo=base;
      delete monitor.lastSegmentAt;
-     const previousDrain=draining,disconnect=Promise.withResolvers();
+     // Snapshot predecessors now. A later disconnect must never make this
+     // session wait on itself or let an earlier completion clear its owner.
+     const previousDrain=localDrains.size?Promise.all(localDrains):null,disconnect=Promise.withResolvers();
      let capacity;
      const capture=ingest.capture(raw,dir,signal,6*3600,async(snapshot,start,end,final,historySeconds=0,parts,catchUp,handoff=false)=>{
       if(!handoff||signal.reason!==restartReason)signal.throwIfAborted();
@@ -2030,7 +2035,7 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
      },size,step,{timeline,restartReason,retainSeconds:retention.target,received:lease.received,
       disconnected(error){
        if(!recordGaps||active.aborted||detached)return;
-       if(draining)return false;
+       if(localDrains.size>=2)return false;
        // Freeze this session's clock before the next connection starts.
        // Late completions may close analysis gaps only in their own journal.
        recordGaps(true);
@@ -2061,12 +2066,13 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
      }});
      const interrupted=await Promise.race([disconnect.promise,capture.then(()=>null)]);
      if(interrupted){
-      // One old local drain at most. Keep its abort signal and scratch owner.
-      // A replacement may record immediately but cannot run a second scan.
-      draining=capture.catch(error=>{
+      // Only a settled owner may release its scratch files and its place.
+      // A full set defers the next disconnect notification until one settles.
+      const finished=capture.catch(error=>{
        if(error!==interrupted&&!signal.aborted)console.warn('Lokale liveanalyse onderbroken',error?.code);
       }).finally(closeLocal).catch(error=>console.warn('Lokale opnamemap',error?.code))
-       .finally(()=>{draining=undefined;});
+       .finally(()=>localDrains.delete(finished));
+      localDrains.add(finished);
       throw interrupted;
      }
      if(active.aborted)break;
@@ -2095,7 +2101,7 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
    await delay(retry,undefined,{signal:active});
   }
  }catch(error){if(!active.aborted)throw error;}
- finally{clock.close();await draining;activeLiveRecords.delete(monitor.id);}
+ finally{clock.close();await Promise.all(localDrains);activeLiveRecords.delete(monitor.id);}
  if(!monitor.watchlist||signal.reason!==restartReason)monitor.enabled=false;
  status(signal.aborted?'stopped':'done',signal.aborted?'Monitoring gestopt.':'Monitoringduur verstreken.');
 }

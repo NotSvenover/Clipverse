@@ -43,6 +43,21 @@ async function isolated(t){
  return dir;
 }
 
+test('explicit export rates keep the last picture after the blurred background split',async t=>{
+ const dir=await isolated(t),ass='ass=clock.ass';
+ await fs.writeFile(path.join(dir,'clock.ass'),markers(1));
+ const graph='[0:v]split[bg][fg];[bg]scale=64:96[back];[fg]scale=64:36[front];'+
+  '[back][front]overlay=0:30,setsar=1,'+ass+',format=gray,crop=2:2:28:28[out]';
+ for(const [fps,outputFps] of [[24,24],[25,50],[30,60],[60,30]]){
+  const filter=subtitleClock(graph,ass,{layout:'blur',outputFps});
+  const {data}=await media.run(['-threads','1','-filter_complex_threads','1','-f','lavfi',
+   '-i','color=black:s=64x36:r='+fps+':d=1','-filter_complex',filter,'-map','[out]',
+   '-fps_mode','passthrough','-threads','1','-pix_fmt','gray','-f','rawvideo','pipe:1'],undefined,undefined,dir,undefined,true);
+  assert.equal(data.length,4*outputFps,fps+' to '+outputFps);
+  for(let i=0;i<outputFps;i++)assert.equal(data[i*4]>156,Math.floor(i*100/outputFps)%2===0,'frame '+i);
+ }
+});
+
 test('no active colour slips a frame on integer, fractional or converted frame rates',async t=>{
  const dir=await isolated(t),seconds=33,ass='ass=clock.ass';
  await fs.writeFile(path.join(dir,'clock.ass'),markers(seconds));

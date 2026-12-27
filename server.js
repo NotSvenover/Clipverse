@@ -880,9 +880,14 @@ async function syncWords(captions,source,start,end,signal,warnings,refine,candid
   const onset=require('./lib/story-onset');
   const origin=onset.readFrom(start,captions,candidate);
   const {data}=await media.run(['-ss',String(origin),'-i',source.file,'-t',String(end-origin),'-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
-  const timed=await onset.clock({captions,start,origin,samples:media.audioFeatures(data).samples,signal,
-   align:candidate?.narrative&&!candidate.segments?.length?(rows,samples,at,abort)=>
-    require('./lib/speech-names').match(rows,source.title,samples,at,abort,require('./lib/alignment').alignStory):undefined});
+  // Only new, continuous source selections opt into held-word refinement.
+  // Manual synchronisation calls have no candidate and retain the original clock.
+  const automatic=candidate&&!candidate.segments?.length&&!candidate.locks?.captions;
+  const alignment=require('./lib/alignment');
+  const align=automatic&&candidate.narrative?(rows,samples,at,abort)=>
+   require('./lib/speech-names').match(rows,source.title,samples,at,abort,alignment.alignAutomaticStory)
+   :automatic?alignment.alignAutomatic:undefined;
+  const timed=await onset.clock({captions,start,origin,samples:media.audioFeatures(data).samples,signal,align});
   const result=timed.rows;
   if(result.some(c=>c.sourceSpelling))warnings.push('Naam gespeld volgens de brontitel en op spraak getimed. Controleer de spelling.');
   if(result.some(c=>c.spokenRepeat))warnings.push('Een herhaalde zin is herkend in de audio. Controleer de extra ondertitel.');

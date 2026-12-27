@@ -18,6 +18,61 @@
   b.onclick=action;
   return b;
  }
+ function audioReview(video,info,sound){
+  const review=group('Geluid beluisteren');
+  review.classList.add('pf-sound');
+  const muted=el('small','');
+  const volume=()=>{muted.textContent=video.muted||video.volume===0?'Geluid staat uit in de speler.':''};
+  video.addEventListener('volumechange',volume);
+  muted.setAttribute('role','status');
+  const controls=el('div',null,'pf-listen');
+  let attempt=0;
+  function listen(label,start){
+   return button(label,async()=>{
+    const active=++attempt;
+    muted.textContent='';
+    try{
+     video.currentTime=Math.max(0,Math.min(start,info.duration));
+     video.focus();
+     await video.play();
+     if(active===attempt)volume();
+    }catch(error){
+     if(active===attempt&&error.name!=='AbortError')muted.textContent='Druk op afspelen in de videospeler.';
+    }
+   });
+  }
+  if(!sound?.silent){
+   controls.append(listen('Begin',0));
+   if(info.duration>5)controls.append(listen('Laatste 4 s',info.duration-4));
+   review.append(controls,muted);
+  }
+  if(!sound){
+   review.append(el('p','Geen betrouwbare meting. Luister of de stemmen helder zijn en het geluid goed eindigt.'));
+   return review;
+  }
+  if(sound.silent){
+   review.append(el('p','Dit spoor is stil. Controleer het volume van de lagen in de editor.'));
+   return review;
+  }
+  if(sound.quiet.length){
+   const places=el('div',null,'pf-listen');
+   const stamp=n=>n.toLocaleString('nl-NL',{maximumFractionDigits:2})+' s';
+   for(const {start,end} of sound.quiet){
+    const jump=listen(stamp(start)+' – '+stamp(end),start-1);
+    places.append(jump);
+   }
+   review.append(el('p','Rustige stukken. Je hoort ook de aanloop.'),places);
+  }
+  const metrics=el('dl');
+  for(const [label,value,unit] of [['Luidheid',sound.lufs,'LUFS'],['Hoogste piek',sound.peak,'dBTP']]){
+   const cell=el('div');
+   const number=value===null?'Onbekend':value.toLocaleString('nl-NL',{minimumFractionDigits:1,maximumFractionDigits:1})+' '+unit;
+   cell.append(el('dt',label),el('dd',number));
+   metrics.append(cell);
+  }
+  review.append(metrics,el('small','Luister de hele clip terug om stemmen, muziek en timing te beoordelen.'));
+  return review;
+ }
  function group(title){
   const d=el('details');
   d.append(el('summary',title));
@@ -148,7 +203,7 @@
   const close=button('Sluiten',()=>{
    if(!dirty.size||confirm('Niet-opgeslagen controles verwerpen?'))dialog.close();
   });
-  const status=el('p','MP4 en mogelijke logo’s controleren…');
+  const status=el('p','Beeld en geluid van je MP4 controleren…');
   status.setAttribute('role','status');
   const controller=new AbortController();
   const video=el('video');
@@ -197,6 +252,7 @@
     row.append(seek(cue.start),' '+cue.text);
     transcript.append(row);
    }
+   if(info.audio)right.append(audioReview(video,info,data.sound));
    right.append(source,transcript);
    const platforms=el('div',null,'pf-choices'),content=el('div');
    const panels={};

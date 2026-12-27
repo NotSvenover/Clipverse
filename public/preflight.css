@@ -53,6 +53,17 @@ dialog.cv-preflight {
  .cv-preflight video {height:43dvh}
 }
 
+.cv-preflight .pf-sound[open] { background:#211f31; border-radius:12px; padding:3px 14px 14px; border-color:transparent; margin:4px 0 12px }
+.cv-preflight .pf-sound summary { min-height:44px }
+.cv-preflight .pf-sound dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr)); gap:8px; margin:14px 0 8px }
+.cv-preflight .pf-sound dl div { border-left:2px solid #9a7df6; padding-left:10px }
+.cv-preflight .pf-sound dt { font-size:.84rem; color:#d5cfea }
+.cv-preflight .pf-sound dd { margin:2px 0 0; font-size:1rem; font-variant-numeric:tabular-nums; font-weight:650 }
+.cv-preflight .pf-sound small:empty { display:none }
+.cv-preflight .pf-sound small:not(:empty) { display:block; margin-bottom:0 }
+.cv-preflight .pf-listen { display:flex; flex-wrap:wrap; gap:8px }
+.cv-preflight .pf-listen button { min-height:44px; max-width:100%; white-space:normal; padding:9px 13px; font-size:.94rem }
+.cv-preflight .pf-listen button::before { content:""; display:inline-block; border:5px solid transparent; border-right:0; border-left:8px solid #d6c6ff; margin-right:9px }
 .cv-preflight .pf-origin { padding:16px; background:#201e33; border:1px solid #4d4666; border-radius:16px; margin:14px 0 }
 .cv-preflight .pf-origin small { display:block; font-size:.88rem; color:#d5cfea; margin:6px 0 }
 .cv-preflight .pf-origin p { line-height:1.45; margin:8px 0 12px }

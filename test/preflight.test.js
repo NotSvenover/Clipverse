@@ -36,12 +36,17 @@ test('Real MP4 probe, overlay inspection and local notes round trip without soci
  const report=await request();
  assert.equal(report.info.width,180);
  assert.equal(report.info.audio,true);
+ assert.equal(report.sound.silent,true);
+ assert.equal(report.sound.peak,null);
+ assert.ok(report.findings.some(f=>f.check==='audio'&&f.text.includes('volledig stil')));
  assert.match(report.hash,/^[a-f0-9]{64}$/);
  const body={platform:'tiktok',key:report.reports.tiktok.key,previousId:null,
   items:[{id:'ending',state:'concern',start:3,end:3.75,note:'Laat de reactie uitspelen.'}]};
  const row=await request(body);
  const next=await request();
  assert.deepEqual(next.reports.tiktok.current.items,row.items);
+ assert.deepEqual(next.sound,report.sound);
+ assert.equal(next.reports.tiktok.current.items.some(i=>i.id==='audio'&&i.state==='checked'),false);
  assert.equal(next.reports.youtube.current,null);
  await request(body,409);
  assert.equal(db.preflight.length,1);

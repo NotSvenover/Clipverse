@@ -188,6 +188,69 @@ def reordered(page, base):
     print("Reordered segments, rapid shots, segment-only changes and structure after undo passed.", flush=True)
 
 
+def compare_source(page, base):
+    clip = dpi["duplicate"](page.context.request, base)["id"]
+    page.goto("about:blank")
+    fx.loaded(page, clip)
+    page.wait_for_function("id=>cvEditor.currentClip()?.id===id && cvEditor.video.readyState>=2", arg=clip)
+    seek(page, TIMES[0])
+    initial = frames(page)
+    panel, note = page.locator("#frameControls"), page.locator("#frameNotice")
+    source = page.locator('#previewModes [data-mode="source"]')
+    edit = page.locator('#previewModes [data-mode="edit"]')
+    camera = page.locator('[data-frame-layer="camera"]')
+    numeric(page, "sh", "67")
+    assert note.inner_text() == "Buiten beeld · onder 33%"
+    numeric(page, "sy", "10")
+    assert note.inner_text() == "Buiten beeld · boven 10%, onder 23%"
+    page.click("#frameFit")
+    # Filling the portrait canvas trims the sides further than the input values.
+    assert "links 39,4%, rechts 39,4%" in note.inner_text()
+    page.click("#frameFit")
+    cropped = frames(page)
+    assert_only(initial, cropped, 0)
+    camera.click()
+    page.select_option("#frameScope", "all")
+    source.click()
+    assert not panel.evaluate("p=>p.open")
+    edit.click()
+    assert panel.evaluate("p=>p.open")
+    assert camera.get_attribute("aria-pressed") == "true"
+    assert page.locator("#frameScope").input_value() == "all"
+    page.click('[data-frame-layer="gameplay"]')
+    page.select_option("#frameScope", "part")
+    source.click()
+    edit.click()
+    assert page.locator("#frameScope").input_value() == "part"
+    assert page.locator("#frameGroup").is_visible()
+    assert abs(page.evaluate("cvEditor.video.currentTime")-TIMES[0]) < .001
+    assert frames(page) == cropped
+    page.click("#frameGroup")
+    assert frames(page) == initial
+    assert "Buiten beeld" not in note.inner_text()
+    persist(page, clip)
+    panel.locator(":scope > summary").click()
+    source.click()
+    edit.click()
+    assert not panel.evaluate("p=>p.open")
+    panel.locator(":scope > summary").click()
+    camera.click()
+    source.click()
+    page.evaluate("id=>studioOpen(id)", base)
+    page.wait_for_function("id=>cvEditor.currentClip()?.id===id && cvEditor.video.readyState>=2 && !cvEditor.video.seeking", arg=base)
+    seek(page, TIMES[0])
+    assert camera.get_attribute("aria-pressed") == "false"
+    camera.click()
+    page.select_option("#frameScope", "all")
+    source.click()
+    page.reload(wait_until="networkidle")
+    page.wait_for_function("cvEditor.activeDraft() && cvEditor.video.readyState>=2")
+    seek(page, TIMES[0])
+    assert camera.get_attribute("aria-pressed") == "false"
+    assert page.locator("#frameScope").input_value() == "part"
+    print("Source comparison, crop margins, group recovery and selection isolation passed.", flush=True)
+
+
 def run_browser(clip):
     with fx.sync_playwright() as runtime:
         browser = runtime.chromium.launch(channel="msedge", headless=True,
@@ -202,6 +265,7 @@ def run_browser(clip):
             page.on("pageerror", lambda error: errors.append(str(error)))
             exercise(page, clip)
             reordered(page, clip)
+            compare_source(page, clip)
             assert not errors, errors
         finally:
             browser.close()

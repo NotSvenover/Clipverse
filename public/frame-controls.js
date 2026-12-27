@@ -35,6 +35,7 @@
    <label>Pas aan voor<select id="frameScope"><option value="all">Hele clip</option><option value="part">Dit shot</option><option value="segment" hidden disabled>Dit stuk</option></select></label>
    <div id="frameEdit">
     <div class="framePair"><button type="button" data-frame-layer="camera">Facecam</button><button type="button" data-frame-layer="gameplay">Spel / beeld</button></div>
+    <button type="button" id="frameGroup">Toon groep</button>
     <div class="framePair"><button type="button" id="frameHide">Verberg</button><button type="button" id="frameReset">Herstel laag</button></div>
     <label>Sleep in beeld<select id="frameAction"><option value="move">Laag verplaatsen</option><option value="pan">Uitsnede schuiven</option></select></label>
     <small>Sleep de hoeken om te schalen. Gebruik de pijltjes voor kleine stappen.</small>
@@ -44,7 +45,6 @@
      <label class="inline"><input type="checkbox" id="frameFit"> Hele uitsnede zichtbaar</label>
      <label>Achtergrond<select id="frameBackground"><option value="black">Zwart</option><option value="blur">Vervaagd</option></select></label>
     </details>
-    <button type="button" id="frameGroup">Toon groep</button>
     <div class="framePair"><button type="button" id="framePair">Camera boven</button><button type="button" id="frameBelow">Camera onder</button></div>
     <button type="button" id="frameRestore">Herstel indeling</button>
    </div>
@@ -60,7 +60,7 @@
  guide.innerHTML='<i></i><i></i><i></i><i></i>';stage.append(guide);
  canvas.tabIndex=0;
  canvas.setAttribute('aria-label','Montagebeeld. Selecteer een laag en gebruik de pijltjestoetsen.');
- let state=null,selected=null,drag=null,painted=null;
+ let state=null,selected=null,drag=null,painted=null,comparison=null;
  const scope=by('frameScope'),action=by('frameAction'),jump=by('frameShot');
  let chosenScope=false,chosenAction=false;
  const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
@@ -120,6 +120,19 @@
   return s.frame.shots.some(p=>p.start<range.end&&range.start<p.end&&
    keys.some(k=>p[k]!==undefined&&JSON.stringify(p[k])!==JSON.stringify(s.frame[k])));
  }
+ function cropHint(s){
+  if(!s.custom||s.selected!=='gameplay'||!s.layers.camera.hidden||!visible(s))return;
+  // Filling a box can crop the source a second time. Measure what the
+  // viewer actually sees, excluding the decorative blurred background.
+  const {sx,sy,sw,sh}=F.placed(s.layers.gameplay,s.ratio);
+  const edges=[['boven',sy],['onder',1-sy-sh],['links',sx],['rechts',1-sx-sw]];
+  const parts=[];
+  for(const [side,fraction] of edges){
+   const percent=Math.round(fraction*1000)/10;
+   if(percent>0)parts.push(side+' '+String(percent).replace('.',',')+'%');
+  }
+  if(parts.length)return 'Buiten beeld · '+parts.join(', ');
+ }
  function hint(s){
   if(!s.portrait)return 'Vrij plaatsen is beschikbaar in 9:16. Andere formaten tonen de hele bron.';
   if(!s.part)return 'Zet de afspeelkop binnen een geselecteerd shot.';
@@ -127,6 +140,8 @@
   if(s.track)return 'Volg de spreker of kies zelf een vaste focus.';
   if(s.hasShots&&scope.value==='all')return 'Hele clip vervangt de wijzigingen aan deze laag in losse shots.';
   if(scope.value==='segment')return 'Je wijzigt deze laag in alle shots van dit stuk.';
+  const crop=cropHint(s);
+  if(crop)return crop;
   if(autoCrop(s)&&action.value==='pan')return 'Sleep in beeld om de uitsnede te verschuiven.';
   return s.layers[s.selected].hidden?names[s.selected]+' is verborgen.':'Tik een laag aan of sleep in het beeld.';
  }
@@ -184,8 +199,16 @@
  }
  function prepare(info){
   const {doc,layout,clip,t,elapsed,camera,inset,shared,gold,tracking}=info;
-  const changed=state?.clip.id!==clip.id;
+  const changed=state?.clip.id!==clip.id||state?.clip.sourceId!==clip.sourceId;
   if(changed){deselect();drag=null;scope.value='all';action.value='move';chosenScope=chosenAction=false;}
+  // A temporary look at the source must not lose the selected layer.
+  // Never carry that selection into another draft or a reloaded video.
+  if(comparison){
+   if(!changed&&comparison.doc===doc&&comparison.src===video.currentSrc){
+    selected=comparison.selected;panel.open=true;painted=null;
+   }
+   comparison=null;
+  }
   const ratio=video.videoWidth/video.videoHeight,custom=F.activeLayers(doc);
   const base=F.layoutModes.includes(layout)?layout:'blur';
   const initial=custom?doc.frameLayers.initial:F.initialLayers({...doc,layout:base,camera,inset,shared},ratio,gold);
@@ -384,14 +407,20 @@
   const cameraLocked=Boolean(editor.activeDraft()?.locks?.camera);
   for(const control of cameraChoices)control.disabled=cameraLocked;
   layoutHint.hidden=!cameraLocked;
-  if(state?.clip.id!==editor.currentClip()?.id){
-   state=null;deselect();drag=null;panel.open=false;
+  const current=editor.currentClip();
+  if(state?.clip.id!==current?.id||state?.clip.sourceId!==current?.sourceId){
+   state=null;comparison=null;deselect();drag=null;panel.open=false;
    by('frameShots').hidden=by('frameTools').hidden=true;message('Open de bewerkte video om de positie aan te passen.');
    legacy.classList.remove('frameReplaced');legacyCrop?.classList.remove('frameReplaced');
   }
  });
+ video.addEventListener('emptied',()=>{comparison=null;});
  document.getElementById('previewModes')?.addEventListener('click',()=>{
-  if(stage.dataset.mode!=='edit'){panel.open=false;deselect();drag=null;}
+  if(stage.dataset.mode==='edit')return;
+  if(stage.dataset.mode!=='source')comparison=null;
+  else if(panel.open&&state&&state.doc===editor.activeDraft()&&video.currentSrc)
+   comparison={doc:state.doc,src:video.currentSrc,selected};
+  panel.open=false;deselect();drag=null;
  });
  window.addEventListener('resize',()=>{if(state&&!guide.hidden)paint(state);});
  window.cvFrames={prepare,pointer,deselect,preview:()=>drag?.start.doc===editor.activeDraft()?drag?.next:null};

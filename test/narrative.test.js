@@ -7,6 +7,31 @@ const {qualify}=require('../lib/viewer-check');
 const {rank}=require('../lib/selection-five');
 const line=(start,text,speaker,end=start+2)=>({start,text,speaker,end});
 const roles=p=>p.narrative.beats.map(b=>b.role);
+test('retain a contained attempt with the same closing even when the later turn wins the tie',()=>{
+ const make=(start,peak,beats)=>({start,peak,end:70,score:86,narrative:{beats:beats.map(([role,start,end])=>({role,start,end}))}});
+ const rule=make(11,63,[['stakes',11,14],['turn',63,65],['response',65,67],['closing',68,70]]);
+ const choice=make(34,49,[['attempt',34,37],['choice',43,46],['turn',49,51],['response',52,58],['closing',68,70]]);
+ const unchanged=structuredClone([rule,choice]);
+ const [selected,other]=preferComplete([rule,choice]);
+ assert.deepEqual(selected.narrative.tight,{start:34,end:70});
+ assert.equal(selected.start,11);
+ assert.equal(selected.peak,63);
+ assert.equal(other,choice);
+ assert.deepEqual([rule,choice],unchanged);
+ assert.deepEqual(preferComplete([choice,rule])[1],selected);
+ for(const mutate of [
+  p=>p.score++,p=>p.end++,p=>p.segments=[{start:34,end:70}],p=>p.narrative.dependencies={priorChoice:true},
+  p=>p.narrative.beats.at(-1).start++,p=>p.narrative.beats.splice(1,1),p=>p.narrative.beats[3].end=65,
+  p=>p.narrative.beats[0].start+=100
+ ]){
+  const copy=structuredClone(choice);mutate(copy);
+  assert.equal(preferComplete([rule,copy])[0],rule);
+ }
+ assert.equal(preferComplete([rule,choice,structuredClone(choice)])[0],rule);
+ const preset=structuredClone(rule);
+ preset.narrative.tight={start:22,end:70};
+ assert.equal(preferComplete([preset,choice])[0],preset);
+});
 
 test('story range and mixed mode permit narratives, humor-only and manual presets do not',()=>{
  const base={preset:'viral-streamer',storyMix:false,range:'story'};

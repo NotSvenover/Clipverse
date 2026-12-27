@@ -95,6 +95,30 @@
   list.splice(after,0,...list.splice(i,1));
   return list;
  }
+ // A shorter question may be useful for the same event. Only offer a
+ // contained, single-piece alternative with the same reaction. The original
+ // remains available through the existing undo and version history.
+ function shorter(doc,clip){
+  const cut=clip?.narrative?.tight,part=doc?.segments?.[0];
+  if(!cut||!part||doc.segments.length!==1||doc.stageTrack||doc.locks?.timeline||
+     doc.layers?.length||doc.sourceAudio||doc.cutawayStart!=null||doc.noteAt!=null||
+     !Number.isFinite(doc.speed??1)||(doc.speed??1)<=0||
+     (doc.locks?.camera&&clip.tracking))return null;
+  const {start,end}=cut;
+  if(doc.captions!=null&&!Array.isArray(doc.captions))return null;
+  if(![start,end,part.start,part.end,clip.peak].every(Number.isFinite)||
+     start-part.start<.2||start<0||start>clip.peak||end<=clip.peak||end-start<1||
+     Math.abs(end-part.end)>.001||part.end<=clip.peak||part.start<0)return null;
+  // Do not propose a boundary through the middle of a word. When timings
+  // are absent, protect the whole line, including hand-written cues.
+  for(const cue of doc.captions||[]){
+   if(!cue||!Number.isFinite(cue.start)||!Number.isFinite(cue.end)||cue.start>=cue.end)return null;
+   if(!(cue.start<start&&cue.end>start))continue;
+   if(cue.manual||!Array.isArray(cue.words)||!cue.words.length||cue.words.some(w=>!w||w.estimated||w.manual||
+      !Number.isFinite(w.start)||!Number.isFinite(w.end)||w.start<start-.001&&w.end>start+.001))return null;
+  }
+  return validated([{start,end:part.end}],start,part.end);
+ }
  function replace(parts,i,at,duration){
   const old=parts[i];if(!Number.isInteger(i)||!old||!Number.isFinite(at)||at<0||!Number.isFinite(duration))return null;
   const start=Math.round(at*1000)/1000,end=Math.round((start+old.end-old.start)*1000)/1000;
@@ -103,5 +127,5 @@
   const b=bounds(list);
   return validated(list,b.start,b.end);
  }
- return {bounds,contextBounds,validated,adjacent,offset,runs,durationOf,playbackDuration,position,sourceAt,move,replace};
+ return {bounds,contextBounds,validated,adjacent,offset,runs,durationOf,playbackDuration,position,sourceAt,move,replace,shorter};
 });

@@ -138,9 +138,24 @@
   const ok=editor.cutAction('replace',partIndex);
   sequenceStatus.textContent=ok?'Stuk vervangen. Controleer de ondertitels op de nieuwe plek.':'Kies een vrije plek op de bron waar het hele stuk past.';
  });
+ const shorter=act('',()=>{
+  if(!editor.cutAction('shorter',0))return;
+  sequenceStatus.textContent='Begin ingekort. Met Ongedaan krijg je de aanloop terug.';
+  $('#undoEdit').focus({preventScroll:true});
+ });
+ shorter.hidden=true;
+ shorter.id='shorterOpening';
  let partKey,partIndex;
  function segments(doc,index){
   partIndex=index;
+  // Re-evaluate the offer even when two clips share the same source bounds.
+  const proposal=cvCut.shorter(doc,editor.currentClip());
+  shorter.hidden=!proposal;
+  if(proposal){
+   const seconds=(proposal[0].start-doc.segments[0].start)/(doc.speed??1);
+   shorter.textContent='Begin '+seconds.toFixed(2).replace('.',',')+' s inkorten';
+   shorter.title='Het einde blijft hetzelfde. Je kunt dit ongedaan maken.';
+  }
   const key=index+JSON.stringify(doc.segments)+(doc.speed||1);
   if(key===partKey)return;
   partKey=key;sequence.replaceChildren();sequenceStatus.textContent='';
@@ -175,7 +190,7 @@
   }
   sequence.hidden=doc.segments.length<2;
  }
- const cut=group('cut',tag('p','wbIntro','Sleep de randen op de tijdlijn of vul de tijden in seconden in.'),positions,sequence,'#removeEdit',clock,ranges,replacements,sequenceStatus);
+ const cut=group('cut',tag('p','wbIntro','Sleep de randen op de tijdlijn of vul de tijden in seconden in.'),positions,shorter,sequence,'#removeEdit',clock,ranges,replacements,sequenceStatus);
  const guidance=tag('small','wbIntro','Kies een segment op de tijdlijn om alleen dat deel te veranderen.');
  cut.append(guidance);
  if(stripButtons.length)stripButtons[0].classList.add('wbExtend');

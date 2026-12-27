@@ -1954,16 +1954,19 @@ function cutAction(action,index){
   selectedPart=index;
   seek(doc.segments[index].start);showWindow(doc.segments[index].start);paintTimeline();return true;
  }
- const following=action==='replace'?cvCut.replace(doc.segments,index,sourcePosition(),srcInfo().duration):
+ const shorter=action==='shorter';
+ const following=shorter?cvCut.shorter(doc,currentClip()):
+  action==='replace'?cvCut.replace(doc.segments,index,sourcePosition(),srcInfo().duration):
   cvCut.move(doc.segments,index,action==='earlier'?-1:1);
  if(!following)return false;
  const previousPart=selectedPart;
- selectedPart=action==='replace'?index:index+(action==='earlier'?-1:1);
+ selectedPart=action==='replace'||shorter?index:index+(action==='earlier'?-1:1);
  editDoc(next=>{next.segments=following;});
  if(activeDraft().segments!==following){
   selectedPart=previousPart;paintTimeline();return false;
  }
  seek(following[selectedPart].start);
+ if(shorter)showWindow(following[selectedPart].start);
  return true;
 }
 // A card may still be visible while the editor finishes an autosave. Only

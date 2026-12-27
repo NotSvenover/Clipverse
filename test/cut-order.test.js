@@ -60,3 +60,38 @@ test('neither platform variation can trim or pad across manually ordered joins',
   assert.deepEqual(variant.captions,clip.captions);
  }
 });
+
+const alternative={peak:12,narrative:{tight:{start:10,end:15}}};
+const docWithLead=()=>({segments:[{start:8,end:15}],captions:[{start:8.1,end:10.4,text:'Which colour?',
+ words:[{start:8.1,end:9.9,text:'Which'},{start:10,end:10.4,text:'colour?'}]}]});
+test('a shorter opening keeps the peak and response, and an earlier source cue can still be restored',()=>{
+ const doc=docWithLead(),old=structuredClone(doc);
+ const segments=cut.shorter(doc,alternative);
+ assert.deepEqual(segments,[{start:10,end:15}]);
+ assert.equal(cut.shorter({...doc,segments},alternative),null);
+ assert.deepEqual(doc,old);
+ assert.equal(segments[0].end,old.segments[0].end);
+ assert.equal(montageCaptions({...doc,segments})[0].text,'colour?');
+ assert.equal(montageCaptions(doc)[0].text,'Which colour?');
+});
+test('a shorter opening never crosses a protected word, rearrangement, manual track or timed overlay',()=>{
+ for(const patch of [{stageTrack:{}},{locks:{timeline:true}},{layers:[{}]},{noteAt:0},{cutawayStart:0},
+  {sourceAudio:{}},{speed:0},{segments:[...parts]},{segments:[{start:8,end:13}]},{captions:[null]}]){
+  assert.equal(cut.shorter({...docWithLead(),...patch},alternative),null,JSON.stringify(patch));
+ }
+ assert.equal(cut.shorter({...docWithLead(),locks:{camera:true}},{...alternative,tracking:{}}),null);
+ for(const change of [c=>c.manual=true,c=>delete c.words,c=>c.words[0].estimated=true,
+   c=>c.words[1].start=9.9,c=>c.words[0].end=10.2]){
+  const doc=docWithLead();change(doc.captions[0]);
+  assert.equal(cut.shorter(doc,alternative),null,String(change));
+ }
+});
+test('an absent, stale or non-contained alternative cannot replace the current edit',()=>{
+ const doc=docWithLead();
+ for(const tight of [undefined,{}, {start:13,end:15},{start:7,end:15},{start:10,end:14},
+  {start:10,end:17},{start:8.09,end:15},{start:NaN,end:15}]){
+  assert.equal(cut.shorter(doc,{peak:12,narrative:{tight}}),null);
+ }
+ assert.equal(cut.shorter(doc),null);
+ assert.equal(cut.shorter(null,alternative),null);
+});

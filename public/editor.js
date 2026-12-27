@@ -1506,9 +1506,7 @@ $('#retryCaptions')?.addEventListener('click',async event=>{
   if(current!==entry)return;
   if(entry.dirty||entry.pending||entry.revision!==revision)throw Error('De montage is gewijzigd. Probeer opnieuw.');
   if(result.captions.length)editDoc(doc=>{
-   const manual=doc.captions.filter(cue=>cue.manual);
-   const fresh=result.captions.filter(cue=>!manual.some(item=>item.start<cue.end&&item.end>cue.start));
-   doc.captions=[...manual,...fresh].sort((a,b)=>a.start-b.start);
+   doc.captions=clipverseCaptions.regeneratedCaptions(doc.captions,result.captions);
   });
   if(result.captions.length)paintCaptions();
   status.textContent=[result.captions.length?'Nieuw transcript geladen.':'Geen bruikbare spraak gevonden. Controleer de bestaande tekst.',...result.warnings].join(' ');

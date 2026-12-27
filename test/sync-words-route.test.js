@@ -8,10 +8,16 @@ function fixture(){
  const body=server.slice(server.indexOf('async function syncWords('),server.indexOf('async function illustratedStory(')).trim();
  const steps=[],fn=label=>rows=>{steps.push(label);return rows};
  const services={
+  './lib/quiet-fragments':{mark:(rows,samples,start)=>{
+   assert.equal(start,0);
+   assert.equal(samples.length,2);
+   steps.push('gaps');
+   return require('../lib/quiet-fragments').mark(rows,samples,start);
+  }},
   './lib/alignment':{canAlign:()=>true,alignAutomatic:fn('auto'),alignAutomaticStory:fn('story')},
   './lib/story-onset':{
    readFrom:start=>start,
-   clock:async({captions,start,align=fn('ordinary')})=>({rows:await align(captions),start})
+   clock:async({captions,start,samples,align=fn('ordinary')})=>({rows:await align(captions),start,samples})
   },
   './lib/speech-names':{match:(rows,title,samples,at,signal,align)=>{steps.push('spelling');return align(rows)}}
  };
@@ -32,6 +38,6 @@ test('protected captions skip audio decoding and alignment even on story candida
 test('held speech uses the continuous creation path only, with source spelling on stories',async()=>{
  assert.deepEqual(await fixture()(),['audio','ordinary']);
  assert.deepEqual(await fixture()({segments:[{start:0,end:1}],narrative:true}),['audio','ordinary']);
- assert.deepEqual(await fixture()({segments:[]}),['audio','auto']);
- assert.deepEqual(await fixture()({narrative:{}}),['audio','spelling','story']);
+ assert.deepEqual(await fixture()({segments:[]}),['audio','auto','gaps']);
+ assert.deepEqual(await fixture()({narrative:{}}),['audio','spelling','story','gaps']);
 });

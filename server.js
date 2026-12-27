@@ -778,6 +778,13 @@ async function analyze(job,source,options,signal){
      const candidates=pool.filter(p=>options.preset!=='viral-streamer'||!require('./lib/inset-video').brokenScene(samples.slice(Math.ceil(p.start),Math.ceil(p.end)))||trace.reject(p,'broken_scene')).map(candidate=>({...shifted(candidate),...(candidate.segments?.length?{segments:candidate.segments.map(shifted)}:{}),...(options.preset==='viral-streamer'?{...sceneFor(candidate),radar:!!anchor}:{}),peak:offset+candidate.peak,
       captions:(candidate.laughCut||candidate.review4?candidate.captions:segments).filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
        (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
+     if(!source.liveWindow&&options.preset==='viral-streamer'){
+      for(const proposal of candidates){
+       if(!proposal.narrative?.narrated)continue;
+       const hint=require('./lib/portrait-shots').nominate(proposal,samples,source.media,offset);
+       if(hint)proposal.portraitHint=hint;
+      }
+     }
      if(options.fastLive&&source.liveWindow){
       if(source.temporary&&!long){
        source.reviewHints=liveReview.candidates({lines:usable,transcript:segments,
@@ -1171,6 +1178,15 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
    clip.analysisOrigin=analysisOrigin;
    require('./lib/scene-hook').apply(clip,{story:options.preset==='viral-streamer'});
    privacy.markPrivacy(clip,spoken,privacyChecks);
+   if(clip.portraitHint){
+    const hint=clip.portraitHint;
+    delete clip.portraitHint;
+    const frame=await require('./lib/portrait-shots').propose(clip,source,hint,signal);
+    if(frame){
+     clip.frameLayers=frame;
+     event(job,'Beeldindeling','Staand beeld vergroot. Je kunt de uitsnede per shot aanpassen.');
+    }
+   }
    save('clip',clip);
    trace.mark(candidate,'rendering','render_started','render',{clipId:clip.id,warnings:clip.warnings?.length});
    job.renderStarted ||= Date.now();

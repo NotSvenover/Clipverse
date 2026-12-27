@@ -223,6 +223,7 @@
   const heading=(kindName[job.type]||'Taak')+span;
   const {percent,info,notes}=active(job)?metrics(job,time,now,stale||cancelling?.has(job.id)):{info:[],notes:[]};
   const actions=[],details=[];
+  if(job.storageResult?.message)notes.push(job.storageResult.message);
   const btn=(data,key,title,more='')=>'<button type="button" data-'+data+'="'+esc(key)+'"'+more+'>'+esc(title)+'</button>';
   if(active(job)&&cancelling?.has(job.id)){
    actions.push(btn('cancel',job.id,'Annulering aangevraagd…',' disabled'));

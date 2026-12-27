@@ -1,5 +1,6 @@
 (()=>{
  function matchesSource(s,item){
+  if(s.retained)return false;
   return [s.originalUrl,s.url,s.attributionUrl].some(url=>{
    if(!url)return false;
    if(url===item.url)return true;

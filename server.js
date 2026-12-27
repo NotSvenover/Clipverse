@@ -1557,6 +1557,11 @@ function createDraft(s,start,end,fromReview,peak,suggestion,exposure){
  save('clip',clip);return clip;
 }
 const proxies=new Map(),trackProbes=new Map();
+const sourceRetention=require('./lib/source-retention').create({
+ db,DATA,get,save,disk,readLines:localLines,
+ busy:source=>proxies.has(source.id)||trackProbes.has(source.file)||restart.stopping()||
+  [...activeAnalysis.values()].some(j=>j.sourceId===source.id)
+});
 // Pre-upgrade files may have embedded artwork or alternate tracks. Refresh on
 // first use. A cancelled client must not cancel inspection for another viewer.
 async function inspectSourceTracks(source,signal){
@@ -1590,7 +1595,7 @@ app.post('/api/sources/:id/browser-copy',async(req,res)=>{
  if(!proxies.has(s.id)&&(fallback||!fs.existsSync(out))){
   const tmp=out+'.pending.mp4';
   const work=enqueue(()=>media.browserCopy(s.file,tmp,s.media,AbortSignal.timeout(Math.min(7200000,240000+duration*1000)),fallback),s.id,'preview')
-   .then(async method=>{await fsp.rename(tmp,out);return method}).finally(()=>{proxies.delete(s.id);return fsp.rm(tmp,{force:true})});
+   .then(async method=>{await fsp.rename(tmp,out);sourceRetention.trackProxy(s,out);return method}).finally(()=>{proxies.delete(s.id);return fsp.rm(tmp,{force:true})});
   proxies.set(s.id,work);
  }
  const method=await proxies.get(s.id);
@@ -1642,6 +1647,13 @@ function schedule(job,work,queued=true){
   try{
    if(controller.signal.aborted)return;
    await work(controller.signal);
+   // Automatic analysis jobs enqueue their own work. Do not recurse into
+   // the queue from a worker, or turn a storage failure into a failed export.
+   if(!queued&&job.status==='done'&&['url','analyze'].includes(job.type)&&!job.prepareOnly&&
+      job.sourceId&&get('retain-download:'+job.sourceId,'retention-download')){
+    try{await enqueue(()=>sourceRetention.finish(job,controller.signal),job.id,'storage')}
+    catch{console.warn('Opslagcontrole onderbroken. De gemaakte clips blijven beschikbaar.')}
+   }
   }catch(error){finishError(job,error,controller.signal);}
   finally{controllers.delete(job.id);}
  };
@@ -1658,7 +1670,7 @@ async function sourceThumbnail(source){
 function cachedVideo(match){
  if(!['video','vod','clip'].includes(match.kind))return;
  return all('source').find(s=>{
-  if(!s.originalUrl||s.watermarkParent||s.temporary||s.trashedAt||s.liveWindow||s.radar||s.archive||!s.file||!fs.existsSync(s.file))return false;
+  if(!s.originalUrl||s.retained||s.watermarkParent||s.temporary||s.trashedAt||s.liveWindow||s.radar||s.archive||!s.file||!fs.existsSync(s.file))return false;
   try{return ingest.videoKey(ingest.recognize(s.originalUrl))===ingest.videoKey(match)}catch{return false}
  });
 }
@@ -1755,7 +1767,9 @@ async function acquireSource(link,signal,send){
    const duplicate=cachedVideo(link);
    if(duplicate)return {id:duplicate.id,reused:true};
    const item={...meta,providerBreaks:breaks.providerBreaks(raw),id,file,name:meta.title,created:new Date().toISOString(),media:info};
-   await sourceThumbnail(item);signal.throwIfAborted();save('source',item);return {id};
+   await sourceThumbnail(item);signal.throwIfAborted();
+   sourceRetention.track(item);
+   save('source',item);return {id};
   }catch(error){
    throw link?.platform==='YouTube' && !signal.aborted ? importError(error) : error;
   }finally{
@@ -2226,7 +2240,7 @@ app.get('/api/clips/:id/name-evidence',(req,res)=>{
  const review=require('./lib/name-review');
  if(!review.needsEvidence(clip))return res.json({});
  const job=get(clip.analysisJobId,'job');
- if(!job||job.id!==clip.analysisJobId||job.sourceId!==clip.sourceId||job.sensitive||job.privacyReview||
+ if(!job||job.id!==clip.analysisJobId||(job.sourceId!==clip.sourceId&&!job.retainedSourceIds?.includes(clip.sourceId))||job.sensitive||job.privacyReview||
     job.checkpoint?.transcriptCount>25000)return res.json({});
  res.json(review.sourceEvidence(clip,get(clip.sourceId,'source'),localLines)??{});
 });
@@ -2246,6 +2260,7 @@ app.post('/api/clips/:id/opening',(req,res)=>{
 app.patch('/api/clips/:id',(req,res)=>{
  const c=get(req.params.id,'clip');if(!c||c.trashedAt)return res.sendStatus(404);const s=get(c.sourceId,'source');
  if(!s?.media||!Number.isSafeInteger(req.body?.revision))return res.status(400).json({error:'Controleer de bron en laad de huidige versie.'});
+ if(s.retained&&req.body.sourceId!==s.id)return res.status(409).json({error:'De bron is ingekort. Open de clip opnieuw om de juiste tijdlijn te laden.',clip:c});
  if(req.body.revision!==c.revision)return res.status(409).json({error:'Een andere editor heeft deze clip gewijzigd.',clip:c});
  if(req.body.frameLayers!=null&&!require('./lib/editor').validatedLayers(req.body.frameLayers))return res.status(400).json({error:'Ongeldige beeldlagen. Controleer de positie en de shots.'});
  const options=studioOptions(req.body,c);
@@ -2901,6 +2916,7 @@ function recover(updating=false){
  return recovery??=recoverState(updating);
 }
 async function recoverState(updating){
+ sourceRetention.recover();
  if(!updating){
   await montageReview.sweep({starting:true}).catch(()=>{});
   for(const entry of await fsp.readdir(rolling,{withFileTypes:true})){

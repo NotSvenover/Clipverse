@@ -91,7 +91,8 @@ test('editor shows the saved cuts with 30 s handles, then the entire source with
  const script=fs.readFileSync(require.resolve('../public/editor.js'),'utf8');
  const zoom={value:'context',add(option){this.full=option.value}},pan={closest(){return this}};
  const doc={segments:[{start:100,end:118},{start:129,end:139}]};
- const env={cvCut:require('../public/cut-order'),Option:class{constructor(label,value){this.value=value}},$:id=>id==='#timelineZoom'?zoom:pan,
+ const bounds={};
+ const env={source:()=>({}),cvCut:require('../public/cut-order'),Option:class{constructor(label,value){this.value=value}},$:id=>id==='#timelineZoom'?zoom:id==='#sourceBounds'?bounds:pan,
   drag:null,selectedPart:0,sourcePosition:()=>100,activeDraft:()=>doc,srcInfo:()=>({duration:300}),currentClip:()=>({}),durationOf:()=>28};
  const part=script.slice(script.indexOf('const fullSourceOption='),script.indexOf(' const part=doc.segments[selectedPart]',script.indexOf('function paintTimeline()')));
  vm.runInNewContext('let windowStart,windowEnd;'+part+'return [windowStart,windowEnd]}',env);
@@ -99,8 +100,13 @@ test('editor shows the saved cuts with 30 s handles, then the entire source with
  zoom.value=zoom.full;
  assert.deepEqual([...env.paintTimeline()],[0,300]);
  assert.equal(pan.hidden,true);
+ assert.doesNotMatch(bounds.textContent,/Bewaard/);
+ env.source=()=>({retained:{start:404}});
+ assert.deepEqual([...env.paintTimeline()],[0,300]);
+ assert.match(bounds.textContent,/Bewaard uit het origineel vanaf 404/);
  zoom.value='context';
  assert.deepEqual([...env.paintTimeline()],[70,169]);
+ assert.match(bounds.textContent,/Hele bronstuk/);
  assert.equal(pan.hidden,false);
  doc.segments=[{start:0,end:13.24},{start:188.8,end:197.84},{start:13.24,end:16.06}];
  const saved=JSON.stringify(doc.segments);

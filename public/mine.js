@@ -3,8 +3,8 @@
  const field=$('#clipLink'), file=$('#clipFile'), form=$('#checkClip');
  const origin=s=>s.attributionUrl||s.originalUrl||s.url;
  const original=s=>safeUrl(origin(s))?'<a target="_blank" rel="noopener noreferrer" href="'+safeUrl(origin(s))+'">Origineel openen ↗</a>':'';
- const name=s=>esc(s.title||s.name||s.url);
- const info=s=>esc([s.originPlatform||s.platform,s.creator,(s.media?.duration??s.duration)?time(s.media?.duration??s.duration):''].filter(Boolean).join(' · '));
+ const name=s=>esc(s.retained?s.name:s.title||s.name||s.url);
+ const info=s=>esc([s.originPlatform||s.platform,s.creator,s.retained?'Origineel '+time(s.retained.start)+' – '+time(s.retained.end):'',(s.media?.duration??s.duration)?time(s.media?.duration??s.duration):''].filter(Boolean).join(' · '));
  const download=s=>'<a download href="/api/sources/'+esc(s.id)+'/download">Downloaden</a>';
  window.downloadSource=s=>{
   const box=document.createElement('div');box.innerHTML=download(s);box.firstChild.click();
@@ -161,7 +161,7 @@
   reset();item=s;field.value=s.url;
   sample.innerHTML='<h3>'+name(s)+'</h3><p>Alleen link · '+info(s)+'</p><p>'+ (s.authorization==='user-confirmed'?'Toestemming voor lokale bewerking vastgelegd.':'Toestemming nog niet vastgelegd.')+'</p>'+original(s);
   const twitch=/^https:\/\/clips\.twitch\.tv\/embed\?clip=[\w-]+$/.test(s.preview);
-  const copy=state?.sources?.find(src=>src.media&&!src.missing&&!src.watermarkParent&&key(origin(src))===key(s.url));
+  const copy=state?.sources?.find(src=>src.media&&!src.missing&&!src.watermarkParent&&!src.retained&&key(origin(src))===key(s.url));
   if(copy){
    const player=document.createElement('video');player.controls=true;player.playsInline=true;
    sample.innerHTML='<h3>'+name(copy)+'</h3><p>Lokaal beschikbaar · '+info(copy)+'</p>'+original(s);

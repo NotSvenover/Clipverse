@@ -16,7 +16,7 @@
    await freshState();
    if(!active())return;
    if(item){
-    id=state.sources.find(s=>s.media&&!s.missing&&!s.watermarkParent&&[s.url,s.originalUrl,s.attributionUrl].includes(item.url))?.id;
+    id=state.sources.find(s=>s.media&&!s.missing&&!s.watermarkParent&&!s.retained&&[s.url,s.originalUrl,s.attributionUrl].includes(item.url))?.id;
     if(!id){
      if(!confirm('Mag je deze clip lokaal importeren en bewerken?'))return dialog.close();
      note.textContent='Bron importeren…';

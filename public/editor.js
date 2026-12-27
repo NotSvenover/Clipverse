@@ -434,7 +434,7 @@ function store(entry){
  try{
   const prior=entry.conflict&&entry.recovery;
   const previous=prior?{key:prior.key,writeId:prior.writeId??prior.changed}:undefined;
-  localStorage.setItem(entry.localKey,JSON.stringify({revision:entry.revision,doc:entry.doc,
+  localStorage.setItem(entry.localKey,JSON.stringify({revision:entry.revision,sourceId:entry.sourceId,doc:entry.doc,
    changed:Date.now(),writeId:crypto.randomUUID(),previous}));
   // After explicit recovery, transfer ownership only once this tab has a
   // durable copy. A second offline restart must not resurrect the old one.
@@ -466,7 +466,7 @@ async function saveDraft(entry){
  const doc=structuredClone(entry.doc), revision=entry.revision;
  const {restoreRevision,reason,element,target}=entry.operation||{};
  const body=restoreRevision?{revision,element,reason}:
-  {...doc,...cvCut.bounds(doc.segments),revision,editReason:reason,historyTarget:target};
+  {...doc,...cvCut.bounds(doc.segments),sourceId:entry.sourceId,revision,editReason:reason,historyTarget:target};
  const url='/api/clips/'+entry.id+(restoreRevision?'/versions/'+restoreRevision+'/restore':'');
  entry.dirty=false;
  entry.pending=(async()=>{
@@ -504,15 +504,16 @@ function studioOpen(id){
  const clip=state?.clips.find(c=>c.id===id);
  if(!clip)return;
  try{sessionStorage.setItem('clipverse-open-clip',clip.id)}catch{}
- if(current?.id===id&&!video.error&&(current.dirty||current.pending||clip.revision<=current.revision)){location.hash='edit';return;}
+ if(current?.id===id&&current.sourceId===clip.sourceId&&!video.error&&(current.dirty||current.pending||clip.revision<=current.revision)){location.hash='edit';return;}
  if(current?.dirty)void saveDraft(current);
  video.pause();rendered.pause();
  let entry=drafts.get(id);
- if(!entry||(!entry.dirty&&!entry.pending&&clip.revision>entry.revision)){
-  entry={id,localKey:localKey(id),revision:clip.revision,doc:snapshot(clip),undo:[],redo:[],message:'Concept opgeslagen'};
+ if(!entry||entry.sourceId!==clip.sourceId||(!entry.dirty&&!entry.pending&&clip.revision>entry.revision)){
+  entry={id,sourceId:clip.sourceId,localKey:localKey(id),revision:clip.revision,doc:snapshot(clip),undo:[],redo:[],message:'Concept opgeslagen'};
   try{
    const local=loadLocalDraft(id);
    if(local){
+    if(local.sourceId&&local.sourceId!==clip.sourceId)entry.sourceId=local.sourceId;
     entry.recovery=local;entry.doc={...entry.doc,...local.doc};entry.revision=local.revision;entry.dirty=true;
     entry.conflict=clip;
     entry.message=local.revision===clip.revision?'Niet-opgeslagen concept gevonden. Kies welke versie je wilt gebruiken.':'Er is een nieuwere versie. Je ziet nu het lokale concept.';
@@ -542,6 +543,7 @@ function studioOpen(id){
  };
  video.onloadedmetadata=()=>{video.playbackRate=(entry.doc.speed??1)*(+$('#previewSpeed').value||1);if(mode==='edit'||mode==='source')seek(entry.doc.segments[0].start)};
  void loadNameEvidence(entry);
+ fullSourceOption.textContent=src.retained?'Hele bronstuk met extra tijd':'Volledige bron';
  $('#timelineZoom').value='context';
  windowStart=0;
  setMode(clip.captionProfile==='dynamic'&&clip.export?.revision===clip.revision&&!current.dirty?'export':'edit',entry.doc.segments[0].start);paintEditor();refreshBrowser();location.hash='edit';
@@ -781,12 +783,13 @@ for(const el of settings){
  });
 }
 function useSavedDraft(message){
- current.revision=current.conflict.revision;current.doc=snapshot(current.conflict);current.conflict=null;current.dirty=false;
+ current.sourceId=current.conflict.sourceId;current.revision=current.conflict.revision;current.doc=snapshot(current.conflict);current.conflict=null;current.dirty=false;
  current.undo=[];current.redo=[];current.operation=null;current.message=message;
  clearRecovery(current);
  paintEditor();void loadHistory(current);
 }
 $('#recoverDraft').onclick=()=>{
+ if(current?.conflict&&current.sourceId!==current.conflict.sourceId)return error(Error('De tijdlijn is gewijzigd. Laad de serverversie voordat je verdergaat.'));
  if(!current?.conflict||!confirm('Je lokale concept toepassen? De vorige montage blijft bij Versies staan.'))return;
  const saved=snapshot(current.conflict);
  // The PATCH may have committed just before the connection dropped. An
@@ -895,11 +898,12 @@ function captionContextRange(doc,i,clip,recording,jobs){
  const extra=(row,a,b)=>row.words.reduce((sum,w)=>sum+Math.max(0,Math.min(b,w.end)-Math.max(a,w.start)),0)>.250001;
  const moreThan=range=>before&&extra(prev,start,range.start)||after&&extra(next,range.end,end);
  if(!moreThan(line))return;
- const related=jobs.filter(j=>j?.sourceId===recording.id);
+ const related=jobs.filter(j=>j?.sourceId===recording.id||j?.retainedSourceIds?.includes(recording.id));
  if(!related.some(j=>j.id===clip.analysisJobId&&j.status==='done'&&j.breakAware===true)||related.some(unsafe))return;
  const interrupted=spans=>spans!==undefined&&(!Array.isArray(spans)||spans.some(x=>!valid(x)||near(x)));
  const hints=recording.reviewHints;
- if([clip,recording,...related].some(x=>interrupted(x.breaks)||interrupted(x.signals?.breaks))||
+ // Retained files carry the original jobs' interruptions on their own clock.
+ if([clip,recording,...related.filter(j=>!j.retainedSourceIds)].some(x=>interrupted(x.breaks)||interrupted(x.signals?.breaks))||
     interrupted(recording.providerBreaks)||hints&&(!Array.isArray(hints)||hints.some(h=>unsafe(h)&&(!valid(h)||near(h)))))return;
  // Uncaptioned audio is distinct from a break in the recording. Only
  // bridge the exact interval the editor already offers for listening.
@@ -2369,7 +2373,9 @@ function paintTimeline(){
  }
  const span=windowEnd-windowStart;
  const text=t=>t.toFixed(2)+' s';
- $('#sourceBounds').textContent='Bron '+text(windowStart)+' – '+text(windowEnd)+' · Montage '+text(durationOf(doc)/(doc.speed??1));
+ const retained=source(clip?.sourceId)?.retained;
+ $('#sourceBounds').textContent='Bron '+text(windowStart)+' – '+text(windowEnd)+' · Montage '+text(durationOf(doc)/(doc.speed??1))+
+  (retained?' · '+(zoom==='full'?'Bewaard uit het origineel vanaf '+text(retained.start):'Kies ‘Hele bronstuk’ voor meer tijd.'):'');
  $('#panLabel').textContent=context?'Afspeelpositie in dit venster':'Venster verplaatsen over de volledige bron';
  pan.closest('label').hidden=zoom==='full';
  pan.min=context?windowStart:0;pan.max=context?windowEnd:Math.max(0,duration-span);

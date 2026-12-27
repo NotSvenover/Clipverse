@@ -240,7 +240,7 @@ test('real manual route queues a finite YouTube session only once and restores i
  let handler;
  const context={app:{post:(route,fn)=>{if(route==='/api/monitors')handler=fn}},
   ingest:{...require('../lib/ingest'),hasTool:()=>true},resources:require('../lib/resources'),
-  optionsFor:x=>x,settings:{channels:1},crypto:require('node:crypto'),monitors,
+  optionsFor:x=>x,settings:{channels:1},crypto:require('node:crypto'),monitors,activeLiveRecords:new Map(),
   restart:{stopping:()=>false},all:()=>[...db.values()],
   monitorStatus:(m,status,detail)=>{Object.assign(m,{status,detail});db.set(m.id,m)},
   launchMonitor:m=>{launched.push(m);monitors.set(m.id,{})}};

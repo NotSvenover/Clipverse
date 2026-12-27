@@ -96,7 +96,7 @@ require('./lib/shorts-trial').register(app,{save,all});
 require('./lib/calendar').register(app,{DATA,get,save,desktopRoot});
 const dataAccount=testRun||process.env.CLIPVERSE_TEST_DATA?require('./lib/accounts').accounts(async()=>({}),async()=>{throw Error()}):require('./lib/accounts').accounts();
 const five=require('./lib/five').register(app,{all,get,save,DATA,account:dataAccount,enabled:!testRun&&!process.env.CLIPVERSE_TEST_DATA});
-const liveFive=require('./lib/live-five').register(app,{all,get,save,inspect:ingest.inspect,launch:launchMonitor,monitors,limit:()=>settings.channels,stopping:()=>restart.stopping()||!ready,optionsFor});
+const liveFive=require('./lib/live-five').register(app,{all,get,save,inspect:inspectLive,launch:launchMonitor,monitors,limit:()=>settings.channels,stopping:()=>restart.stopping()||!ready,optionsFor});
 const publishing=require('./lib/publish').register(app,{get,save,all,DATA,probe:media.probe,port:testRun?0:3212,
  canPoll:()=>ready&&!restart.stopping(),
  account:dataAccount});
@@ -1844,11 +1844,16 @@ const liveRetention=retention.create({DATA,all,get,save,media,enqueue,db,newJob,
  drop:(kind,id)=>db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind,id)});
 require('./lib/extend-source').register(app,{liveRetention,all,get,save,DATA});
 reviewShelf.recover(conflict);
-async function monitorStream(monitor,signal,opening){
+async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
  const clock=resources.monitoringClock(monitor.resumeUntil?(monitor.resumeUntil-Date.now())/60000:monitor.minutes??null);
  const active=AbortSignal.any([signal,clock.signal]);
  activeLiveRecords.set(monitor.id,monitor);
- const status=(value,detail)=>monitorStatus(monitor,value,detail);
+ const status=(value,detail)=>{
+  monitorStatus(monitor,value,detail);
+  // An idle watcher keeps polling through the shared probe gate, but it
+  // must not hold the last recording slot until somebody manually stops it.
+  if(!monitor.groupRun&&!active.aborted&&['offline','waiting','reconnecting'].includes(value))restoreWatchlist();
+ };
  let retry=2000, failures=0;
  try{
   while(!active.aborted){
@@ -1868,7 +1873,7 @@ async function monitorStream(monitor,signal,opening){
       opening.meta?.url===monitor.url&&opening.meta?.platform===monitor.platform&&
       opening.meta?.liveStatus==='live'&&monitor.probeBroadcastId&&
       String(opening.meta.broadcastId)===monitor.probeBroadcastId;
-    const {meta,raw}=reuse?opening:await ingest.inspect(monitor.url,active,true);
+    const {meta,raw}=reuse?opening:await probe(monitor.url,active,true);
     opening=undefined;
     active.throwIfAborted();
     monitor.lastProbeAt=new Date().toISOString();
@@ -2015,12 +2020,17 @@ function interruptForRestart(){
  for(const controller of controllers.values())controller.abort(restartReason);
 }
 const restartReason=new Error('Herstart aangevraagd');
+// A manual recording can join a group check before its monitor exists.
+// Share only concurrent reads. The signed result must never become a cache.
+function inspectLive(url,signal){
+ return transfers.join('live-probe:'+url,signal,active=>ingest.inspect(url,active,true));
+}
 function launchMonitor(monitor,opening){
  const controller=new AbortController();
  monitors.set(monitor.id,controller);
  monitor.startedAt=Date.now();delete monitor.finishedAt;delete monitor.resumeOnce;
  monitorStatus(monitor,'connecting','Verbinding met de stream controleren.');
- void monitorStream(monitor,controller.signal,opening).catch(error=>{
+ void monitorStream(monitor,controller.signal,opening,inspectLive).catch(error=>{
   monitor.enabled=false;monitorStatus(monitor,'failed',error.message);
  }).finally(()=>{
   delete monitor.resumeUntil;monitor.finishedAt=Date.now();save('monitor',monitor);monitors.delete(monitor.id);liveAudience.delete(monitor.id);liveSpeech.forget(monitor.id);liveVisuals.forget(monitor.id);
@@ -2029,12 +2039,22 @@ function launchMonitor(monitor,opening){
 }
 function restoreWatchlist(){
  if(restart.stopping()||!ingest.hasTool())return;
- for(const monitor of all('monitor').filter(item=>item.watchlist&&item.enabled||item.resumeUntil||item.resumeOnce)){
+ const rows=all('monitor');
+ let slots=availableMonitorSlots();
+ for(const monitor of rows.filter(item=>item.watchlist&&item.enabled||item.resumeUntil||item.resumeOnce)){
   if(monitors.has(monitor.id))continue;
   if(monitor.resumeUntil&&monitor.resumeUntil<=Date.now()){delete monitor.resumeUntil;monitorStatus(monitor,'done','Monitoringduur verstreken.');continue;}
-  if(monitors.size>=settings.channels)break;
-  if(!monitors.has(monitor.id))launchMonitor(monitor);
+  if(slots>0){slots--;launchMonitor(monitor);}
  }
+}
+function availableMonitorSlots(){
+ // Until a running watcher reports its state, reserve the slot. A stored
+ // waiting row can describe an older request superseded by a new launch.
+ let slots=settings.channels-monitors.size;
+ for(const m of activeLiveRecords.values()){
+  if(monitors.has(m.id)&&['offline','waiting','reconnecting'].includes(m.status))slots++;
+ }
+ return slots;
 }
 app.post('/api/monitors',(req,res)=>{
  if(!ingest.hasTool())return res.status(400).json({error:'Installeer yt-dlp met npm run setup.'});
@@ -2045,13 +2065,14 @@ app.post('/api/monitors',(req,res)=>{
  if(typeof watchlist!=='boolean'||watchlist&&(match.kind!=='channel'||minutes!==null)){
   return res.status(400).json({error:'Een volglijst gebruikt een kanaallink en loopt totdat je stopt.'});
  }
- const existing=all('monitor').find(m=>m.url===match.url&&(monitors.has(m.id)||m.enabled||m.resumeOnce||m.resumeUntil>Date.now()));
+ const rows=all('monitor'),slots=availableMonitorSlots();
+ const existing=rows.find(m=>m.url===match.url&&(monitors.has(m.id)||m.enabled||m.resumeOnce||m.resumeUntil>Date.now()));
  if(existing)return res.status(409).json({error:'Dit kanaal wordt al gemonitord of staat ingeschakeld in de volglijst.'});
- if(monitors.size>=settings.channels&&!watchlist&&minutes===null)return res.status(409).json({error:'Alle opnameplekken zijn bezet. Kies een vaste duur om in de wachtrij te komen of gebruik een kanaallink voor de volglijst.'});
- const saved=watchlist&&all('monitor').find(m=>m.url===match.url&&m.watchlist);
+ if(slots<=0&&!watchlist&&minutes===null)return res.status(409).json({error:'Alle opnameplekken zijn bezet. Kies een vaste duur om in de wachtrij te komen of gebruik een kanaallink voor de volglijst.'});
+ const saved=watchlist&&rows.find(m=>m.url===match.url&&m.watchlist);
  const monitor={...saved,...match,id:saved?.id||crypto.randomUUID(),created:saved?.created||new Date().toISOString(),
   minutes,watchlist,enabled:watchlist,options:optionsFor(req.body)};
- if(monitors.size<settings.channels)launchMonitor(monitor);
+ if(slots>0)launchMonitor(monitor);
  else{
   // The chosen end time includes time spent in the queue. A finite request
   // must never become a persistent watchlist subscription after restart.

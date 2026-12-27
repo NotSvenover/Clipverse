@@ -502,7 +502,8 @@ async function analyze(job,source,options,signal){
   }
   for(let offset=checkpoint.offset;offset<source.media.duration;offset+=stride){
    await waitForStorage(job,signal,!source.liveWindow);
-   const realtime=job.type==='live'&&source.liveWindow&&options.fastLive&&!long&&monitors.has(job.monitorId)&&get(job.monitorId,'monitor')?.captureId===source.liveWindow.captureId;
+   // A sealed tail from the previous worker must not occupy the active live lane.
+   const realtime=job.type==='live'&&source.liveWindow&&!source.liveWindow.handoff&&options.fastLive&&!long&&monitors.has(job.monitorId)&&get(job.monitorId,'monitor')?.captureId===source.liveWindow.captureId;
    const dispatch=realtime?liveLane:enqueue;
    try{await dispatch(async release=>{
      signal?.throwIfAborted();
@@ -1762,13 +1763,16 @@ app.post('/api/live-review/:id/:action',(req,res)=>{
  const result=reviewShelf.choose(req.params.id,req.params.action);
  res.status(result.status||200).json(result);
 });
-async function processLiveJob(job,source,signal){
+const activeLiveRecords=new Map();
+async function processLiveJob(job,source,signal,capturing=false){
  await analyze(job,source,optionsFor(job.options),signal);
  if(job.status==='done'){
   const hints=source.reviewHints||(source.reviewHint?[source.reviewHint]:[]);
   if(hints.length)reviewShelf.collect(source,hints.filter(hint=>!conflict(job,hint)));
+  if(!capturing)liveRecovery.complete(job,source,activeLiveRecords.get(job.monitorId)||get(job.monitorId,'monitor'),{get,save});
  }
- if(source.temporary&&!job.clipIds.length&&(job.status==='done'||job.status==='cancelled')){
+ if(source.temporary&&!job.clipIds.length&&(job.status==='done'||job.status==='cancelled'||
+    (source.liveWindow?.handoff&&job.status==='failed'&&job.errorCode!=='CLIPVERSE_STORAGE'))){
   reviewShelf.cleanup(source);
  }
 }
@@ -1781,6 +1785,7 @@ reviewShelf.recover(conflict);
 async function monitorStream(monitor,signal,opening){
  const clock=resources.monitoringClock(monitor.resumeUntil?(monitor.resumeUntil-Date.now())/60000:monitor.minutes??null);
  const active=AbortSignal.any([signal,clock.signal]);
+ activeLiveRecords.set(monitor.id,monitor);
  const status=(value,detail)=>monitorStatus(monitor,value,detail);
  let retry=2000, failures=0;
  try{
@@ -1848,20 +1853,31 @@ async function monitorStream(monitor,signal,opening){
      recordGaps=liveRecovery.session({monitor,meta,base,opened:sessionStartedAt,save});
      let captureEnd=base,analyzedTo=base;
      delete monitor.lastSegmentAt;
-     await ingest.capture(raw,dir,signal,6*3600,async(snapshot,start,end,final,historySeconds=0,parts,catchUp)=>{
-      signal.throwIfAborted();
+     await ingest.capture(raw,dir,signal,6*3600,async(snapshot,start,end,final,historySeconds=0,parts,catchUp,handoff=false)=>{
+      if(!handoff||signal.reason!==restartReason)signal.throwIfAborted();
+      // Stop can be acknowledged while a restart is copying the closed segments.
+      if(handoff&&monitor.status==='stopping')return;
       const id=crypto.randomUUID(),file=path.join(DATA,'tmp','live-analysis',id+'.mp4');
-      if(catchUp)historySeconds=0;
+      const recoveryFrom=base+start+historySeconds;
+      if(handoff)historySeconds=Math.max(0,historySeconds-(fast?4:monitor.options.duration*.65+2));
+      else if(catchUp)historySeconds=0;
       else if(fast)historySeconds=require('./lib/interest').historyLimit(historySeconds,base+start,analyzedTo);
       const source={...meta,id,file,temporary:true,name:meta.title,created:new Date().toISOString(),
-       liveWindow:{monitorId:monitor.id,captureId,historySeconds,catchUp,estimatedStartedAt:sessionStartedAt+start*1000,start:base+start,end:base+end,first:base+start<1,final}};
+       liveWindow:{monitorId:monitor.id,captureId,historySeconds,catchUp:catchUp||handoff,recoveryId:recordGaps?.id,
+        ...(handoff?{handoff,recoveryFrom}:{}),estimatedStartedAt:sessionStartedAt+start*1000,start:base+start,end:base+end,first:base+start<1,final}};
       const audience=liveAudience.get(monitor.id);
       if(audience?.captureId===captureId)source.signals={hasChat:true,audience:audience.peaks
        .filter(peak=>peak.time>=base+start&&peak.time<base+end)
        .map(peak=>({...peak,time:peak.time-base-start}))};
       const scanAt=Date.now();
       const job=timeline.pin(source,parts,{snapshot,options:monitor.options});
-      await processLiveJob(job,source,signal);
+      if(handoff){
+       // The next worker owns this queued local scan. Until it succeeds,
+       // keep reporting the unanalysed seconds in the recovery journal.
+       retention.coverage(monitor,recoveryFrom,base+end,false);
+       return;
+      }
+      await processLiveJob(job,source,signal,true);
       retention.coverage(monitor,base+start,base+end,job.status==='done');
       recordGaps?.();
       if(job.status==='done'){
@@ -1873,7 +1889,7 @@ async function monitorStream(monitor,signal,opening){
        }
        analyzedTo=Math.max(analyzedTo,base+end);
       }
-     },size,step,{timeline,retainSeconds:retention.target,received:lease.received,
+     },size,step,{timeline,restartReason,retainSeconds:retention.target,received:lease.received,
       recovery:fast?()=>{
        const capacity=lease.recovery();
        if(!capacity.hold&&liveLane.busy())capacity.hold='analysis';
@@ -1919,7 +1935,7 @@ async function monitorStream(monitor,signal,opening){
    await delay(retry,undefined,{signal:active});
   }
  }catch(error){if(!active.aborted)throw error;}
- finally{clock.close();}
+ finally{clock.close();activeLiveRecords.delete(monitor.id);}
  if(!monitor.watchlist||signal.reason!==restartReason)monitor.enabled=false;
  status(signal.aborted?'stopped':'done',signal.aborted?'Monitoring gestopt.':'Monitoringduur verstreken.');
 }
@@ -2011,7 +2027,7 @@ app.post('/api/monitors/:id/chat',(req,res)=>{
  res.sendStatus(204);
 });
 app.post('/api/monitors/:id/stop',(req,res)=>{
- const monitor=get(req.params.id,'monitor'),controller=monitors.get(req.params.id);
+ const monitor=activeLiveRecords.get(req.params.id)||get(req.params.id,'monitor'),controller=monitors.get(req.params.id);
  if(!monitor)return res.sendStatus(404);
  const hadTicket=db.prepare("DELETE FROM records WHERE kind='restart-monitor' AND id=?").run('resume-'+monitor.id).changes;
  if(!controller&&!monitor.enabled&&!monitor.resumeUntil&&!monitor.resumeOnce&&!hadTicket)return res.sendStatus(404);

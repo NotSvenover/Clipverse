@@ -191,6 +191,20 @@ test('raised or enlarged artwork warns when it can cover the first line but leav
  for(const patch of [{hook:'Wait?! 😭'},{hook:'Kai?!'},{titleEmojiY:40},{hookEnabled:false}])
   assert.doesNotMatch(check(patch).titleWarnings.join(' '),/bovenste titelregel/);
 });
+test('paired title faces leave space for the descender in play while preserving the upper picture edge',()=>{
+ const art={'😭':{rgba:'stub'},'😂':{rgba:'stub'}};
+ const hook='Ron and Lacy let AI play GeoGuessr 😂';
+ const single=captionsFor({...base,hook},null,art).preview;
+ const pair=captionsFor({...base,hook:hook+'😭'},null,art).preview;
+ const [first,second]=pair.filter(c=>c.titleBox).map(c=>c.titleBox);
+ const icons=pair.filter(c=>c.style==='TitleEmoji');
+ assert.equal(icons.length,2);
+ assert.ok(icons.every(c=>c.y-c.size/2>first.bottom));
+ assert.equal((first.top+second.bottom)/2,656);
+ assert.equal(single.find(c=>c.style==='TitleEmoji').y,700);
+ const distant=captionsFor({...base,hook:'They all know Kai?! 😭😂'},null,art).preview;
+ assert.equal(distant.find(c=>c.style==='TitleEmoji').y,700);
+});
 test('Safety hints match the rendered title interval and visible caption rows',()=>{
  const clip={...base,titleY:1100,titleManualPosition:true,captionStyle:'claugh',captionSize:100,
   captions:[{start:12,end:14,text:'Two spoken words.',manual:true}]};

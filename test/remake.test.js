@@ -361,3 +361,44 @@ test('small generated MP4 matches two edits and can render a source-only sequenc
  }
  await withMontage(clip,src,dir,undefined,(_,s)=>near(s.media.duration,6,.22));
 });
+
+test('the bin hides either asset from lookup, review and reuse until restored',async t=>{
+ const {request,save,draft,body,all,reads}=fixture(t);
+ const setHidden=(id,hidden)=>save('mine-visibility',{id:'mine:'+id,hidden});
+ const report=await request('match');
+ for(const id of ['ref','src']){
+  const n=reads.length;
+  setHidden(id,true);
+  assert.deepEqual(await request('recent'),[]);
+  await assert.rejects(request('match'),/prullenbak/);
+  await assert.rejects(request('match',{...body,reference:{...body.reference,id:'ref'}}),/prullenbak/);
+  await assert.rejects(request('draft',draft(report)),/prullenbak/);
+  assert.equal(reads.length,n);
+  assert.equal(all('clip').length,0);
+  setHidden(id,false);
+  assert.deepEqual(await request('recent'),[report]);
+ }
+ const result=await request('draft',draft(report));
+ setHidden('ref',true);
+ assert.deepEqual(await request('draft',draft(report)),result);
+ assert.equal(all('clip').length,1);
+});
+test('moving an asset to the bin before dispatch or while reading cannot create a stale comparison',async t=>{
+ for(const phase of ['queued','reading']){
+  const hide=()=>ctx.save('mine-visibility',{id:'mine:src',hidden:true});
+  const ctx=fixture(t,phase==='queued'?{enqueue:fn=>{hide();return fn()}}:{inspect:async()=>{hide();return []}});
+  await assert.rejects(ctx.request('match'),/prullenbak/);
+  assert.equal(ctx.all('remake-review').length,0);
+  if(phase==='queued')assert.deepEqual(ctx.reads,[]);
+  ctx.save('mine-visibility',{id:'mine:src',hidden:false});
+ }
+});
+
+test('saved picker options exclude discarded, incomplete and temporary media without losing originals',()=>{
+ const {choices}=require('../public/remake');
+ const video={id:'video',media:{duration:6}};
+ const rows=[video,{id:'no-media'},...['mineHidden','missing','temporary','trashedAt'].map(flag=>({...video,id:flag,[flag]:true}))];
+ const before=structuredClone(rows);
+ assert.deepEqual(choices(rows),[video]);
+ assert.deepEqual(rows,before);
+});

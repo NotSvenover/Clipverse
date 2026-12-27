@@ -33,7 +33,10 @@
   const n=option.soundDriftMs;
   return Number.isSafeInteger(n)&&n>0?'De timing van het geluid varieert hier '+n+' ms. Beluister het begin én het einde van dit deel.':'';
  }
- if(typeof module==='object'){module.exports={stamp,referenceAt,timeline,missingReason,driftNote};return;}
+ function choices(sources){
+  return sources.filter(s=>s.media&&!s.missing&&!s.temporary&&!s.mineHidden&&!s.trashedAt);
+ }
+ if(typeof module==='object'){module.exports={stamp,referenceAt,timeline,missingReason,driftNote,choices};return;}
  const modal=document.createElement('dialog');
  modal.id='cvRemake';
  modal.setAttribute('aria-labelledby','remakeHeading');
@@ -45,6 +48,8 @@
  const body=find('.rmContent'),status=find('.rmStatus');
  const editor=window.cvEditor;
  let session,stopPreview;
+ // Keep only local video IDs while this page is open. Never carry consent between comparisons.
+ let pair={};
  function reset(){
   stopPreview?.();stopPreview=null;
   session?.abort();session=new AbortController();
@@ -76,7 +81,7 @@
  }
  const showError=problem=>{status.textContent=problem.message;status.scrollIntoView({block:'nearest'});};
  function inputPart(role,label,help,sourceId=''){
-  const rows=state.sources.filter(s=>s.media&&!s.missing&&!s.temporary);
+  const rows=choices(state.sources);
   const selected=rows.find(s=>s.id===sourceId);
   return `<fieldset data-role="${role}"><legend>${label}</legend>
    <label>Lokaal bestand<select name="id"><option value="">Kies een opgeslagen video</option>
@@ -120,14 +125,28 @@
    try{await freshState();}catch(e){if(!signal.aborted)showError(e);return;}
    if(signal.aborted)return;
   }
+  if(signal.aborted)return;
+  if(sourceId)pair={source:sourceId};
+  const resuming=!sourceId&&Object.values(pair).some(id=>id&&choices(state.sources).some(s=>s.id===id));
   body.innerHTML=`<p>Zoek dezelfde scène in een originele opname. Alleen die opname komt in je concept.</p>
+   ${resuming?'<div class="rmBar rmLast"><span>Je eerdere videokeuze staat klaar.</span><button type="button" class="rmClear">Wis keuze</button></div>':''}
    <div class="rmRecent"></div><form><div class="rmPair">
-   ${inputPart('reference','1 · Voorbeeld','Ik mag dit voorbeeld lokaal bewaren en vergelijken.')}
-   ${inputPart('source','2 · Originele opname','Ik mag dit beeld en het geluid lokaal bewaren en bewerken.',sourceId)}
+   ${inputPart('reference','1 · Voorbeeld','Ik mag dit voorbeeld lokaal bewaren en vergelijken.',pair.reference)}
+   ${inputPart('source','2 · Originele opname','Ik mag dit beeld en het geluid lokaal bewaren en bewerken.',pair.source)}
    </div><button class="primary" type="submit">Zoek dezelfde scène</button></form>`;
+  if(resuming)find('.rmClear').onclick=()=>{
+   pair={};
+   picker();
+   find('select')?.focus();
+  };
   for(const field of body.querySelectorAll('fieldset')){
    const select=field.querySelector('select'),file=field.querySelector('[type=file]');
+   pair[field.dataset.role]=select.value;
    const clear=()=>{
+    pair[field.dataset.role]=select.value;
+    find('.rmLast')?.remove();
+    const from=field.querySelector('[name=from]');
+    if(from)from.value='';
     field.querySelector('[name=credit]').value=source(select.value)?.creator||'';
     field.querySelector('[name=authorized]').checked=false;
     field.querySelector('[name=permission]').value='';
@@ -153,7 +172,7 @@
     status.textContent='Geluid, beeld en beschikbare tekst vergelijken…';
     const report=await post('/api/remake/match',{reference,source,from:Number.isFinite(from)?from:null},signal);
     if(!signal.aborted)await freshState();
-    if(!signal.aborted)review(report);
+    if(!signal.aborted){pair={};review(report);}
    }catch(e){if(!signal.aborted)showError(e);}
    finally{button.disabled=false;fields.forEach(f=>{f.disabled=false;});}
   };

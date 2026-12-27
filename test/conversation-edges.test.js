@@ -143,3 +143,55 @@ test('a hidden source turn can overlap multiple visible rows or be just inside t
  assert.equal(p.end,20.67);
  assert.ok(p.narrative.dependencies.reply);
 });
+
+function compared(){
+ const rows=[line(0,"finishing up But we don't know what the",2),line(2,'other options sound like.',1.2)];
+ // A brief new turn occurs halfway through the first recogniser cue.
+ rows[0].words[1].end=.33;
+ return [...rows,...sample().map((c,j)=>line(3.2+j*2,c.text))];
+}
+const preceding=(rows,i=2,choice=true)=>index(rows,()=>false).premise(rows,i,choice);
+test('a measured mid-cue question can supply the missing premise without the previous sentence',()=>{
+ const rows=compared(),copy=structuredClone(rows);
+ const result=scan(rows,28,{sequenceRows:rows,offset:90}).filter(p=>p.peak===7.2);
+ assert.equal(result.length,1);
+ const p=result[0];
+ assert.equal(p.start,.4);
+ assert.equal(p.viewerEvidence.context,"But we don't know what the other options sound like. The first one is velvet.");
+ assert.equal(p.narrative.beats[0].start,90.5);
+ assert.equal(p.narrative.tight.start,93.2);
+ assert.equal(p.narrative.tight.end,p.end+90);
+ assert.equal(p.narrative.leadLimit,0);
+ assert.equal(p.checkBeforeUse,true);
+ assert.deepEqual(rows,copy);
+});
+test('a choice prompt may also be one complete question without a prefixed filler',()=>{
+ for(const t of ['What do the other choices cost?','Do you know what the other one looks like?']){
+  const rows=[line(1,t),line(3,'The first one is velvet.'),line(5,'What is the other?')];
+  assert.equal(preceding(rows,1).text,t);
+  assert.equal(preceding(rows,1,false),undefined);
+ }
+});
+test('a missing breath, guessed word, hidden speaker, topic boundary or unrelated comparison cannot add a lead',()=>{
+ for(const change of [r=>r[0].words[1].end=.49,r=>r[0].words[4].checkText=true,r=>r[1].words[1].manual=true,
+  r=>r[0].sensitive=true,r=>r[1].chapterStart=true,r=>r[1].chapterEnd=true,r=>r[0].privacyReview=true,
+  r=>r[1].timing='estimated',r=>{r[0].speaker=1;r[1].speaker=2;},r=>r[1]=line(2,'other team sounds like.',1.2),
+  r=>r[0]=line(0,'The sponsors asked about the',2)]){
+  const rows=compared();change(rows);assert.equal(preceding(rows),undefined,String(change));
+ }
+ const rows=compared(),raw=[...rows,line(1.7,'Hidden.',.2)];
+ assert.equal(index(raw,()=>false).premise(rows,2,true),undefined);
+});
+test('a split naming question retains the attempted name only with measured, same-turn evidence',()=>{
+ const rows=[line(1,'Is that a synthesizer?'),line(2.7,'Uh, what is it called again?')];
+ const left=structuredClone(rows);
+ left[0].words[0].checkText=true;
+ assert.equal(preceding(left,1,false).text,rows[0].text);
+ for(const change of [r=>r[0].words.at(-1).checkText=true,r=>r[1].words[1].checkText=true,
+  r=>r[0].language='nl',r=>{r[0].speaker='a';r[1].speaker='b';},r=>r[1].chapterStart=true,
+  r=>r[0]=line(1,'Is this ready?'),r=>r[1]=line(4,'Um what is this called?'),
+  r=>r[1]=line(2.7,'What is it called?'),r=>r[1]=line(2.7,'Um how much does it cost?')]){
+  const trial=structuredClone(rows);change(trial);
+  assert.equal(preceding(trial,1,false),undefined,String(change));
+ }
+});

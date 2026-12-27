@@ -20,13 +20,20 @@
   timer=setTimeout(()=>check(true),12000);
  }
  function seconds(n){return Math.floor(n)+' s'}
+ // The recorder's position is independent of the current trim. A short gap
+ // can fall entirely inside one second. Never display it as e.g. 4–4 s.
+ function gapText(gap){
+  const at=t=>String(Math.round(t*1000)/1000).replace('.',',')+' s';
+  if(gap.end<=0)return at(gap.end-gap.start)+' vóór de start';
+  if(gap.start<0)return at(-gap.start)+' vóór de start en de eerste '+at(gap.end);
+  return at(gap.start)+'–'+at(gap.end)+' vanaf opnamestart';
+ }
  function describe(info){
   const status={pending:'Opname loopt nog',partial:'Opname onvolledig',complete:'Opname compleet',unavailable:'Geen extra opname beschikbaar'};
   const parts=[status[info.status]];
   if(info.status!=='unavailable')parts.push(seconds(info.before)+' ervoor',seconds(info.after)+' erna');
   if(info.gaps?.length){
-   const gaps=info.gaps.map(gap=>gap.end<=0?seconds(gap.end-gap.start)+' vóór de start':
-    seconds(Math.max(0,gap.start))+'–'+seconds(gap.end));
+   const gaps=info.gaps.map(gapText);
    parts.push((info.status==='pending'?'Nog niet beschikbaar':'Ontbreekt in de opname')+' · '+gaps.join(', '));
   }
   return parts.join(' · ');

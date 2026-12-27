@@ -129,6 +129,16 @@ async function client(){
  await new Promise(resolve=>setImmediate(resolve));
  return {env,entry,editor,events};
 }
+test('sub-second gaps are legible, with positions relative to the recording rather than the edit',async()=>{
+ const {env}=await client();
+ env.api=async()=>({status:'partial',canExtend:false,before:4,after:0,
+  gaps:[{start:-5.5,end:-4.2},{start:-.32,end:.46},{start:4.0310000001,end:4.28}]});
+ await env.poll();
+ assert.match(env.label.textContent,/1,3 s vóór de start/);
+ assert.match(env.label.textContent,/0,32 s vóór de start en de eerste 0,46 s/);
+ assert.match(env.label.textContent,/4,031 s–4,28 s vanaf opnamestart/);
+});
+
 test('visible live editor polls the active highlight, shows gaps and stops when the recording is done',async()=>{
  const {env,events}=await client();
  assert.equal(env.request,'/api/live-context/old?peak=22');

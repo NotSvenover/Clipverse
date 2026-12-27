@@ -175,3 +175,25 @@
 .cvEvidence .evIncidentHead time,.cvEvidence .evIncident small { font-size:.86rem; line-height:1.45; color:#ead3c9 }
 .cvEvidence .evIncident small { display:block; margin-top:8px }
 .cvEvidence .evIncident p { margin:8px 0 0; line-height:1.45; color:#fff6ee }
+
+.cvEvidence .evTiming{margin:18px 0;min-width:0}
+.cvEvidence .evTiming h3{margin:0 0 8px;font-size:17px}
+.cvEvidence .evTiming .evLikePlot{height:122px;margin:12px 7px 4px;cursor:crosshair;position:relative;background:repeating-linear-gradient(0deg,#39374a 0 1px,transparent 1px 50%)}
+.cvEvidence .evLikePlot svg{background:none;width:100%;height:100%;overflow:visible}
+.cvEvidence .evLikePlot line{vector-effect:non-scaling-stroke}
+.evLikeBar{stroke:#ffb59f;stroke-width:6px}
+.evRetain{stroke:#c6abff;stroke-width:2px}
+.evDot{stroke:#dfd3ff;stroke-width:5px;stroke-linecap:round}
+.evCursor{stroke:#faf7ff;stroke-width:1.5px;stroke-dasharray:3 3}
+.cvEvidence .evLikeTrack{display:flex;align-items:center;gap:12px}
+.cvEvidence .evLikeRead strong{font-size:16px}
+.cvEvidence .evLikeTrack input[type=range]{margin:0;padding:0;height:40px;accent-color:#ccb7ff;cursor:pointer;background:transparent}
+.cvEvidence .evLikeRead{display:flex;gap:5px 16px;flex-wrap:wrap;font-weight:650;font-size:15px;margin-bottom:8px;font-variant-numeric:tabular-nums}
+.cvEvidence .evLikeRead span:first-of-type{color:#ffb59f}
+.cvEvidence .evLikeRead span:last-child{color:#d8c8ff}
+.cvEvidence .evTiming small{display:block;color:#b8b4ca;line-height:1.55}
+.cvEvidence .evTiming details{margin:12px 0 0}
+.cvEvidence .evTiming details summary{min-height:44px;align-content:center}
+.cvEvidence .evTiming details button{margin-bottom:12px}
+.cvEvidence .evTiming details p{font-variant-numeric:tabular-nums}
+.cvEvidence button.evAddTiming{background:transparent;color:#d6c6ff;border-color:#514663;min-height:44px}

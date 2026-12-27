@@ -57,7 +57,7 @@ test('Like markers give way to eligibility and low-data warnings and never contr
  assert.equal(score()(31,true),1);
 });
 
-test('Standalone TikTok markers survive reload and cannot be attached to a shorter export',t=>{
+function markerStore(t){
  const DATA=fs.mkdtempSync(path.join(os.tmpdir(),'cv-markers-'));
  const folder=path.join(DATA,'exports'),file=path.join(folder,'example.mp4');
  fs.mkdirSync(folder);
@@ -77,6 +77,76 @@ test('Standalone TikTok markers survive reload and cannot be attached to a short
    return {status,output};
   };
  }
+ return {open,clip,store,DATA};
+}
+
+test('Like distribution is snapshot-specific, append-only and separate from an appeal, rates and raw retention',t=>{
+ const {open}=markerStore(t);
+ const send=open();
+ const {id:postId}=send('/snapshot',{...tiktok,...observed,views:123,likes:27,excluded:{likes:2},
+  eligibility:'restricted',appeal:'denied',scope:'post',notice:'Example',likePeak:1,drop:1,
+  retention:[{sec:1,percent:85}]}).output;
+ const before=send().output;
+ const points=[8,32,18,5,12,0,5,2,6,3,3,0,0,2,0,0,3,0,2,0,0].map((percent,sec)=>({sec,percent}));
+ const initial={postId,at:before.posts[0].snapshots[0].at,version:0,points:points.slice().reverse()};
+ assert.equal(send('/like-timing',initial).status,200);
+ const after=open()().output;
+ const [v]=after.posts[0].likeTimings;
+ assert.equal(v.version,1);
+ assert.deepEqual(v.points,points);
+ assert.equal(v.points.reduce((n,p)=>n+p.percent,0),101);
+ delete after.posts[0].likeTimings;
+ assert.deepEqual(after,before);
+ assert.equal(send('/like-timing',initial).status,400);
+ assert.equal(send('/like-timing',{...initial,version:1}).status,400);
+ const partial=[{sec:1,percent:32.3},{sec:3,percent:0}];
+ assert.equal(send('/like-timing',{...initial,version:1,points:partial}).status,200);
+ assert.equal(send('/snapshot',{...tiktok,...observed,postId,at:'2020-03-03T10:00:00Z',likes:31}).status,200);
+ const p=open()().output.posts[0];
+ assert.equal(p.likeTimings.length,2);
+ assert.deepEqual(p.likeTimings[0],v);
+ assert.deepEqual(p.likeTimings[1].points,partial);
+ assert.equal(p.likeTimings[1].version,2);
+ assert.notEqual(p.snapshots.at(-1).at,p.likeTimings[1].at);
+});
+
+test('Reject fabricated seconds, impossible totals, stale readings, zero or unknown totals and other platforms',t=>{
+ const {open}=markerStore(t),send=open();
+ const points=[{sec:0,percent:50}];
+ for(const [i,likes] of [null,0,12].entries()){
+  const a=send('/snapshot',{...tiktok,...observed,video:'00000000000000000'+i,likes});
+  const base={postId:a.output.id,at:new Date(observed.at).toISOString(),version:0,points};
+  const rejects=patch=>assert.equal(send('/like-timing',{...base,...patch}).status,400);
+  if(!likes){rejects({});continue}
+  for(const [sec,percent] of [[-1,4],[1.2,0],[12,-1],[0,101],[86401,4],[null,1],['0',1],[0,NaN],[1,null]])rejects({points:[{sec,percent}]});
+  for(const bad of [{at:'2020-03-05T10:00:00.000Z'},{version:null},{postId:undefined}])rejects(bad);
+  for(const bad of [null,{},[],[null],points.concat(points),[{sec:1,percent:88},...points],Array(1001).fill(points[0])])rejects({points:bad});
+ }
+ for(const platform of ['instagram','youtube']){
+  const a=send('/snapshot',{...youtube,platform,...observed,likes:7});
+  assert.equal(a.status,200);
+  assert.equal(send('/like-timing',{postId:a.output.id,at:new Date(observed.at).toISOString(),version:0,points}).status,400);
+ }
+ assert.ok(send().output.posts.every(p=>!p.likeTimings));
+});
+
+test('Current like observations must fit an export, while superseded mistakes remain in the history',t=>{
+ const {open,clip,DATA}=markerStore(t),send=open();
+ const {id:postId}=send('/snapshot',{...tiktok,...observed,likes:4}).output;
+ const initial={postId,at:new Date(observed.at).toISOString(),version:0,points:[{sec:11,percent:25}]};
+ assert.equal(send('/like-timing',initial).status,200);
+ const attach={platform:'tiktok',video:tiktok.video,postId,clipId:clip.id,revision:clip.revision,stamp:stamp(clip,DATA)};
+ assert.equal(send('/attach',attach).status,400);
+ const correction={...initial,version:1,points:[{sec:10,percent:25}]};
+ assert.equal(send('/like-timing',correction).status,200);
+ assert.equal(send('/attach',attach).status,200);
+ assert.equal(send('/like-timing',{...initial,version:2,points:[{sec:11,percent:0}]}).status,400);
+ assert.deepEqual(open()().output.posts[0].likeTimings[1].points,correction.points);
+ assert.deepEqual(open()().output.posts[0].likeTimings[0].points,initial.points);
+});
+
+test('Standalone TikTok markers survive reload and cannot be attached to a shorter export',t=>{
+ const {open,clip,store,DATA}=markerStore(t);
  const send=open();
  const {output:{id:postId}}=send('/snapshot',{...tiktok,...observed,drop:0});
  delete store.evidence[postId].snapshots[0].likePeak;

@@ -95,7 +95,7 @@
   video.src=p.receipt?'/api/calendar/'+encodeURIComponent(p.receipt.id)+'/preview?proof='+p.receipt.proof:
    '/api/evidence/replay/'+encodeURIComponent(p.clipId)+'/'+p.stamp;
  }
- function submit(d,f,route,prepare){
+ function submit(d,f,route,prepare,afterSave){
   const note=node('p',f);note.setAttribute('role','status');
   const save=node('button',f,'Lokaal bewaren','evPrimary');save.type='submit';
   f.onsubmit=async e=>{
@@ -110,6 +110,7 @@
      if(el.type==='checkbox')input[el.name]=el.checked;
     }
     const result=await post('/api/evidence/'+route,prepare(input));
+    afterSave?.();
     d.close();
     if(host?.isConnected)mount(host,result.id);
     if(route==='review'){
@@ -344,14 +345,120 @@
   node('p',f,'Alleen lokaal. Deze meting verandert je publicatie niet.');
   submit(d,f,'snapshot',input=>{
    const selected=p||data.clips.find(c=>c.clipId===clip.value);
-   const retention=input.points?.trim()?input.points.trim().split(/\r?\n/).map(line=>{
-    const a=line.trim().replaceAll(',','.').split(/\s+/).map(Number);
-    if(a.length!==2||!a.every(Number.isFinite))throw Error('Gebruik per regel één seconde en één percentage.');
-    return {sec:a[0],percent:a[1]};
-   }):[];
+   const retention=curvePoints(input.points);
    const excluded=Object.fromEntries(Object.keys(actions).map(k=>[k,input['omit_'+k]]));
    return {...input,platform:p?.platform||input.platform,video:p?.video||videoId(input.video,input.platform),postId:p?.id,withoutExport:!selected||selected.withoutExport===true,revision:selected?.revision,stamp:selected?.stamp,retention,excluded};
   });
+ }
+ function curvePoints(raw){
+  if(!raw?.trim())return [];
+  return raw.trim().split(/\r?\n/).map(line=>{
+   const a=line.trim().replaceAll(',','.').split(/\s+/).map(Number);
+   if(a.length!==2||!a.every(Number.isFinite))throw Error('Gebruik per regel één seconde en één percentage.');
+   return {sec:a[0],percent:a[1]};
+  });
+ }
+ function likeForm(p,s,current,parent){
+  const d=dialog('Wanneer kwamen de likes?');
+  node('p',d,p.title+' · '+date(s.at)+' · '+fmt(s.likes)+' likes');
+  node('p',d,'Neem de percentages over uit TikTok Studio → Interactie van deze meting. Sla onbekende seconden over. Een 0 betekent dat Studio 0% liet zien.');
+  const f=node('form',d);
+  const el=field(f,'points','Per regel de seconde en het percentage van alle likes','textarea',true);
+  el.placeholder='0 8\n1 32\n2 18';el.rows=6;
+  if(current){
+   el.value=current.points.map(t=>t.sec+' '+t.percent).join('\n');
+   node('small',f,'Je eerdere versie blijft bewaard.');
+  }
+  submit(d,f,'like-timing',input=>{
+   const points=curvePoints(input.points);
+   if(new Set(points.map(row=>row.sec)).size!==points.length)throw Error('Gebruik elke seconde één keer.');
+   return {postId:p.id,at:s.at,version:current?.version||0,points};
+  },()=>parent?.close());
+ }
+ function likeData(p,s){
+  return p.platform==='tiktok'&&s.likes>0?p.likeTimings?.findLast(v=>v.at===s.at):null;
+ }
+ function likeMoment(parent,p,s,replayable,timelineDialog){
+  if(p.platform!=='tiktok'||!(s.likes>0))return;
+  const current=likeData(p,s);
+  const edit=()=>likeForm(p,s,current,timelineDialog);
+  if(!current){
+   button(parent,'Likes per seconde toevoegen',edit).className='evAddTiming';
+   return;
+  }
+  const box=node('section',parent,null,'evTiming');
+  node('h3',box,'Wanneer kwamen de likes?');
+  const likes=new Map(current.points.map(t=>[t.sec,t.percent]));
+  const retention=new Map(s.retention.map(t=>[t.sec,t.percent]));
+  const times=[...new Set([...likes.keys(),...retention.keys()])].sort((a,b)=>a-b);
+  const peak=current.points.reduce((best,row)=>row.percent>best.percent?row:best);
+  if([0,1,2].every(t=>likes.has(t))){
+   const first=likes.get(0)+likes.get(1)+likes.get(2);
+   if(first<=100)node('p',box,'Rond '+percent(first)+' van alle likes viel in de eerste drie seconden (0, 1 en 2 s).');
+  }
+  const chart=node('div',box,null,'evLikePlot');
+  chart.setAttribute('aria-hidden','true');
+  const duration=Math.max(1,p.seconds||0,times.at(-1));
+  const x=t=>100*t/duration,max=Math.max(100,...retention.values());
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 100 100');svg.setAttribute('preserveAspectRatio','none');
+  function shape(tag,attrs){
+   const el=document.createElementNS(svg.namespaceURI,tag);
+   for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+   svg.append(el);return el;
+  }
+  const y=v=>100-100*v/max;
+  for(const [sec,v] of likes)shape('line',{x1:x(sec),x2:x(sec),y1:100,y2:y(v),class:'evLikeBar'});
+  // Only draw a line between adjacent observations. No invented values in gaps.
+  let previous;
+  for(const [sec,v] of retention){
+   if(previous!=null&&sec-previous<=1)shape('line',{x1:x(previous),x2:x(sec),y1:y(retention.get(previous)),y2:y(v),class:'evRetain'});
+   shape('line',{x1:x(sec),x2:x(sec),y1:y(v),y2:y(v),class:'evDot'});
+   previous=sec;
+  }
+  const cursor=shape('line',{y1:0,y2:100,class:'evCursor'});
+  chart.append(svg);
+  const track=node('div',box,null,'evLikeTrack');
+  const slider=node('input',track);
+  slider.type='range';slider.min=0;slider.max=duration;slider.step='any';
+  slider.setAttribute('aria-label','Kies een gemeten moment');
+  slider.disabled=times.length===1;
+  const read=node('div',box,null,'evLikeRead');
+  const marker=node('strong',read);
+  const total=node('span',read),kept=node('span',read);
+  let sec,position;
+  function show(index){
+   position=index;sec=times[index];slider.value=sec;
+   cursor.setAttribute('x1',x(sec));cursor.setAttribute('x2',x(sec));
+   marker.textContent=fmt(sec)+' s';
+   total.textContent=percent(likes.get(sec))+' van alle likes';
+   kept.textContent=percent(retention.get(sec))+' kijkt nog';
+   slider.setAttribute('aria-valuetext',[marker.textContent,total.textContent,kept.textContent].join(' · '));
+  }
+  function nearest(t){
+   return times.reduce((a,b,j)=>Math.abs(b-t)<Math.abs(times[a]-t)?j:a,0);
+  }
+  slider.oninput=()=>show(nearest(slider.valueAsNumber));
+  slider.onkeydown=e=>{
+   const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:1,ArrowDown:-1,Home:-times.length,End:times.length}[e.key];
+   if(!delta)return;
+   e.preventDefault();
+   show(Math.max(0,Math.min(position+delta,times.length-1)));
+  };
+  chart.onclick=e=>{
+   const r=chart.getBoundingClientRect();
+   show(nearest(duration*(e.clientX-r.left)/r.width));
+  };
+  show(times.indexOf(peak.sec));
+  node('small',box,'De balken verdelen de likes over de video. De lijn toont het kijkersbehoud. Een streepje betekent onbekend. Door afronding kan de som afwijken.');
+  if(s.likePeak!=null&&likes.get(s.likePeak)!=null&&likes.get(s.likePeak)<peak.percent)node('p',box,'De piek wijkt af van het eerder gemelde tijdstip. Controleer de meting.','evAlert');
+  if(replayable)button(box,'Moment bekijken',()=>player(dialog(p.title+' · '+fmt(sec)+' s'),p,sec));
+  const history=fold(box,'Meetpunten bekijken');
+  for(const series of p.likeTimings.filter(v=>v.at===s.at).reverse()){
+   node('p',history,series.source+' · versie '+series.version+' · '+date(series.recordedAt));
+   node('p',history,series.points.map(t=>fmt(t.sec)+' s → '+percent(t.percent)).join(' · '));
+  }
+  button(history,'Verdeling corrigeren',edit);
  }
  function retentionGraph(parent,points){
   if(points.length<2)return;
@@ -408,7 +515,8 @@
     node('p',box,actionTotal(k)+' '+fmt(s[k])+' · uitgesloten '+fmt(s.excluded[k])+' · na correctie '+fmt(net)+' · per 1.000 weergaven '+fmt(s.rates[k]));
    }
    if(reel)node('small',box,'Een streepje betekent onbekend. Correcties trekken alleen gemelde acties van jou en bekenden af.');
-   retentionGraph(box,s.retention);
+   if(!likeData(p,s))retentionGraph(box,s.retention);
+   likeMoment(box,p,s,replayable,parent);
    if(s.retention.length)node('p',box,s.retention.map(r=>fmt(r.sec)+' s → '+fmt(r.percent)+'%').join(' · '));
    if(replayable){
     const markers=[['Aanloop',p.setup],['Onthulling',p.reveal],['Reactie',p.reaction],...measuredMoments(p,s)];
@@ -540,9 +648,12 @@
    node('small',box,message+' tussen de laatste twee metingen ('+elapsedText+').','evChange');
   }
   noticeCard(box,p,s);
+  likeMoment(box,p,s,availableReplay(data,p));
   if(s.retention.length>=2){
-   node('h3',box,'Kijkersbehoud');
-   graph(box,s.retention,s.drop,p.seconds);
+   if(!likeData(p,s)){
+    node('h3',box,'Kijkersbehoud');
+    graph(box,s.retention,s.drop,p.seconds);
+   }
    const change=s.retention.slice(1).map((point,i)=>({from:s.retention[i],to:point,diff:s.retention[i].percent-point.percent})).sort((a,b)=>b.diff-a.diff)[0];
    if(change.diff>0)node('p',box,'Grootste gemeten daling van '+percent(change.from.percent)+' naar '+percent(change.to.percent)+' tussen '+fmt(change.from.sec)+' en '+fmt(change.to.sec)+' s. De oorzaak is onbekend.');
   }

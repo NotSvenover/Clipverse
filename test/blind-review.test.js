@@ -32,10 +32,11 @@ function fixture(t){
   return [response.statusCode,response.out];
  }
  const start=(items=clips)=>call('start',{clips:items});
+ const opening=(token,choice,watched=[true,true])=>call('opening',{token,choice,watched,clipId:'fake'});
  const submit=(token,extra={})=>call('save',{token,outcome:'neither',dimension:'context',seenBefore:'no',sameEvent:true,
   checks:[{opening:true,ending:true,missing:'setup',meaningChanged:'unclear'},{opening:true,ending:true,missing:'reaction',meaningChanged:'no'}],...extra});
  const edit=(patch,id='second')=>save('clip',{...get(id,'clip'),...patch});
- return {clips,files,edit,all,start,submit,startApp};
+ return {clips,files,edit,all,start,opening,submit,startApp};
 }
 test('Only distinct current exports sharing actual retained footage can be paired',t=>{
  const {start,edit,clips,files}=fixture(t);
@@ -79,6 +80,7 @@ for(const outcome of ['A','B','neither','tie'])test('Pin randomized order and st
  const [code,result]=submit(token,{outcome,note:'  checked  ',winner:'fake'});
  assert.equal(code,200);assert.equal(result.pairs,1);assert.equal(result.sources,1);
  assert.equal(result.review.note,'checked');
+ assert.equal(Object.hasOwn(result.review,'firstImpression'),false);
  assert.deepEqual(result.review.ids,order);
  assert.equal(submit(token)[0],409);assert.equal(submit(other.token)[0],409);
  startApp();assert.deepEqual(start([...clips].reverse())[1],result);
@@ -96,4 +98,66 @@ test('An overlapping source envelope cannot hide a deleted interval',t=>{
  edit({start:4,end:26});
  assert.equal(start()[0],400);
  edit({start:3,end:26});assert.equal(start()[0],200);
+});
+
+for(const choice of ['A','B','both','neither'])test('Keep the first impression separate from the final verdict · '+choice,t=>{
+ const {start,opening,submit,startApp,all,clips}=fixture(t);
+ const {token,urls}=start()[1];
+ const order=urls.map(u=>u.split('/').at(-2));
+ const other=start([...clips].reverse())[1];
+ assert.deepEqual(opening(token,choice),[200,{ok:true}]);
+ assert.equal(opening(token,'A')[0],409);
+ assert.equal(opening(other.token,'B')[0],409);
+ const later=start()[1];
+ assert.equal(later.openingUnavailable,true);
+ assert.ok(!JSON.stringify(later).includes('firstImpression'));
+ assert.equal(submit(token,{sameEvent:false})[0],400);
+ assert.equal(submit(token,{checks:[]})[0],400);
+ assert.deepEqual(all('blind-review'),[]);
+ const outcome=choice==='A'?'B':'A';
+ const [code,result]=submit(token,{outcome,firstImpression:{choice:'tampered',clipId:'fake'}});
+ assert.equal(code,200);
+ const [row]=all('blind-review');
+ assert.equal(result.pairs,1);
+ assert.equal(row.winner,order[outcome==='A'?0:1]);
+ assert.deepEqual(row.firstImpression,{choice,clipId:({A:order[0],B:order[1]})[choice]??null});
+ assert.deepEqual(result.review.firstImpression,row.firstImpression);
+ assert.deepEqual(result.review.ids,order);
+ assert.equal(submit(other.token)[0],409);
+ assert.equal(opening(later.token,'skip')[0],409);
+ startApp();
+ assert.deepEqual(start([...clips].reverse())[1],result);
+ for(const k of ['evidence','evidence-review','metric','growth','job','submission','opening'])assert.deepEqual(all(k),[]);
+});
+
+test('Watching full footage excludes a late opening vote across tabs and reopened pairs',t=>{
+ const {start,opening,submit,clips,all}=fixture(t);
+ const a=start()[1],b=start([...clips].reverse())[1];
+ assert.equal(opening(a.token,'skip',[])[0],200);
+ assert.equal(opening(b.token,'A')[0],409);
+ assert.equal(start()[1].openingUnavailable,true);
+ assert.equal(submit(b.token,{outcome:'tie',firstImpression:{choice:'A'}})[0],200);
+ const [row]=all('blind-review');
+ assert.equal(row.winner,null);
+ assert.equal(Object.hasOwn(row,'firstImpression'),false);
+});
+
+test('No first impression crosses a different order, stale export or expired in-memory session',t=>{
+ const {start,opening,submit,all}=fixture(t);
+ const a=start()[1],b=start()[1];
+ assert.equal(opening(a.token,'both')[0],200);
+ assert.equal(submit(b.token)[1].review.firstImpression,undefined);
+ assert.equal(submit(a.token)[0],409);
+ assert.equal(all('blind-review').length,1);
+ const f=fixture(t),id=f.start()[1].token;
+ for(const value of [undefined,null,{},'tie','a','',0])assert.equal(f.opening(id,value)[0],400);
+ for(const watched of [[true,false],[false,true],[1,1],[true,true,true],null,{}])assert.equal(f.opening(id,'both',watched)[0],400);
+ f.edit({revision:2});
+ assert.equal(f.opening(id,'neither')[0],409);
+ f.edit({revision:1});
+ assert.equal(f.opening(id,'A')[0],200);
+ f.startApp();
+ assert.equal(f.submit(id)[0],409);
+ assert.equal(f.opening(id,'skip')[0],409);
+ assert.deepEqual(f.all('blind-review'),[]);
 });

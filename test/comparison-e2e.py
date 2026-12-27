@@ -57,7 +57,9 @@ def session(name):
         else:
             raise RuntimeError("The isolated server did not start")
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(channel="msedge", headless=True, args=["--disable-gpu"])
+            browser = pw.chromium.launch(channel="msedge", headless=True, args=[
+                "--disable-gpu", "--mute-audio", "--disable-background-networking", "--disable-component-update",
+            ])
             try:
                 ctx = browser.new_context(base_url=base, viewport={"width": 1280, "height": 850})
                 ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base+"/") else r.abort())
@@ -112,10 +114,12 @@ def blind(page):
     for i in range(2):
         dialog.locator("video").nth(i).evaluate("async v=>{v.playbackRate=3;await v.play()}")
         dialog.locator(".brDone").nth(i).wait_for()
+        assert not dialog.locator(".brOpening").count()
     submit.click()
     heading = dialog.get_by_text("Lokaal oordeel · Geen van beide", exact=True)
     heading.wait_for()
     assert all(t in dialog.inner_text() for t in ["SyntheticOne","SyntheticTwo"])
+    assert "Eerste indruk" not in dialog.inner_text()
     page.keyboard.press("Escape")
     dialog.wait_for(state="detached")
     page.reload(wait_until="networkidle")
@@ -129,6 +133,133 @@ def blind(page):
 
 def say(*items):
     print(*items, flush=True)
+
+
+def opening_review(page, errors, requests, name, mode):
+    """Run on a fresh pair. No production data or external requests."""
+    folder = ROOT / "test-output" / name
+    dialog = page.locator(".cvBlind[open]")
+
+    def button(text):
+        return dialog.get_by_role("button", name=text, exact=True)
+
+    def start():
+        page.locator("#blindReview").click()
+        dialog.locator("form").wait_for()
+        assert dialog.locator("select").count() == 7
+        assert "Synthetic" not in dialog.inner_text()
+
+    def layout(tag, widths=(320, 390, 1280)):
+        for width in widths:
+            page.set_viewport_size({"width":width, "height":568 if width == 320 else 844})
+            state = dialog.evaluate("""d=>({
+              width:d.clientWidth,scroll:d.scrollWidth,right:d.getBoundingClientRect().right,
+              top:d.getBoundingClientRect().top,height:d.clientHeight,content:d.scrollHeight,
+              targets:[...d.querySelectorAll('.brOpening button')].map(b=>b.getBoundingClientRect().height)
+            })""")
+            assert state["scroll"] <= state["width"] + 1 and state["right"] <= width + 1, (tag,state)
+            assert all(y >= 43 for y in state["targets"]), (tag,state)
+            if tag in ("playing", "choose", "next"):
+                assert state["content"] <= state["height"] + 2, (tag,state)
+            dialog.screenshot(path=str(folder / f"{tag}-{width}.png"))
+
+    def paused():
+        return videos.evaluate_all('els=>els.every(v=>v.paused)')
+
+    page.locator("#clips [data-select]").first.wait_for()
+    page.locator("#chooseAll").click()
+    start()
+    button("Bekijk opening A").wait_for()
+    videos = dialog.locator("video")
+    assert videos.count() == 2 and paused()
+    assert videos.evaluate_all("els=>els.every(v=>v.poster && !v.autoplay && v.currentTime<=.12)")
+    if mode == "skip":
+        button("Overslaan").click()
+        assert dialog.locator(".brOpening").count() == 0 and paused()
+        assert videos.evaluate_all("els=>els.every(v=>v.controls && !v.poster)")
+        return
+    if mode == "choice":
+        layout("intro")
+    button("Bekijk opening A").click()
+    page.wait_for_function('document.querySelector(".brShowing video")?.currentTime>.18')
+    assert videos.nth(1).evaluate("v=>v.paused && v.currentTime<=.12")
+    if mode == "close":
+        page.evaluate("window.detachedClips=[...document.querySelectorAll('.cvBlind video')]")
+        page.keyboard.press("Escape")
+        dialog.wait_for(state="detached")
+        page.wait_for_timeout(2850)
+        assert page.evaluate("detachedClips.every(v=>v.paused&&!v.hasAttribute('src'))")
+        start()
+        assert not dialog.locator(".brOpening").count()
+        return
+    if mode == "seek":
+        videos.first.evaluate("v=>v.currentTime=4")
+        dialog.locator(".brOpening").wait_for(state="detached")
+        assert paused()
+        videos.nth(1).evaluate("v=>v.play()")
+        page.wait_for_function('document.querySelectorAll(".cvBlind video")[1].currentTime>3')
+        assert videos.first.evaluate("v=>v.paused")
+        assert not videos.nth(1).evaluate("v=>v.paused")
+        page.keyboard.press("Escape")
+        dialog.wait_for(state="detached")
+        start()
+        assert not dialog.locator(".brOpening").count()
+        return
+    button("Pauzeren").click()
+    assert paused()
+    layout("playing")
+    page.set_viewport_size({"width":390, "height":844})
+    button("Verder kijken").click()
+    button("Bekijk opening B").wait_for()
+    assert paused()
+    assert videos.nth(1).evaluate("v=>v.currentTime<=.12")
+    assert not button("Versie A").count()
+    layout("next")
+    page.set_viewport_size({"width":320,"height":568})
+    button("Bekijk opening B").click()
+    dialog.get_by_text("Bij welke kijk je verder?", exact=True).wait_for()
+    clock = videos.evaluate_all("vs=>vs.map(v=>[v.currentTime,v.duration,v.paused])")
+    limit = min(3, *(d/2 for _, d, _ in clock))
+    assert all(p and abs(t-limit)<.12 for t,_,p in clock), clock
+    assert not any(url.endswith("/api/blind-review/save") for _,url in requests)
+    layout("choose")
+    assert dialog.locator(".brChoices button").count() == 5
+    assert "Synthetic" not in dialog.inner_text()
+    urls = videos.evaluate_all("vs=>vs.map(v=>v.src.split('/').at(-2))")
+    with page.expect_response(lambda r:r.url.endswith("/api/blind-review/opening")) as opening:
+        button("Versie B").click()
+    assert opening.value.json() == {"ok":True}
+    dialog.get_by_text("Eerste indruk gekozen.", exact=False).wait_for()
+    assert not dialog.locator(".brOpening").count()
+    assert not any(url.endswith("/api/blind-review/save") for _,url in requests)
+    assert videos.evaluate_all("vs=>vs.every(v=>v.controls&&v.paused&&v.currentTime<=.12)")
+    fields = dialog.locator("select")
+    for i, value in enumerate(["framing","yes","none","no","none","no","A"]):
+        fields.nth(i).select_option(value)
+    dialog.locator("input[type=checkbox]").check()
+    submit = button("Oordeel lokaal bewaren")
+    submit.click()
+    dialog.get_by_text("Bekijk eerst het begin", exact=False).wait_for()
+    for i in range(2):
+        videos.nth(i).evaluate("async v=>{v.playbackRate=3;await v.play()}")
+        dialog.locator(".brDone").nth(i).wait_for(timeout=15000)
+    assert not dialog.locator(".brChoices").count()
+    with page.expect_response(lambda r:r.url.endswith("/api/blind-review/save")) as saved:
+        submit.click()
+    result=saved.value.json()
+    assert result["review"]["outcome"]=="A" and result["review"]["ids"]==urls
+    assert result["review"]["firstImpression"]=={"choice":"B","clipId":urls[1]}
+    assert result["pairs"]==result["sources"]==1
+    dialog.get_by_text("Lokaal oordeel · Versie A", exact=True).wait_for()
+    dialog.get_by_text("Eerste indruk · Versie B", exact=True).wait_for()
+    layout("result")
+    page.keyboard.press("Escape")
+    page.reload(wait_until="networkidle")
+    page.locator("#blindReview").click()
+    dialog.get_by_text("Eerste indruk · Versie B", exact=True).wait_for()
+    assert dialog.locator("video,select,.brOpening").count()==0
+    assert not errors, errors
+    say("First impression and final vote persisted once in the same order.",clock)
 
 
 def evidence_checks(p,api,errs,req):
@@ -279,3 +410,10 @@ if __name__ == "__main__":
         evidence_checks(page, api, errors, requests)
         assert not errors, errors
     print("Comparison, preflight, appeals and platform separation verified.")
+    for mode in ("choice","seek","skip","close"):
+        name = "review-ui-" + uuid.uuid4().hex[:8]
+        say("Opening",mode,name)
+        with session(name) as (page,api,errors,requests):
+            opening_review(page,errors,requests,name,mode)
+            assert not errors,errors
+    say("Opening comparison, seek, skip and close verified.")

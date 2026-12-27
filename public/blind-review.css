@@ -11,7 +11,44 @@
 .cvBlind .brState {font-size:13px;margin:6px 0}
 .cvBlind :focus-visible {outline:3px solid #c9b9ff;outline-offset:3px}
 .cvBlind .brDone {color:#b4edcf}
+.cvBlind .brOpening {
+ display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;
+ border:1px solid #49425e;border-radius:14px;padding:16px;margin:12px 0 16px;
+ background:linear-gradient(112deg,#282337,#1d1c28)
+}
+.cvBlind .brOpening>div:first-child {flex:1 1 270px;min-width:0}
+.cvBlind .brOpening h3 {font-size:17px;margin:0;color:#f5f2ff;letter-spacing:-.02em}
+.cvBlind .brOpening p {margin:4px 0 0;font-size:14px}
+.cvBlind .brActions {display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.cvEvidence.cvBlind #brOpening .brActions button {min-height:44px}
+.cvBlind #brOpening .brActions button.brSkip {padding:8px 5px;color:#d0c0ff;background:none;border-color:transparent}
+.cvBlind .brResult {margin:12px 0;padding:10px 14px;border-left:3px solid #bca2ff;background:#262233;color:#e3ddf8;font-size:14px}
+.cvBlind .brGuided>:not(.brOpening,.brPair),
+.cvBlind .brGuided .brPair section:not(.brShowing),
+.cvBlind .brGuided .brShowing>:not(video) {display:none}
+.cvBlind .brGuided .brPair {grid-template-columns:1fr}
+.cvBlind .brViewing {display:grid;grid-template-columns:minmax(0,1fr)}
+.cvBlind .brViewing .brPair {order:-1}
+.cvBlind .brViewing video {height:clamp(150px,calc(93dvh - 194px),650px);margin:0 auto}
+.cvBlind .brViewing .brOpening {gap:12px;padding:0;margin:6px 0 0;border:0;background:none}
+.cvBlind .brViewing .brOpening>div:first-child,.cvBlind .brProgress {display:none}
+.cvBlind .brViewing .brActions {width:100%;justify-content:center}
+.cvBlind .brViewing .brProgress {display:block;width:100%;height:4px;appearance:none;border:0;background:#40394f;border-radius:4px;overflow:hidden}
+.cvBlind .brProgress::-webkit-progress-bar {background:#40394f}
+.cvBlind .brProgress::-webkit-progress-value {background:#bca2ff}
+.cvBlind .brProgress::-moz-progress-bar {background:#bca2ff}
+.cvBlind .brOpening:has(.brChoices) {display:grid;grid-template-columns:1fr;padding:clamp(14px,3vw,26px)}
+.cvBlind .brOpening:has(.brChoices)>div:first-child {text-align:center}
+.cvBlind .brChoices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cvBlind #brOpening .brChoices button:not(.brSkip) {min-height:54px;padding:8px;line-height:1.25}
+.cvBlind .brChoices .brSkip {grid-column:1/-1;justify-self:center}
 @media(max-width:620px){
  .cvBlind .brPair,.cvBlind .evGrid {grid-template-columns:1fr}
  .cvBlind video {height:54dvh}
+ .cvBlind .brOpening {padding:12px}
+ .cvBlind .brActions {width:100%}
+ .cvBlind .brActions .evPrimary {flex:1}
+ .cvBlind #brOpening .brActions button.evPrimary {padding:10px 6px;font-size:14px}
+ .cvBlind .brViewing video {height:clamp(145px,calc(93dvh - 159px),650px)}
+ .cvBlind:has(.brViewing) .evBar h2 {font-size:18px}
 }

@@ -1,11 +1,14 @@
 (()=>{
  'use strict';
  const actions={shares:'Gedeeld',saves:'Bewaard',comments:'Reacties',followers:'Nieuwe volgers',likes:'Likes'};
+ const actionTotal=k=>k==='followers'?'Nieuwe volgers via deze video':actions[k]+' totaal';
  const metrics={views:'Weergaven totaal',growth:'Groei 6–48 uur',early:'Na 3 s (%)',watch:'Kijktijd (s)',shown:'Getoond in Shorts-feed',feedViews:'Weergaven uit Shorts-feed',engaged:'Betrokken weergaven totaal',feedEngaged:'Betrokken uit Shorts-feed',stayed:'Bleef kijken (%)',viewed:'Gemiddeld bekeken (%)',completion:'Uitgekeken (%)',forYou:'Voor jou (%)'};
  const periods={lifetime:'Sinds publicatie','7d':'7 dagen','28d':'28 dagen',item:'Openbare teller'};
- const period=s=>(periods[s.period]||periods.lifetime)+(s.periodEnd?' t/m '+s.periodEnd:'');
+ const reelMetrics={reach:'Bereikte accounts',initialViews:'Eerste weergaven',watchTotal:'Totale kijktijd (s)'};
+ const promotions={unknown:'Onbekend',organic:'Geen betaalde promotie',boosted:'Betaald gepromoot'};
+ const period=s=>(periods[s.period]||periods.lifetime)+(s.periodEnd?' t/m '+brief(s.periodEnd+'T00:00:00'):'');
  const recognition={unknown:'Onbekend',short:'Ja',other:'Nee'};
- const labels={unknown:'Onbekend',noNotice:'Geen melding gezien',restricted:'Beperkt',eligible:'Expliciet geschikt',pending:'In behandeling',none:'Geen bezwaar',denied:'Afgewezen',granted:'Toegekend',public:'Openbaar en verwerkt',private:'Niet openbaar',processing:'In verwerking',account:'Account',post:'Publicatie',approve:'Goed',reject:'Afgekeurd',youtube:'YouTube Shorts',tiktok:'TikTok'};
+ const labels={unknown:'Onbekend',noNotice:'Geen melding gezien',restricted:'Beperkt',eligible:'Expliciet geschikt',pending:'In behandeling',none:'Geen bezwaar',denied:'Afgewezen',granted:'Toegekend',public:'Openbaar en verwerkt',private:'Niet openbaar',processing:'In verwerking',account:'Account',post:'Publicatie',approve:'Goed',reject:'Afgekeurd',youtube:'YouTube Shorts',tiktok:'TikTok',instagram:'Instagram Reels'};
  const quickChecks={unknown:'Onbekend',unavailable:'Niet gelukt',warning:'Waarschuwing ontvangen',noWarning:'Geen waarschuwing gezien'};
  const fmt=n=>n==null?'—':Number(n).toLocaleString('nl-NL',{maximumFractionDigits:2});
  const date=at=>at?new Date(at).toLocaleString('nl-NL'):'—';
@@ -92,6 +95,7 @@
     const input=Object.fromEntries(new FormData(f));
     for(const el of f.elements){
      if(!el.name)continue;
+     if(el.disabled){delete input[el.name];continue}
      if(el.type==='number')input[el.name]=el.value===''?null:el.valueAsNumber;
      if(el.type==='datetime-local')input[el.name]=el.value?new Date(el.value).toISOString():null;
      if(el.type==='checkbox')input[el.name]=el.checked;
@@ -130,7 +134,7 @@
   node('p',box,[title(r),date(r.at),'Verhaal '+labels[r.story],'Montage '+labels[r.edit],r.correction].filter(Boolean).join(' · '));
  }
  function storyFields(f){
-  const info=grid(fold(f,'Verhaal en vergelijkingsgroep'));
+  const info=grid(fold(f,'Verhaal en montage'));
   for(const [k,l] of Object.entries({creator:'Maker',topic:'Onderwerp',format:'Format',slot:'Tijdvak',variant:'Openingsvariant',firstLine:'Eerste zin',firstFrame:'Eerste beeld',setup:'Aanloop (s)',reveal:'Onthulling (s)',reaction:'Reactie (s)'}))field(info,k,l,['setup','reveal','reaction'].includes(k)?'number':'text');
   return info.parentElement;
  }
@@ -141,6 +145,10 @@
   const d=dialog('Export koppelen'),f=node('form',d);
   node('p',f,title(p)+' · '+date(p.publishedAt));
   node('p',f,'Kies de exacte montage van deze publicatie. Alle eerdere metingen blijven bewaard. Je kunt deze koppeling daarna niet wijzigen.');
+  if(p.platform==='instagram'&&!p.publishedAt){
+   node('p',f,'Voor het koppelen is het exacte tijdstip van plaatsing nodig.');
+   field(f,'publishedAt','Geplaatst op (lokale tijd)','datetime-local',true);
+  }
   field(f,'clipId','Gepubliceerde export',[['','Kies de juiste versie'],...exportOptions(data)],true);
   storyFields(f);
   submit(d,f,'attach',input=>{
@@ -150,6 +158,18 @@
  }
  function videoId(raw,platform){
   const value=raw.trim();
+  if(platform==='instagram'){
+   if(/^[\w-]{1,64}$/.test(value))return value;
+   const link=value.startsWith('/')?'https://www.instagram.com'+value:
+    /^(?:(?:www|m)\.)?instagram\.com\//i.test(value)?'https://'+value:value;
+   let url;
+   try{url=new URL(link)}catch{}
+   if(url&&/^https?:$/.test(url.protocol)&&!url.username&&!url.password&&!url.port&&/^(?:(?:www|m)\.)?instagram\.com$/.test(url.hostname)){
+    const code=url.pathname.match(/^\/(?:[\w.]{1,30}\/)?reel\/([\w-]{1,64})\/?$/)?.[1];
+    if(code)return code;
+   }
+   throw Error('Vul de link of code van één Instagram Reel in.');
+  }
   if(!value.includes('/'))return value;
   const url=new URL(value),host=url.hostname.replace(/^(www|m|studio)\./,'');
   if(platform==='youtube'){
@@ -161,12 +181,14 @@
  function measurement(data,p,existing){
   const d=dialog(p?'Meting toevoegen':'Koppel een publicatie');
   const f=node('form',d);
-  let clip,platform;
-  if(p)node('p',f,title(p));
-  else{
+  let clip,platform,id;
+  if(p){
+   node('p',f,title(p));
+   if(p.platform==='instagram'&&!p.publishedAt)field(f,'publishedAt','Geplaatst op (lokale tijd, indien bekend)','datetime-local');
+  }else{
    const g=grid(f);
-   platform=field(g,'platform','Platform',['tiktok','youtube']);platform.value=selectedPlatform;
-   const id=field(g,'video','Videolink of ID','text',true);
+   platform=field(g,'platform','Platform',['tiktok','youtube','instagram']);platform.value=selectedPlatform;
+   id=field(g,'video','Videolink of ID','text',true);
    clip=field(g,'clipId','Gepubliceerde export',[['','Zonder export · alleen cijfers'],...exportOptions(data)]);
    const name=field(g,'postTitle','Naam in Clipverse');
    const creator=field(g,'postCreator','Maker van de bron (optioneel)');
@@ -176,47 +198,78 @@
     name.value=existing.title||'';
     if(data.clips.some(c=>c.stamp&&c.clipId===existing.clipId&&c.revision===existing.revision))clip.value=existing.clipId;
    }
-   field(g,'publishedAt','Geplaatst op (lokale tijd)','datetime-local',true);
+   const publication=field(g,'publishedAt','Geplaatst op (lokale tijd)','datetime-local',true);
    const sourceFields=storyFields(f);
-   const help=node('p',f,'Je kunt de juiste montage later koppelen. Tot die tijd gebruikt Clipverse deze metingen alleen om bereik te volgen.');
+   const help=node('p',f);
    clip.onchange=()=>{
-    name.parentElement.hidden=creator.parentElement.hidden=help.hidden=!!clip.value;
+    const reel=platform.value==='instagram';
+    publication.required=!!clip.value||!reel;
+    help.textContent=reel?(clip.value?'Vul de exacte plaatsingstijd in om de export te koppelen.':'Plaatsingstijd onbekend? Laat die leeg. Je kunt de tijd en de export later toevoegen.'):
+     'Je kunt de juiste montage later koppelen. Tot die tijd gebruikt Clipverse deze metingen alleen om bereik te volgen.';
+    name.parentElement.hidden=creator.parentElement.hidden=!!clip.value;
+    help.hidden=!!clip.value&&!reel;
     creator.disabled=!!clip.value;
     sourceFields.hidden=!clip.value;
    };
-   clip.onchange();
   }
   const main=grid(f);
   const at=field(main,'at','Gemeten op (lokale tijd)','datetime-local',true);
-  at.value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,19);
-  field(main,'source','Bron van meting','text',true).placeholder='Bijv. Studio';
+  const now=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,19);
+  let editedTime=false;
+  at.oninput=()=>{editedTime=true};
+  const source=field(main,'source','Bron van meting','text',true);
   field(main,'visibility','Zichtbaarheid',['unknown','public','private','processing']);
   field(main,'eligibility','Aanbevelingen',['unknown','noNotice','eligible','restricted']).onchange=e=>{if(e.target.value==='restricted')notice.open=true};
   field(main,'views',metrics.views,'number').step='1';
-  field(main,'watch','Gemiddelde kijktijd (s)','number');
+  const watch=field(main,'watch','Gemiddelde kijktijd (s)','number');
   const hint=node('p',f);
   const specific=grid(f);
+  function hide(el,hidden){
+   el.disabled=el.parentElement.hidden=hidden;
+  }
   function fields(){
    specific.replaceChildren();
-   const yt=(p?.platform||platform.value)==='youtube';
-   hint.textContent=yt?'Neem cijfers van één Short over voor dezelfde periode. Laat ontbrekende cijfers leeg. Gebruik bij Getoond alleen “Shown in feed”, geen miniatuurvertoningen. Gebruik de verkeersbron Shorts-feed voor de twee cijfers uit die feed.':'Vul cijfers sinds publicatie in. Laat ontbrekende cijfers leeg.';
-   if(yt){
-    field(specific,'recognition','Herkend als Short?',Object.entries(recognition));
+   const target=p?.platform||platform.value,yt=target==='youtube',reel=target==='instagram';
+   if(clip)clip.onchange();
+   if(!editedTime)at.value=reel?'':now;
+   if(id)id.placeholder=reel?'Reel-link of code':'';
+   source.placeholder=reel?'Bijv. openbare teller op de Reel':'Bijv. Studio';
+   verification.replaceChildren();
+   field(verification,'checked',reel?'Tellers en correcties gecontroleerd':'Organisch bereik en tellers gecontroleerd','checkbox');
+   hint.textContent=yt?'Neem cijfers van één Short over voor dezelfde periode. Laat ontbrekende cijfers leeg. Gebruik bij Getoond alleen “Shown in feed”, geen miniatuurvertoningen. Gebruik de verkeersbron Shorts-feed voor de twee cijfers uit die feed.':reel?
+    'Neem alleen cijfers van deze Reel uit dezelfde periode over. Kies Openbare teller als je geen statistieken hebt. Laat onbekende cijfers leeg.':'Vul cijfers sinds publicatie in. Laat ontbrekende cijfers leeg.';
+   const insights=[];
+   function toggleInsights(hidden){
+    for(const el of [watch,...insights,...retentionFields,...followerFields])hide(el,hidden);
+    retention.hidden=hidden;
+   }
+   if(yt)field(specific,'recognition','Herkend als Short?',Object.entries(recognition));
+   if(yt||reel){
     const report=field(specific,'period','Meetperiode',Object.entries(periods));
-    const end=field(specific,'periodEnd','Laatste dag in Studio','date');
-    end.parentElement.hidden=true;
+    const end=field(specific,'periodEnd','Laatste dag van de periode','date');
+    if(reel){
+     report.value='item';
+     field(specific,'promotion','Betaalde promotie',Object.entries(promotions));
+     for(const [key,name] of Object.entries(reelMetrics)){
+      const el=field(specific,key,name,'number');
+      if(key!=='watchTotal')el.step='1';
+      insights.push(el);
+     }
+    }
     report.onchange=()=>{
      end.required=['7d','28d'].includes(report.value);
-     end.parentElement.hidden=!end.required;
+     hide(end,!end.required);
+     toggleInsights(reel&&report.value==='item');
     };
-   }
+    report.onchange();
+   }else toggleInsights(false);
+   if(reel)return;
    if(!yt)field(specific,'quickCheck','Controle vóór plaatsing in TikTok',Object.entries(quickChecks));
    for(const key of (yt?['shown','feedViews','feedShare','engaged','feedEngaged','stayed','viewed']:['completion','forYou'])){
     const el=field(specific,key,metrics[key],'number');
     if(['shown','feedViews','engaged','feedEngaged'].includes(key))el.step='1';
    }
   }
-  fields();if(platform)platform.onchange=fields;
   const notice=fold(f,'Melding en bezwaar');
   const ng=grid(notice);
   field(ng,'scope','Geldt voor',['unknown','post','account']);
@@ -227,27 +280,33 @@
   field(ng,'reference','Bewijsreferentie');
   field(notice,'notice','Letterlijke melding','textarea');
   const retention=fold(f,'Retentie en verkeersbron');
-  field(retention,'traffic','Verkeersbron');
-  field(retention,'drop','Kijkers haken af op (s)','number');
-  field(retention,'points','Retentie per regel in seconden en procenten, gescheiden door een spatie','textarea').placeholder='1 84\n3 62\n12 41';
-  const actionsBox=fold(f,'Organische interacties');
-  node('p',actionsBox,'Laat onbekende cijfers leeg. Vul 0 in als je hebt gecontroleerd dat er geen eigen acties of acties van vrienden zijn.');
+  const retentionFields=[field(retention,'traffic','Verkeersbron'),field(retention,'drop','Kijkers haken af op (s)','number')];
+  const points=field(retention,'points','Retentie per regel in seconden en procenten, gescheiden door een spatie','textarea');
+  points.placeholder='1 84\n3 62\n12 41';
+  retentionFields.push(points);
+  const actionsBox=fold(f,'Interacties en correcties');
+  node('p',actionsBox,'Laat onbekende cijfers leeg. Vul bij eigen acties alleen 0 in als je hebt gecontroleerd dat jij en je bekenden niets hebben gedaan.');
+  const followerFields=[];
   for(const [k,l] of Object.entries(actions)){
    const row=grid(actionsBox);
-   field(row,k,l+' totaal','number').step='1';
-   field(row,'omit_'+k,'Waarvan zelf of vrienden','number').step='1';
+   const total=field(row,k,actionTotal(k),'number');
+   const omit=field(row,'omit_'+k,'Waarvan jij of bekenden','number');
+   omit.setAttribute('aria-label',l+' van jou of bekenden');
+   total.step=omit.step='1';
+   if(k==='followers')followerFields.push(total,omit);
   }
-  field(f,'checked','Organisch bereik en tellers gecontroleerd','checkbox');
+  const verification=node('div',f);
+  fields();if(platform)platform.onchange=fields;
   node('p',f,'Alleen lokaal. Deze meting verandert je publicatie niet.');
   submit(d,f,'snapshot',input=>{
    const selected=p||data.clips.find(c=>c.clipId===clip.value);
-   const retention=input.points.trim()?input.points.trim().split(/\r?\n/).map(line=>{
+   const retention=input.points?.trim()?input.points.trim().split(/\r?\n/).map(line=>{
     const a=line.trim().replaceAll(',','.').split(/\s+/).map(Number);
     if(a.length!==2||!a.every(Number.isFinite))throw Error('Gebruik per regel één seconde en één percentage.');
     return {sec:a[0],percent:a[1]};
    }):[];
    const excluded=Object.fromEntries(Object.keys(actions).map(k=>[k,input['omit_'+k]]));
-   return {...input,platform:p?.platform||input.platform,video:p?.video||videoId(input.video,input.platform),postId:p?.id,withoutExport:!selected,revision:selected?.revision,stamp:selected?.stamp,retention,excluded};
+   return {...input,platform:p?.platform||input.platform,video:p?.video||videoId(input.video,input.platform),postId:p?.id,withoutExport:!selected||selected.withoutExport===true,revision:selected?.revision,stamp:selected?.stamp,retention,excluded};
   });
  }
  function retentionGraph(parent,points){
@@ -259,25 +318,37 @@
   line.setAttribute('points',points.map(p=>(4+312*p.sec/points.at(-1).sec)+','+(88-84*p.percent/max)).join(' '));
   svg.append(line);parent.append(svg);
  }
+ const age=s=>s.age==null?'—':s.age<1?fmt(s.age*60)+' min':fmt(s.age)+' uur';
+ const reelViews=s=>fmt(s.views)+(s.views===1?' weergave':' weergaven');
+ const reelAge=s=>s.age==null?'Plaatsingstijd onbekend':'Gemeten na '+age(s);
  function timeline(parent,p){
+  const yt=p.platform==='youtube',reel=p.platform==='instagram';
   node('p',parent,[p.creator,p.topic,p.format,p.slot,p.variant,p.seconds?fmt(p.seconds)+' s':'','Geplaatst '+date(p.publishedAt),p.firstFrame,p.firstLine].filter(Boolean).join(' · '));
-  node('p',parent,'Weergaven rond de meetmomenten · '+p.checkpoints.map(({h,views})=>(h===168?'7 d':h+' u')+' → '+fmt(views)).join(' · '));
+  if(!reel||p.checkpoints.some(r=>r.views!=null))node('p',parent,'Weergaven rond de meetmomenten · '+p.checkpoints.map(({h,views})=>(h===168?'7 d':h+' u')+' → '+fmt(views)).join(' · '));
   if(p.inconsistent)node('p',parent,'Weergaven zijn gedaald. Controleer de tellers. Deze reeks telt niet mee.','evAlert');
-  const yt=p.platform==='youtube';
   for(const s of [...p.snapshots].reverse()){
-   const box=fold(parent,date(s.at)+' · '+period(s)+' · '+fmt(s.age)+' uur oud · '+fmt(s.views)+' views'+(s.velocity!=null?' · '+fmt(s.velocity)+' per uur':''));
+   const description=reel?reelAge(s)+' · '+reelViews(s):fmt(s.age)+' uur oud · '+fmt(s.views)+' views';
+   const box=fold(parent,date(s.at)+' · '+period(s)+' · '+description+(s.velocity!=null?' · '+fmt(s.velocity)+' per uur':''));
    box.open=s===p.snapshots.at(-1);
    node('p',box,s.guidance,'evAdvice');
    if(yt)node('p',box,'Herkend als Short · '+recognition[s.recognition||'unknown']+(s.period&&s.period!=='lifetime'?' · Buiten groei en vergelijking sinds publicatie':''));
-   node('p',box,[s.source,s.traffic,labels[s.visibility],labels[s.eligibility],labels[s.scope],'Bezwaar '+labels[s.appeal],s.notice,s.reference].filter(Boolean).join(' · '));
-   if(!yt&&s.quickCheck&&s.quickCheck!=='unknown')node('p',box,'Controle vóór plaatsing · '+quickChecks[s.quickCheck]);
+   if(reel){
+    node('p',box,[s.source,s.traffic,'Zichtbaarheid · '+labels[s.visibility],'Aanbevelingen · '+labels[s.eligibility],'Promotie · '+promotions[s.promotion||'unknown']].filter(Boolean).join(' · '));
+    if(s.notice||s.reference||s.appeal!=='unknown')node('p',box,[labels[s.scope],'Bezwaar · '+labels[s.appeal],s.notice,s.reference].filter(Boolean).join(' · '));
+   }else node('p',box,[s.source,s.traffic,labels[s.visibility],labels[s.eligibility],labels[s.scope],'Bezwaar '+labels[s.appeal],s.notice,s.reference].filter(Boolean).join(' · '));
+   if(p.platform==='tiktok'&&s.quickCheck&&s.quickCheck!=='unknown')node('p',box,'Controle vóór plaatsing · '+quickChecks[s.quickCheck]);
    if(s.firstObserved||s.effectiveAt||s.decisionAt)node('p',box,'Eerst gezien '+date(s.firstObserved)+' · Geldig vanaf '+date(s.effectiveAt)+' · Besluit '+date(s.decisionAt));
    const results=node('dl',box,null,'evResults');
-   for(const k of (yt?['views','shown','feedViews','feedShare','engaged','feedEngaged','stayed','viewed','watch']:['views','forYou','watch','completion'])){
-    node('dt',results,metrics[k]);
+   const keys=reel?['views',...Object.keys(reelMetrics),'watch']:yt?['views','shown','feedViews','feedShare','engaged','feedEngaged','stayed','viewed','watch']:['views','forYou','watch','completion'];
+   for(const k of keys){
+    node('dt',results,reel&&k==='watch'?'Gemiddelde kijktijd (s)':reelMetrics[k]||metrics[k]);
     node('dd',results,fmt(s[k]));
    }
-   for(const [k,l] of Object.entries(actions))if(s[k]!=null)node('p',box,l+' '+s[k]+' · uitgesloten '+fmt(s.excluded[k])+' · organisch '+fmt(s.organic[k])+' · per 1.000 views '+fmt(s.rates[k]));
+   for(const k of Object.keys(actions))if(s[k]!=null){
+    const net=reel?s.adjusted?.[k]:s.organic[k];
+    node('p',box,actionTotal(k)+' '+fmt(s[k])+' · uitgesloten '+fmt(s.excluded[k])+' · na correctie '+fmt(net)+' · per 1.000 weergaven '+fmt(s.rates[k]));
+   }
+   if(reel)node('small',box,'Een streepje betekent onbekend. Correcties trekken alleen gemelde acties van jou en bekenden af.');
    retentionGraph(box,s.retention);
    if(s.retention.length)node('p',box,s.retention.map(r=>fmt(r.sec)+' s → '+fmt(r.percent)+'%').join(' · '));
    const markers={setup:'Aanloop',reveal:'Onthulling',reaction:'Reactie',drop:'Uitval'};
@@ -332,8 +403,15 @@
   timeline(d,p);
  }
  function feature(box,data,p,archived){
-  const yt=selectedPlatform==='youtube';
+  const yt=selectedPlatform==='youtube',reel=selectedPlatform==='instagram';
   if(!p){
+   if(reel){
+    node('span',box,'Instagram Reels · Handmatige meting','evEyebrow');
+    node('h2',box,'Welke Reel wil je volgen?');
+    node('p',box,'Plak de Reel-link en vul de cijfers in die je kunt zien. De openbare teller volstaat. Clipverse bewaart de meting lokaal en maakt geen verbinding met Instagram.');
+    button(box,'Reel registreren',()=>measurement(data)).className='evPrimary';
+    return;
+   }
    const sample=archived.find(r=>r.video&&Number.isFinite(r.studio?.ret?.[3])&&Number.isFinite(r.studio?.ret?.[10]));
    node('span',box,labels[selectedPlatform]+'  /  '+(sample?'Losse meting':'Aan de slag'),'evEyebrow');
    if(sample){
@@ -353,7 +431,10 @@
   if(p.restricted&&!p.incident)node('span',intro,'Beperking of bezwaar gemeld','evAlert');
   node('h2',box,p.title);
   const early=s.retention.find(v=>v.sec===3)?.percent;
-  stats(box,[['Weergaven',fmt(s.views)],...(yt?[['Getoond in feed',fmt(s.shown)],['Uit feed',fmt(s.feedViews)],['Bleef kijken',percent(s.stayed)]]:[early==null?['Gem. kijktijd',s.watch!=null?fmt(s.watch)+' s':'—']:['Na 3 s',percent(early)],['Uitgekeken',percent(s.completion)],['Nieuwe volgers',fmt(s.followers)]])]);
+  if(reel){
+   stats(box,[['Weergaven',fmt(s.views)],['Gemeten na',age(s)],['Bereikte accounts',fmt(s.reach)],['Gem. kijktijd',s.watch==null?'—':fmt(s.watch)+' s']]);
+   if(s.promotion==='boosted')node('p',box,promotions.boosted,'evAlert');
+  }else stats(box,[['Weergaven',fmt(s.views)],...(yt?[['Getoond in feed',fmt(s.shown)],['Uit feed',fmt(s.feedViews)],['Bleef kijken',percent(s.stayed)]]:[early==null?['Gem. kijktijd',s.watch!=null?fmt(s.watch)+' s':'—']:['Na 3 s',percent(early)],['Uitgekeken',percent(s.completion)],['Nieuwe volgers',fmt(s.followers)]])]);
   if(yt){
    const depth=node('div',box,null,'evDepth');
    for(const [name,value] of [...(s.feedShare!=null?[['Aandeel uit feed',percent(s.feedShare)]]:[]),['Betrokken weergaven',fmt(s.engaged)],['Gemiddeld bekeken',percent(s.viewed)],['Kijktijd',s.watch!=null?fmt(s.watch)+' s':'—']]){
@@ -361,12 +442,15 @@
    }
   }
   if(!yt){
-   const depth=node('div',box,null,'evDepth');
    const totals=[['Likes',s.likes],['Reacties',s.comments],['Gedeeld',s.shares],['Opgeslagen',s.saves]];
+   if(reel)totals.push(['Nieuwe volgers via Reel',s.followers]);
+   const depth=!reel||totals.some(([,n])=>n!=null)?node('div',box,null,'evDepth'):null;
    for(const [name,value] of totals){
+    if(reel&&value==null)continue;
     const row=node('div',depth);node('span',row,name);node('b',row,fmt(value));
    }
-   if(s.excluded?.shares>0)node('small',box,'Gedeeld door anderen · '+fmt(s.organic.shares)+' na aftrek van '+fmt(s.excluded.shares)+' eigen of bekende acties.');
+   if(reel&&s.shares!=null)node('small',box,s.adjusted?.shares==null?'Bij ‘Gedeeld’ kunnen ook acties van jou of bekenden meetellen.':'Gedeeld na correctie · '+fmt(s.adjusted.shares)+' (door jou of bekenden gedeeld · '+fmt(s.excluded.shares)+')');
+   if(!reel&&s.excluded?.shares>0)node('small',box,'Gedeeld door anderen · '+fmt(s.organic.shares)+' na aftrek van '+fmt(s.excluded.shares)+' eigen of bekende acties.');
   }
   noticeCard(box,p,s);
   if(s.retention.length>=2){
@@ -383,7 +467,7 @@
    else node('p',box,'Uitval gemeld op '+fmt(s.drop)+' s. '+(p.withoutExport?'Koppel de export om dit terug te kijken.':'Deze exportversie is niet meer beschikbaar.'));
   }
   if(!replay.children.length)replay.remove();
-  node('small',box,yt?'Een streepje betekent onbekend. Feedweergaven en vertoningen worden apart gemeten.':'Totalen uit de meting. Een streepje betekent onbekend.');
+  node('small',box,reel?'Een streepje betekent onbekend. Weergaven en bereikte accounts zijn aparte cijfers.':yt?'Een streepje betekent onbekend. Feedweergaven en vertoningen worden apart gemeten.':'Totalen uit de meting. Een streepje betekent onbekend.');
  }
  function noticeCard(box,p,s){
   if(p.platform!=='tiktok'||!p.incident)return;
@@ -488,9 +572,10 @@
  }
  function draw(root,data,goals,summary,focus){
   root.replaceChildren();
-  const platform=selectedPlatform;
+  const platform=selectedPlatform,reel=platform==='instagram';
+  root.className='cvEvidence'+(reel?' evReels':'');
   const posts=data.posts.filter(p=>p.platform===platform).sort((a,b)=>b.snapshots.at(-1).at.localeCompare(a.snapshots.at(-1).at));
-  const rows=(goals||data.growth.map(r=>({...r,followers:null,studio:{ret:{3:r.ret3,10:r.ret10}}}))).filter(r=>r.platform===platform);
+  const rows=reel?[]:(goals||data.growth.map(r=>({...r,followers:null,studio:{ret:{3:r.ret3,10:r.ret10}}}))).filter(r=>r.platform===platform);
   const edit=r=>window.cvGoals.form(platform,r,{dialog,node,field,grid},()=>mount(host));
   const current=posts.find(p=>p.id===selectedPost)||posts[0];
   const linkable=data.clips.some(c=>c.stamp);
@@ -498,6 +583,7 @@
   const columns=node('div',root,null,'evColumns');
   const hero=node('div',columns,null,'evHero'+(!current?' evStart':''));
   feature(hero,data,current,rows);
+  if(reel&&!current)return;
   const rail=node('div',columns,null,'evRail');
   if(current){
    const next=node('div',rail,null,'evNext');
@@ -509,22 +595,26 @@
    if(current.withoutExport&&linkable)button(tools,'Export koppelen',()=>attach(data,current)).className='evText';
    hero.querySelector('h2').tabIndex=-1;
   }
-  const aside=node('div',rail,null,'evGoals');
-  node('h2',aside,'Jouw doelen');
-  if(!goals)node('p',aside,'Losse doelmetingen konden niet worden geladen.');
-  window.cvGoals?.goals(aside,platform,rows,posts,node);
-  button(aside,'Doelmeting toevoegen',()=>edit()).className='evText';
-  const tabs=node('div',root,null,'evTabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Soort resultaten');
+  if(!reel){
+   const aside=node('div',rail,null,'evGoals');
+   node('h2',aside,'Jouw doelen');
+   if(!goals)node('p',aside,'Losse doelmetingen konden niet worden geladen.');
+   window.cvGoals?.goals(aside,platform,rows,posts,node);
+   button(aside,'Doelmeting toevoegen',()=>edit()).className='evText';
+  }
+  const tabs=reel?null:node('div',root,null,'evTabs');
+  tabs?.setAttribute('role','group');tabs?.setAttribute('aria-label','Soort resultaten');
   const content=node('div',root,null,'evContent');
   const sections=['Publicaties','Vergelijken','Beoordelingen','Archief'];
   function show(){
    content.replaceChildren();
-   for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.textContent===selectedSection));
-   if(selectedSection==='Vergelijken')return comparison(content,data.cohorts.filter(g=>g.fields[0]===platform),data.shortsReach);
-   if(selectedSection==='Archief')return archive(content,data,rows,summary,edit);
-   if(selectedSection==='Beoordelingen'){
+   const section=reel?'Publicaties':selectedSection;
+   for(const b of tabs?.children||[])b.setAttribute('aria-pressed',String(b.textContent===section));
+   if(section==='Vergelijken')return comparison(content,data.cohorts.filter(g=>g.fields[0]===platform),data.shortsReach);
+   if(section==='Archief')return archive(content,data,rows,summary,edit);
+   if(section==='Beoordelingen'){
     node('h2',content,'Jouw beoordelingen');
-    node('p',content,'Je oordeel over het verhaal en de montage geldt voor de clip zelf, op beide platforms.');
+    node('p',content,'Je oordeel over het verhaal en de montage geldt voor de clip zelf.');
     if(data.clips.length){
      const picker=field(content,'reviewClip','Clipversie',data.clips.map(c=>[c.clipId,title(c)+' · '+date(c.created)]));
      button(content,'Clip beoordelen',()=>review(picker.value));
@@ -539,8 +629,9 @@
     return;
    }
    const head=node('div',content,null,'evBar');
-   node('h2',head,'Gekoppelde publicaties');
-   button(head,'Publicatie koppelen',()=>measurement(data));
+   node('h2',head,reel?'Jouw Reels':'Gekoppelde publicaties');
+   button(head,reel?'Reel registreren':'Publicatie koppelen',()=>measurement(data));
+   if(reel)node('p',content,(posts.length===1?'1 handmatig gemeten Reel':posts.length+' handmatig gemeten Reels')+'. De metingen sturen de clipkeuze niet.');
    for(const p of posts){
     const s=p.snapshots.at(-1);
     const line=node('div',content,null,'evPost');
@@ -549,13 +640,14 @@
      root.scrollIntoView({block:'start'});root.querySelector('.evHero h2').focus({preventScroll:true});
     });
     choose.setAttribute('aria-pressed',String(p===current));
-    node('small',choose,version(p)+' · '+brief(s.at)+' · '+period(s));
-    node('span',line,fmt(s.views)+' views');
-    node('span',line,p.incident?.label||(p.restricted?'Controleer melding':labels[s.eligibility]),p.restricted?'evAlert':'');
+    node('small',choose,reel?period(s)+' · '+brief(s.at)+' · '+reelAge(s):version(p)+' · '+brief(s.at)+' · '+period(s));
+    node('span',line,reel?reelViews(s):fmt(s.views)+' views');
+    const status=reel?(s.reach==null?'Bereik onbekend':fmt(s.reach)+(s.reach===1?' account bereikt':' accounts bereikt')):labels[s.eligibility];
+    node('span',line,p.incident?.label||(p.restricted?'Controleer melding':status),p.restricted?'evAlert':'');
     button(line,'Meetgeschiedenis',()=>detail(data,p));
    }
   }
-  for(const section of sections)button(tabs,section,()=>{selectedSection=section;show()});
+  if(tabs)for(const section of sections)button(tabs,section,()=>{selectedSection=section;show()});
   show();
  }
  async function mount(container,focus){
@@ -563,7 +655,9 @@
   const root=document.createElement('div');root.className='cvEvidence';container.replaceChildren(root);
   node('p',root,'Metingen ophalen…').setAttribute('role','status');
   try{
-   const [data,goals,legacy]=await Promise.all([api('/api/evidence'),window.cvGoals?api('/api/goals').catch(()=>null):null,window.cvGoals?api('/api/learning').catch(()=>null):null]);
+   const loadLegacy=window.cvGoals&&selectedPlatform!=='instagram';
+   const [data,goals,legacy]=await Promise.all([api('/api/evidence'),loadLegacy?api('/api/goals').catch(()=>null):null,loadLegacy?api('/api/learning').catch(()=>null):null]);
+   if(root.isConnected===false)return;
    const saved=data.posts.find(p=>p.id===focus);
    if(saved){selectedPlatform=saved.platform;selectedPost=focus;selectedSection='Publicaties'}
    const switcher=document.getElementById?.('evPlatforms');
@@ -574,7 +668,9 @@
     draw(root,data,goals,legacy?.engagement,focus);
    };
    if(switcher)for(const b of switcher.children)b.onclick=()=>{
-    selectedPlatform=b.value;selectedPost='';focus=null;refresh();
+    selectedPlatform=b.value;selectedPost='';focus=null;
+    if(window.cvGoals&&!loadLegacy&&selectedPlatform!=='instagram')return mount(container);
+    refresh();
    };
    refresh();
   }catch(err){root.replaceChildren();node('p',root,err.message);button(root,'Probeer opnieuw',()=>mount(container))}

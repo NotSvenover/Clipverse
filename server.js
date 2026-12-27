@@ -514,7 +514,7 @@ async function analyze(job,source,options,signal){
      const voiceRepair=includeStories&&options.asr&&options.preset==='viral-streamer'&&
       workSettings().mode!=='eco'&&(options.fastLive||['compact','story','auto'].includes(options.range));
      const cache=!source.liveWindow&&await require('./lib/window-cache').open(source,{
-      stride,span,faces:useFaces,language:options.language,threads:workSettings().cpuThreads,wordTiming:()=>parakeet.timing(options.language,wordTimestamps),voiceRepair
+      stride,span,faces:useFaces,faceModel:faces.model,language:options.language,threads:workSettings().cpuThreads,wordTiming:()=>parakeet.timing(options.language,wordTimestamps),voiceRepair
      });
      let visualReuse=0,speechReuse=0,transcriptUntil=Infinity;
      const readingAt=start=>positions.track(job,'Beeld en audio',start);

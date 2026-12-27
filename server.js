@@ -565,12 +565,15 @@ async function analyze(job,source,options,signal){
      else await reading;
      let levels=[],segments=[],pulses=[],laughs=[],speechSamples;
      const voices=voiceRepair?[]:null;
+     const reviewSequence=includeStories&&options.asr&&options.selection==='auto'&&options.range==='story'&&
+      !options.fastLive&&options.language!=='nl';
+     const sound=reviewSequence&&!source.liveWindow?[]:null;
      if(source.media.audio){
       const audio=await media.run([...input,'-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
       const features=media.audioFeatures(audio.data);levels=features.levels;pulses=intelligence.bursts(features.samples);
       if(options.preset==='viral-streamer'&&(options.fastLive||options.humorOnly||['compact','story','auto'].includes(options.range))){
        speechSamples=features.samples;
-       try{laughs=await require('./lib/laughter').scan(features.samples,signal,voices)}
+       try{laughs=await require('./lib/laughter').scan(features.samples,signal,voices,sound)}
        catch{signal.throwIfAborted();if(voices)voices.length=0;warnings.push('Lachdetectie mislukt. Selectie gebruikt de overige signalen.')}
       }
       if(options.asr&&levels.some(level=>level>.001)){
@@ -745,7 +748,7 @@ async function analyze(job,source,options,signal){
        })):[];
       const audience=sourceSignals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))||[];
       const arcs=options.language==='nl'?[]:narrative.scan(usable,length,{motion:visuals,audience,laughs:laughs||[],offset,levels,trace,
-       sequenceRows:options.asr&&options.selection==='auto'&&options.range==='story'&&!options.fastLive?segments:undefined,
+       sequenceRows:reviewSequence?segments:undefined,reactions:sound?.length?{sound,frames:frames.data}:undefined,
        openEnd:source.liveWindow?!source.liveWindow.final:offset+length<source.media.duration});
       const extra=(options.storyMix?require('./lib/interest').detect(usable,length,{motion:visuals,audience,trace}):[])
        .concat(!source.liveWindow&&!anchor&&options.asr&&options.selection==='auto'&&options.language!=='nl'&&options.range==='story'?

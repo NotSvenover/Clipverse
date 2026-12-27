@@ -1,0 +1,145 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {index}=require('../lib/conversation-edges');
+const {scan}=require('../lib/narrative');
+const {tracker}=require('../lib/selection-trace');
+function line(start,text,d=1.6){
+ const tokens=text.split(' '),step=d/tokens.length;
+ return {text,start,end:start+d,timing:'aligned',language:'en',quality:.96,
+  words:tokens.map((text,i)=>({text,start:start+i*step,end:start+(i+.85)*step}))};
+}
+function sample(){
+ return ['The first one is velvet.','Yeah, what’s the other?','It is denim.','Oh my, that changes everything!',
+  'The prize is already gone.','Why would I ever do that?','Wait, what’s so funny?',
+  'I think you are finally','exhausted.','Yeah, I am exhausted.','A stranger joined us.'].map((t,i)=>line(i*2,t));
+}
+const byPeak=(rows,opts={})=>scan(rows,25,{sequenceRows:rows,...opts}).find(p=>p.peak===4);
+const tail=rows=>index(rows,()=>false).answer(rows,5,rows.length-1);
+const prior=rows=>index(rows,()=>false).origin(rows,1);
+
+test('the first option and the confirmed explanation remain in the measured clip',()=>{
+ const rows=sample(),copy=structuredClone(rows);
+ const p=byPeak(rows,{offset:180});
+ assert.ok(p);
+ assert.equal(p.start,0);
+ assert.ok(Math.abs(p.end-19.9)<1e-6);
+ assert.equal(p.viewerEvidence.context,rows[0].text);
+ assert.equal(p.viewerEvidence.curiosity,rows[1].text);
+ assert.equal(p.replyEvidence,rows[9].text);
+ assert.equal(p.narrative.leadLimit,0);
+ assert.deepEqual(p.narrative.dependencies,{priorChoice:true,reply:true});
+ for(const [role,onset] of [['lead',0],['setup',2],['turn',4],['response',6],['callback',14],['closing',18]]){
+  assert.ok(p.narrative.beats.some(b=>b.role===role&&b.start===onset+180),role);
+ }
+ assert.equal(p.checkBeforeUse,true);
+ assert.deepEqual(rows,copy);
+});
+test('a summary without original timings never forces new edges in preview or humor mode',()=>{
+ const p=byPeak(sample(),{sequenceRows:undefined});
+ assert.ok(p.start>1.5&&p.end<12.1);
+ assert.equal(p.narrative.dependencies,undefined);
+});
+test('an unresolved other requires a new lead and a trace reason with no raw speech',()=>{
+ const rows=sample(),job={};rows[0]=line(0,'The package is waiting.');
+ assert.equal(byPeak(rows,{trace:tracker(job)}),undefined);
+ assert.ok(job.selectionTrace.events.some(e=>e.reason==='missing_context'&&e.status==='deferred'));
+ assert.doesNotMatch(JSON.stringify(job.selectionTrace),/waiting|velvet|denim|other/);
+ assert.equal(byPeak(rows.slice(1)),undefined);
+ for(const s of ['One is that.','The first is mine.','The first one is it.','One is the other.']){
+  const lines=sample();lines[0]=line(0,s);assert.equal(prior(lines),-1,s);
+ }
+});
+test('an explicit option in a different topic, an unsafe turn or a guessed word cannot establish context',()=>{
+ for(const delta of [{manual:true},{sensitive:true},{loopAdjusted:true},{blocked:true},{repetitionDetected:true},{timing:'estimated'},
+  {sparse:true},{uncertainSpeech:true},{language:'nl'},{quality:.72},{quality:NaN},{chapterEnd:true},{privacyReview:true}]){
+  const rows=sample();Object.assign(rows[0],delta);assert.equal(prior(rows),-1,JSON.stringify(delta));
+ }
+ const rows=sample();rows[0].words[1].estimated=true;
+ assert.equal(prior(rows),-1);
+ rows[0]=line(0,'Next round, one is scarlet.');assert.equal(prior(rows),-1);
+ rows[0]=line(0,'One is scarlet.',.4);assert.equal(prior(rows),-1);
+ rows[0]=line(0,'The first one is velvet.');
+ rows[1].chapterStart=true;assert.equal(prior(rows),-1);
+});
+test('a filtered-out row in the raw clock is never bridged, even when it lasts less than a second',()=>{
+ const rows=sample(),hidden={...line(1.7,'Details.',.2),sensitive:true};
+ assert.equal(byPeak(rows,{sequenceRows:[...rows,hidden]}),undefined);
+ const p=byPeak(rows,{sequenceRows:[...rows,{...line(17.65,'Details.',.2),blocked:true}]});
+ assert.equal(p.narrative.dependencies.reply,false);
+ assert.ok(p.end<=12);
+});
+test('confirmation and contradiction are both valid replies, without inferring which occurred',()=>{
+ const rows=sample();
+ rows[7]=line(14,'You look furious.');rows[7].speaker='a';
+ rows[8]=line(16,'No, I am not furious.');rows[8].speaker='b';
+ assert.deepEqual(tail(rows),{last:8,answer:7});
+ rows[8].speaker='a';assert.equal(tail(rows),undefined);
+ rows[8]=line(16,'No, I feel fantastic.');assert.equal(tail(rows),undefined);
+ rows[8]=line(16,'I feel furious?');assert.equal(tail(rows),undefined);
+ rows[8]=line(16,'I feel furious, but');assert.equal(tail(rows),undefined);
+});
+test('a distinct new question, a mere echo, an unrelated answer and a partial reply cannot extend the cut',()=>{
+ for(const [index,text] of [[6,'What about tomorrow?'],[7,'I think we might be'],[8,'just going right.'],
+  [9,'Exhausted.'],[9,'I am going right now.'],[9,'I am really very tired.']]){
+  const rows=sample();rows[index]=line(index*2,text);assert.equal(tail(rows),undefined,text);
+ }
+ const rows=sample();assert.equal(tail(rows.slice(0,9)),undefined);
+ assert.equal(index(rows,()=>false).answer(rows,5,8),undefined);
+ rows[5]=line(10,'An ordinary closing statement.');assert.equal(tail(rows),undefined);
+});
+test('no change crosses a chapter, a topic switch, an omitted word or a protected interval',()=>{
+ for(const j of [5,6,7,8,9]){
+  for(const key of ['privacyReview','blocked','manual','sensitive','uncertainSpeech']){
+   const rows=sample();rows[j][key]=true;assert.equal(tail(rows),undefined);
+  }
+  const lines=sample();lines[j].words[0].manual=true;assert.equal(tail(lines),undefined);
+  assert.equal(index(sample(),r=>r.start===j*2).answer(sample(),5,10),undefined);
+ }
+ for(const i of [6,7,8,9]){
+  const rows=sample();rows[i].chapterStart=true;assert.equal(tail(rows),undefined);
+ }
+ const rows=sample();rows[7]=line(14,'By the way, you are finally');assert.equal(tail(rows),undefined);
+ rows[7]=line(14,'I think you are finally');rows[8].words[0].start+=3;assert.equal(tail(rows),undefined);
+});
+test('a reply may directly answer the closing question and does not need a bridge question',()=>{
+ const rows=sample();rows[6]=line(12,'You are nervous.');rows[7]=line(14,'I was nervous!');
+ assert.deepEqual(tail(rows),{last:7,answer:6});
+ rows[7]=line(14,'I was nervous about it.',3);
+ assert.equal(tail(rows),undefined);
+});
+test('unresolved live edges are deferred until the response and hold are available',()=>{
+ const rows=sample().slice(0,10),job={};
+ assert.ok(!scan(rows,20,{openEnd:true,trace:tracker(job),sequenceRows:rows}).some(p=>p.peak===4));
+ assert.ok(job.selectionTrace.events.some(e=>e.reason==='awaiting_tail'));
+});
+
+test('a shared day or topic is not an admission of the same state',()=>{
+ for(const [claim,reply] of [
+  ['You look happy today.','I am furious today.'],
+  ['You are worried about the finals.','I am excited for the finals.'],
+  ['You sound angry.','I am exhausted because you sound angry.'],
+  ['You are probably excited.','I am probably nervous.'],
+  ['You look so ready today.','I am bro, I am confident today.']
+ ]){
+  const rows=sample();rows[6]=line(12,claim);rows[7]=line(14,reply);
+  assert.equal(tail(rows),undefined,claim+' / '+reply);
+ }
+ const rows=sample();rows[6]=line(12,'You are so shocked.');rows[7]=line(14,'I am bro, I am shocked by that.');
+ assert.deepEqual(tail(rows),{last:7,answer:6});
+});
+test('a hidden source turn can overlap multiple visible rows or be just inside the hold',()=>{
+ const rows=sample().map(r=>line(r.start+1,r.text));
+ const malformed=[null,{start:1,end:NaN}];
+ for(const input of [...malformed.map(x=>[...rows,x]),{length:1}]){
+  assert.deepEqual(scan(rows,25,{sequenceRows:input}).filter(p=>p.peak===5),[]);
+ }
+ const hidden={...line(0,'Omitted.',5),sensitive:true};
+ const quick=line(.65,'Yes.',.12);
+ const check=raw=>scan(rows,25,{sequenceRows:[...rows,...raw]}).find(p=>p.peak===5);
+ assert.equal(check([hidden,quick]),undefined);
+ const p=check([{...hidden,end:.96},{...hidden,start:20.67,end:20.9}]);
+ assert.equal(p.start,.96);
+ assert.equal(p.end,20.67);
+ assert.ok(p.narrative.dependencies.reply);
+});

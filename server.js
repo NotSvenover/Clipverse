@@ -1905,15 +1905,23 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
   // must not hold the last recording slot until somebody manually stops it.
   if(!monitor.groupRun&&!active.aborted&&['offline','waiting','reconnecting'].includes(value))restoreWatchlist();
  };
- let retry=2000, failures=0;
+ let retry=2000, failures=0,draining;
  try{
   while(!active.aborted){
-   let dir, acquired, timeline, lease, recordGaps;
+   let dir, acquired, timeline, lease, recordGaps,detached=false;
+   const closeLocal=async()=>{
+    timeline?.close();
+    if(dir&&!liveRetention.protects(dir))await removeScratch(rolling,dir);
+   };
    try{
     disk.check();
     for(const job of all('job').filter(item=>item.monitorId===monitor.id && item.status==='failed' && item.errorCode==='CLIPVERSE_STORAGE')){
      const source=get(job.sourceId,'source');
-     if(source)await processLiveJob(job,source,active);
+     if(source){
+      if(draining)await draining;
+      active.throwIfAborted();
+      await processLiveJob(job,source,active);
+     }
     }
     monitor.lastProbeAttemptAt=new Date().toISOString();
     status('connecting','Verbinding met de stream controleren.');
@@ -1971,7 +1979,9 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
      recordGaps=liveRecovery.session({monitor,meta,base,opened:sessionStartedAt,save,gaps:timeline.gaps,sourceClock:timeline.sourceClock});
      let captureEnd=base,analyzedTo=base;
      delete monitor.lastSegmentAt;
-     await ingest.capture(raw,dir,signal,6*3600,async(snapshot,start,end,final,historySeconds=0,parts,catchUp,handoff=false)=>{
+     const previousDrain=draining,disconnect=Promise.withResolvers();
+     let capacity;
+     const capture=ingest.capture(raw,dir,signal,6*3600,async(snapshot,start,end,final,historySeconds=0,parts,catchUp,handoff=false)=>{
       if(!handoff||signal.reason!==restartReason)signal.throwIfAborted();
       // Stop can be acknowledged while a restart is copying the closed segments.
       if(handoff&&monitor.status==='stopping')return;
@@ -1993,10 +2003,19 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
       if(handoff){
        // The next worker owns this queued local scan. Until it succeeds,
        // keep reporting the unanalysed seconds in the recovery journal.
-       retention.coverage(monitor,recoveryFrom,base+end,false);
+       if(!detached)retention.coverage(monitor,recoveryFrom,base+end,false);
        return;
       }
+      // Pin first so a managed restart can recover the submitted window.
+      if(previousDrain)await previousDrain;
       await processLiveJob(job,source,signal,true);
+      if(detached){
+       // An offline probe clears broadcastId while the last capture still owns its counters.
+       const current=monitor.captureId===captureId&&(!monitor.broadcastId||monitor.broadcastId===acquired);
+       if(job.status==='done')liveRecovery.complete(job,source,current?monitor:null,{get,save});
+       else if(current)retention.coverage(monitor,base+start,base+end,false);
+       return;
+      }
       retention.coverage(monitor,base+start,base+end,job.status==='done');
       recordGaps?.();
       if(job.status==='done'){
@@ -2009,14 +2028,27 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
        analyzedTo=Math.max(analyzedTo,base+end);
       }
      },size,step,{timeline,restartReason,retainSeconds:retention.target,received:lease.received,
+      disconnected(error){
+       if(!recordGaps||active.aborted||detached)return;
+       if(draining)return false;
+       // Freeze this session's clock before the next connection starts.
+       // Late completions may close analysis gaps only in their own journal.
+       recordGaps(true);
+       detached=true;
+       disconnect.resolve(error);
+      },
       recovery:fast?()=>{
-       const capacity=lease.recovery();
+       // A released network lease reports zero. The old files were already
+       // budgeted. Never enlarge that allowance or ignore a new gaming hold.
+       if(!detached)capacity=lease.recovery();
+       else if(capacity.hold!=='pressure')capacity.hold=settings.gamingMode?'gaming':settings.mode==='eco'?'eco':null;
        if(!capacity.hold&&liveLane.busy())capacity.hold='analysis';
        return capacity;
       }:undefined,
       lookback:fast?39:0,recordingDeadline:clock.signal,stride,check:disk.check,bufferSeconds:()=>fast?85:settings.bufferMinutes*60,
-      skipped(seconds){monitor.skippedSeconds+=seconds;save('monitor',monitor);},
+      skipped(seconds){if(!detached){monitor.skippedSeconds+=seconds;save('monitor',monitor);}},
       progress(buffer,end,backlog){
+      if(detached)return;
       monitor.deferredSeconds=backlog.seconds;monitor.deferredReason=backlog.hold;
       if(clock.signal.aborted&&!signal.aborted&&monitor.status==='live'&&!monitor.detail.startsWith('Opname klaar.'))status('live','Opname klaar. Laatste clips monteren.');
       if(base+end>captureEnd)monitor.lastSegmentAt=Date.now();
@@ -2027,13 +2059,23 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
        monitor.bufferUpdatedAt=Date.now();save('monitor',monitor);
       }
      }});
+     const interrupted=await Promise.race([disconnect.promise,capture.then(()=>null)]);
+     if(interrupted){
+      // One old local drain at most. Keep its abort signal and scratch owner.
+      // A replacement may record immediately but cannot run a second scan.
+      draining=capture.catch(error=>{
+       if(error!==interrupted&&!signal.aborted)console.warn('Lokale liveanalyse onderbroken',error?.code);
+      }).finally(closeLocal).catch(error=>console.warn('Lokale opnamemap',error?.code))
+       .finally(()=>{draining=undefined;});
+      throw interrupted;
+     }
      if(active.aborted)break;
      retry=2000;failures=0;
      status('reconnecting','Capturesessie afgesloten. Uitzending opnieuw controleren.');
     }
    }catch(error){
     if(active.aborted)break;
-    if(monitor.groupRun&&error.code!=='CLIPVERSE_STORAGE'){status('failed','Groepscontrole probeert dit kanaal later opnieuw.');return}
+    if(monitor.groupRun&&!detached&&error.code!=='CLIPVERSE_STORAGE'){status('failed','Groepscontrole probeert dit kanaal later opnieuw.');return}
     if(error.code==='CLIPVERSE_ACCESS'||/login|sign in|premium|subscriber|private|DRM|not available in your country|members.only/i.test(error.message)){
      monitor.enabled=false;status('failed',error.message);return;
     }
@@ -2044,17 +2086,16 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
      'Volgende poging over '+Math.ceil(retry/1000)+' seconden.');
    }finally{
     lease?.release?.();
-    timeline?.close();
     if(acquired&&broadcasts.get(acquired)===monitor.id)broadcasts.delete(acquired);
-    recordGaps?.(true);
+    if(!detached)recordGaps?.(true);
     if(signal.aborted&&(!monitor.watchlist||signal.reason!==restartReason))monitor.enabled=false;
     monitor.bufferSeconds=0;monitor.deferredSeconds=0;monitor.deferredReason=null;save('monitor',monitor);
-    if(dir&&!liveRetention.protects(dir))await removeScratch(rolling,dir);
+    if(!detached)await closeLocal();
    }
    await delay(retry,undefined,{signal:active});
   }
  }catch(error){if(!active.aborted)throw error;}
- finally{clock.close();activeLiveRecords.delete(monitor.id);}
+ finally{clock.close();await draining;activeLiveRecords.delete(monitor.id);}
  if(!monitor.watchlist||signal.reason!==restartReason)monitor.enabled=false;
  status(signal.aborted?'stopped':'done',signal.aborted?'Monitoring gestopt.':'Monitoringduur verstreken.');
 }

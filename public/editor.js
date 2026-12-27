@@ -366,12 +366,26 @@ function loadLocalDraft(id){
  }
  return available.find(item=>item.key===draftPrefix(id)+previousTab)??available.sort((a,b)=>b.changed-a.changed)[0];
 }
+function releaseRecoveredCopy(entry){
+ let item=entry.recovery;
+ // Editing before choosing a recovery option can span several refreshes.
+ // Follow only exact earlier writes. Stop if another tab changed a copy.
+ while(item&&localStorage.getItem(item.key)===item.raw){
+  localStorage.removeItem(item.key);
+  const {key,writeId}=item.previous??{};
+  if(typeof key!=='string'||!key.startsWith(draftPrefix(entry.id))||!writeId)break;
+  const raw=localStorage.getItem(key);
+  let older;
+  try{older=JSON.parse(raw)}catch{break}
+  if(!older||(older.writeId??older.changed)!==writeId)break;
+  item={...older,key,raw};
+ }
+ delete entry.recovery;
+}
 function clearRecovery(entry){
  try{
   localStorage.removeItem(entry.localKey);
-  const item=entry.recovery;
-  if(item&&localStorage.getItem(item.key)===item.raw)localStorage.removeItem(item.key);
-  delete entry.recovery;
+  releaseRecoveredCopy(entry);
  }catch{}
 }
 function snapshot(item){
@@ -416,7 +430,15 @@ function status(){
  window.cvVersions?.status(current);
 }
 function store(entry){
- try{localStorage.setItem(entry.localKey,JSON.stringify({revision:entry.revision,doc:entry.doc,changed:Date.now()}));}
+ try{
+  const prior=entry.conflict&&entry.recovery;
+  const previous=prior?{key:prior.key,writeId:prior.writeId??prior.changed}:undefined;
+  localStorage.setItem(entry.localKey,JSON.stringify({revision:entry.revision,doc:entry.doc,
+   changed:Date.now(),writeId:crypto.randomUUID(),previous}));
+  // After explicit recovery, transfer ownership only once this tab has a
+  // durable copy. A second offline restart must not resurrect the old one.
+  if(!entry.conflict&&entry.recovery)releaseRecoveredCopy(entry);
+ }
  catch{entry.message='Lokale opslag vol. Houd dit tabblad open tot het concept is opgeslagen.';}
 }
 function queueSave(entry,operation={}){
@@ -756,17 +778,26 @@ for(const el of settings){
   else change();
  });
 }
+function useSavedDraft(message){
+ current.revision=current.conflict.revision;current.doc=snapshot(current.conflict);current.conflict=null;current.dirty=false;
+ current.undo=[];current.redo=[];current.operation=null;current.message=message;
+ clearRecovery(current);
+ paintEditor();void loadHistory(current);
+}
 $('#recoverDraft').onclick=()=>{
  if(!current?.conflict||!confirm('Je lokale concept toepassen? De vorige montage blijft bij Versies staan.'))return;
- current.undo.push({revision:current.conflict.revision,doc:snapshot(current.conflict)});current.redo=[];
+ const saved=snapshot(current.conflict);
+ // The PATCH may have committed just before the connection dropped. An
+ // identical confirmed edit needs no extra revision or duplicate undo step.
+ if(current.recovery&&!current.undo.length&&!current.redo.length&&current.conflict.revision>current.revision&&
+    currentClip()?.revision===current.conflict.revision&&JSON.stringify(saved)===JSON.stringify(current.doc))
+  return useSavedDraft('Concept was al opgeslagen');
+ current.undo.push({revision:current.conflict.revision,doc:saved});current.redo=[];
  current.revision=current.conflict.revision;current.conflict=null;queueSave(current,{reason:'recover'});paintEditor();
 };
 $('#reloadDraft').onclick=()=>{
  if(!current?.conflict||!confirm('Je lokale wijziging vervangen door de opgeslagen serverversie?'))return;
- current.revision=current.conflict.revision;current.doc=snapshot(current.conflict);current.conflict=null;current.dirty=false;
- current.undo=[];current.redo=[];current.message='Serverversie geladen';
- clearRecovery(current);
- paintEditor();void loadHistory(current);
+ useSavedDraft('Serverversie geladen');
 };
 async function renderStudio(kind){
  const entry=current;if(!entry||entry.submitting||entry.requestedRender)return;

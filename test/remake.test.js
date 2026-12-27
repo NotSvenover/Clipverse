@@ -105,6 +105,19 @@ test('expanded live footage moves playback only, keeps original evidence and gap
  assert.equal(spans[0].selected.start,10);
  assert.deepEqual(timeline(clip,{}),[]);
 });
+test('unverified inserts keep their exact length and never inherit surrounding picture matches',()=>{
+ const {missingReason,driftNote}=require('../public/remake');
+ const {source,guide,spans}=portraitTrial('original');
+ spans[1].unverified={reason:'no-local-anchor'};
+ assert.equal(corroborate(spans,guide,source).length,3);
+ assert.deepEqual(spans[1].choices,[]);
+ const hint=missingReason({...spans[1],start:13.44,end:13.48});
+ assert.match(hint,/40 ms/);
+ assert.match(hint,/geluid valt erbuiten/);
+ assert.match(missingReason({}),/zoekgebied/);
+ assert.match(driftNote({soundDriftMs:360}),/360 ms.*begin.*einde/);
+ for(const value of [0,null,'240',-120,undefined])assert.equal(driftNote({soundDriftMs:value}),'');
+});
 function portraitTrial(mode){
  const src=Buffer.alloc(64*48*20*12),ref=Buffer.alloc(64*48*11*4);
  for(let f=0;f<240;f++)for(let y=0;y<48;y++)for(let x=0;x<64;x++){

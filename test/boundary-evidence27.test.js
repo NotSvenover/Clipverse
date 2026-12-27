@@ -89,6 +89,8 @@ test('a smooth clock change within a single apparent match is unsafe for a const
   assert.equal(result.eligible,false,'change '+delta);
   assert.equal(result.offset,null);
   assert.ok(result.soundSpread>.15);
+  assert.equal(result.soundDriftMs,Math.round(result.soundSpread*1000));
+  assert.equal(result.soundDriftMs,spans[0].choices[0].soundDriftMs);
   assert.equal(spans[0].choices[0].confidence,'review');
  }
 });
@@ -97,6 +99,7 @@ test('stable and slightly resampled matches retain all three signals and the ori
   const {a,b,timing}=scene(delta);
   const result=archive.classify(match(a,b),timing);
   assert.equal(result.eligible,true);
+  assert.equal(result.soundDriftMs,undefined);
   assert.deepEqual(result.evidence.sort(),['dialogue','image','sound']);
   assert.ok(Math.abs(result.offset-(35+delta/2))<.021);
  }

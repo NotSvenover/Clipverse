@@ -171,6 +171,8 @@
  function compareResult(box,r){
   const live=r.timing.reference.start,matched=r.eligible&&!r.conflict&&!r.diagnostic;
   const extra=r.diagnostic,review=extra?.status==='review';
+  const drift=!matched&&!r.copyId&&Number.isSafeInteger(r.soundDriftMs)&&r.soundDriftMs>0?
+   '<p data-archive-drift>De timing van het geluid verschilt tot '+r.soundDriftMs+' ms tussen de metingen. Controleer of een korter fragment wel gelijk loopt.</p>':'';
   const target=matched?live+r.offset:r.choices.find(s=>s.alternatives.length)?.alternatives[0]?.start??r.timing.source.start;
   const at=review?extra.liveAt:live,other=review?extra.sourceAt:target;
   const video=(name,id,from)=>'<div>'+name+' · '+decimal(from)+' s<video controls playsinline preload="metadata" aria-label="'+name+'" src="/api/sources/'+encodeURIComponent(id)+'/video#t='+Number(from)+'"></video></div>';
@@ -182,7 +184,7 @@
    extra?'<p>Ook bij extra controle is de plek onzeker. Vergelijk de opnames zelf.</p>':
    r.conflict?'<p>Beeld en geluid wijzen naar verschillende momenten. Je kunt dit stukje nauwkeuriger laten controleren.</p>'+
     '<button data-check-conflict>Controleer dit stukje</button>':'';
-  box.innerHTML='<div class="archiveActions"><h3>Dezelfde scène?</h3><button data-close-compare>Sluiten</button></div>'+hint+
+  box.innerHTML='<div class="archiveActions"><h3>Dezelfde scène?</h3><button data-close-compare>Sluiten</button></div>'+hint+drift+
    '<div class="archiveVideo">'+video('Live',r.liveId,at)+video('Archief',r.sourceId,other)+'</div>'+
    (review?'<div class="archiveActions"><button data-rewind-review>Bekijk de hele scène</button></div>':'')+
    (r.copyId?'<button data-edit="'+esc(r.copyId)+'">Open archiefconcept</button>':matched?

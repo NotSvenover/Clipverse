@@ -22,7 +22,18 @@
   const shift=original.origin-source.liveWindow.start;
   return spans.map(s=>({...s,selected:{...s.selected,start:s.selected.start+shift,end:s.selected.end+shift}}));
  }
- if(typeof module==='object'){module.exports={stamp,referenceAt,timeline};return;}
+ function missingReason(span){
+  if(span.unverified?.reason==='no-local-anchor'){
+   const ms=Math.round(1000*(span.end-span.start));
+   return 'Dit stukje van '+ms+' ms is niet bevestigd. Het herkende geluid valt erbuiten. Vergelijk met een langer fragment of kies een andere opname.';
+  }
+  return 'Geen betrouwbare overeenkomst. Controleer het zoekgebied of kies een andere opname.';
+ }
+ function driftNote(option){
+  const n=option.soundDriftMs;
+  return Number.isSafeInteger(n)&&n>0?'De timing van het geluid varieert hier '+n+' ms. Beluister het begin én het einde van dit deel.':'';
+ }
+ if(typeof module==='object'){module.exports={stamp,referenceAt,timeline,missingReason,driftNote};return;}
  const modal=document.createElement('dialog');
  modal.id='cvRemake';
  modal.setAttribute('aria-labelledby','remakeHeading');
@@ -229,7 +240,7 @@
      <button type="button">Bekijk dit deel</button></div><small class="rmEvidence"></small>
      <label class="rmNote">Waaraan herken je dit moment?<input maxlength="250"></label>
      <label class="rmCheck"><input type="checkbox" required>Ik herken dit deel in de originele opname.</label>`:
-     '<p class="rmWarn">Geen betrouwbare overeenkomst. Controleer het zoekgebied of kies een andere opname.</p>'}
+     '<p class="rmWarn">'+esc(missingReason(span))+'</p>'}
    </fieldset>`).join('')}
    ${blocked?'<p class="rmWarn">Er ontbreken delen. Het concept kan nog niet worden gemaakt.</p>':
     `${marks.length?'<label>Wat zag je bij de gemelde tijden?<input required maxlength="500" name="overlayReview"></label>':''}
@@ -274,6 +285,8 @@
     const evidence=['In het bestand '+rowLabel(selected.start,selected.end)];
     if(quote)evidence.push('“'+quote+'”');
     const picture=selected.evidence.find(e=>e.method==='active-picture');
+    const drift=driftNote(selected);
+    if(drift)evidence.push(drift);
     if(picture)evidence.push(picture.count+' van '+picture.checked+' beeldmomenten komen overeen');
     if(picture&&Math.abs(selected.start-span.start-picture.offset)>.04)
      evidence.push('Controleer de synchronisatie. Beeld en geluid wijzen op ongeveer '+

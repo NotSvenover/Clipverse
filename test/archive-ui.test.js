@@ -151,9 +151,9 @@ test('without cross-window locks hourly checking stays off, manual archive check
 });
 
 
-function comparisonUi(){
+function comparisonUi(overrides={}){
  const original={id:'match',clipId:'clip',sourceId:'archive',liveId:'live',choices:[],evidence:[],eligible:false,
-  conflict:{},timing:{reference:{start:3},source:{start:40}}};
+  conflict:{},timing:{reference:{start:3},source:{start:40}},...overrides};
  const actions=[];
  let respond;
  const ui=studio({post:async(path,payload)=>{
@@ -175,6 +175,15 @@ function comparisonUi(){
   reply:result=>respond(result),get:key=>box.querySelector('['+key+']')};
 }
 
+test('a changing soundtrack clock explains why a draft is unavailable without offering a false fix',async()=>{
+ for(const delta of [420,undefined,'<u>',0]){
+  const ui=comparisonUi({soundDriftMs:delta,conflict:null});
+  await ui.compare();
+  assert.equal(!!ui.get('data-archive-drift'),delta===420);
+  if(delta===420)assert.match(ui.box.innerHTML,/420 ms.*korter fragment/);
+  assert.doesNotMatch(ui.box.innerHTML,/archiveCopy"|data-check-conflict|<u>/);
+ }
+});
 test('archive conflict refinement jumps to both local clocks but cannot unlock a draft',async()=>{
  const ui=comparisonUi();
  await ui.compare();

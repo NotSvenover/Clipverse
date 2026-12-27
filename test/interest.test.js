@@ -53,3 +53,39 @@ test('previously skipped live footage and response margin can be reviewed',()=>{
  assert.equal(historyLimit(90,60,110),46);
  assert.equal(historyLimit(90,60,40),0);
 });
+
+test('a silent changed screen can go to private review after an explicit guess without chat or cheering',()=>{
+ const rows=quiz.slice(0,2),area=64*36,frames=Buffer.alloc(area*14);
+ for(let i=0;i<frames.length;i++)frames[i]=(i%64<32)===(i<8*area)?40:180;
+ const motion=require('../lib/media').visualFeatures(frames),quiet=Array(14).fill(.001);
+ const visual=visualTurns(motion,quiet,rows,[],frames);
+ assert.equal(visual.length,1);
+ assert.equal(visual[0].reason,'Stil beeld na een keuze');
+ const prompt=candidate({lines:rows,visual,from:0,duration:14});
+ assert.equal(prompt.start,0);
+ assert.equal(prompt.peak,8);
+ assert.equal(prompt.end,11);
+ assert.deepEqual(detect(rows,14,{motion}),[]);
+ assert.equal(candidate({lines:rows,visual,from:0,duration:14,breaks:[{confirmed:true,start:6,end:9}]}),undefined);
+ assert.deepEqual(visualTurns(motion,quiet,[rows[0]],[],frames),[]);
+ assert.deepEqual(visualTurns(motion,[],rows,[],frames),[]);
+ assert.deepEqual(visualTurns(motion,quiet,rows,[],frames.subarray(0,10*area)),[]);
+ assert.deepEqual(visualTurns(motion,quiet,[rows[0],{...rows[1],manual:true}],[],frames),[]);
+});
+
+test('one frame flashes, exposure changes, blank screens and private or unrelated answers are not silent reveals',()=>{
+ const area=64*36,level=Array(14).fill(0);
+ const rows=quiz.slice(0,2);
+ for(const variant of ['flash','exposure','blank','private','irrelevant','moved on','noisy']){
+  const frames=Buffer.alloc(area*14);
+  for(let i=0;i<frames.length;i++){
+   const a=i%64<32?35:160;
+   const before=i<8*area||variant==='flash'&&i>=9*area;
+   frames[i]=before?a:variant==='blank'?0:variant==='exposure'?a+55:200-a;
+  }
+  const motion=require('../lib/media').visualFeatures(frames);
+  const text=({private:'My phone number is the answer',irrelevant:'That is a stop sign','moved on':'Moving on to my next guess'})[variant];
+  const sample=text?[rows[0],{...rows[1],text}]:rows;
+  assert.deepEqual(visualTurns(motion,variant==='noisy'?level.map(()=>.03):level,sample,[],frames),[],variant);
+ }
+});

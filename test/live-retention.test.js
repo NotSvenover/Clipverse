@@ -180,6 +180,57 @@ test('Deadline drains recent footage first and backfills skipped ranges on one l
  assert.equal(service.summary('0',10).before,80);
 });
 
+test('protect the first fast window once under a burst, then return to the head without inventing gap coverage',async t=>{
+ const {dir,load,source,parts}=fixture(t);
+ const rows=parts(30);
+ await mediaRows(dir,rows);
+ const service=load(),timeline=service.session(dir,0),monitor={},windows=[];
+ let reported=0;
+ await capture({url:'https://example.invalid/fixture',protocol:'m3u8'},dir,new AbortController().signal,90,
+  async(file,start,end,final,history,material,catchUp)=>{
+   timeline.pin(source('burst'+windows.length,start,end),material);
+   windows.push({start,end,final,history,catchUp});
+   coverage(monitor,start,end,true);
+   assert.equal((await media.probe(file)).duration,end-start);
+  },4,10,{timeline,retainSeconds:150,lookback:39,stride:4,recordingDeadline:AbortSignal.abort(),
+   protectOpening:true,recovery:()=>({seconds:0,hold:'gaming'}),bufferSeconds:()=>40,received:(n,s)=>{reported+=s}});
+ timeline.close();
+ assert.equal(reported,300);
+ assert.deepEqual(windows,[
+  {start:0,end:40,final:false,history:0,catchUp:false},
+  {start:220,end:300,final:true,history:40,catchUp:false}
+ ]);
+ assert.equal(monitor.missedSeconds,180);
+ assert.deepEqual(monitor.analysisGaps,[{start:40,end:220}]);
+ // At 15 s there are 25 s left in the opening, plus 150 s of handles.
+ assert.equal(service.summary('burst0',15).after,175);
+ assert.equal(service.summary('burst1',0).before,150);
+});
+
+test('a protected opening stops at a source hole and only missing history is revisited on a free lane',async t=>{
+ const {dir,load,parts}=fixture(t),timeline=load().session(dir,0);
+ const rows=parts(14).map(([name,a,b],i)=>i<2?[name,a,b]:[name,a+10,b+10]);
+ await mediaRows(dir,rows);
+ const windows=[],monitor={};
+ let active=0,peak=0;
+ await capture({url:'https://example.invalid/fixture',protocol:'m3u8'},dir,new AbortController().signal,90,
+  async(file,start,end,final,history,material,catchUp)=>{
+   peak=Math.max(peak,++active);
+   windows.push([start,end,final,history,catchUp]);
+   coverage(monitor,start,end,true);
+   assert.equal((await media.probe(file)).duration,end-start);
+   active--;
+  },4,10,{timeline,retainSeconds:150,lookback:39,stride:4,recordingDeadline:AbortSignal.abort(),
+   protectOpening:true,recovery:()=>({seconds:180}),bufferSeconds:()=>40});
+ timeline.close();
+ assert.equal(peak,1);
+ assert.deepEqual(timeline.gaps,[{at:20,seconds:10}]);
+ assert.deepEqual(windows,[[0,20,true,0,false],[60,140,true,40,false],[20,60,false,0,true]]);
+ assert.equal(monitor.recoveredSeconds,40);
+ assert.equal(monitor.missedSeconds,0);
+ assert.equal(timeline.sourceTime(140),150);
+});
+
 test('Constrained capture skips backfill without feeding full retained video to analysis',async t=>{
  const {dir,load,source,parts}=fixture(t);
  const rows=parts(30);

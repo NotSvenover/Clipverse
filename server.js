@@ -807,7 +807,7 @@ async function analyze(job,source,options,signal){
      if(options.fastLive&&source.liveWindow){
       if(source.temporary&&!long){
        source.reviewHints=liveReview.candidates({lines:usable,transcript:segments,
-        visual:options.storyMix?require('./lib/interest').visualTurns(visuals,levels,usable,source.signals?.audience):[],hits:laughs||[],picks:[...candidates,...reactionsFound,...picked],
+        visual:options.storyMix?require('./lib/interest').visualTurns(visuals,levels,usable,source.signals?.audience,frames.data):[],hits:laughs||[],picks:[...candidates,...reactionsFound,...picked],
         from:startLimit,duration:length,breaks:job.breaks});
       }
       const {contextualize}=require('./lib/live-context');
@@ -2068,7 +2068,7 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
        if(!capacity.hold&&liveLane.busy())capacity.hold='analysis';
        return capacity;
       }:undefined,
-      lookback:fast?39:0,recordingDeadline:clock.signal,stride,check:disk.check,bufferSeconds:()=>fast?85:settings.bufferMinutes*60,
+      protectOpening:fast&&base===0,lookback:fast?39:0,recordingDeadline:clock.signal,stride,check:disk.check,bufferSeconds:()=>fast?85:settings.bufferMinutes*60,
       skipped(seconds){if(!detached){monitor.skippedSeconds+=seconds;save('monitor',monitor);}},
       progress(buffer,end,backlog){
       if(detached)return;

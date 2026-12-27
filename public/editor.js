@@ -2474,11 +2474,19 @@ $('#timelinePan').oninput=event=>{if(current&&srcInfo()){if($('#timelineZoom').v
 for(const [id,edge] of [['#segmentStart','start'],['#segmentEnd','end']]){
  $(id).onchange=event=>{
   if(!current)return;
-  const value=event.target.valueAsNumber;
-  if(!Number.isFinite(value))return paintTimeline();
-  const next=edgeValue(activeDraft(),selectedPart,edge,value);
-  editDoc(doc=>{doc.segments[selectedPart][edge]=next;});event.target.value=+next.toFixed(3);
-  seek(next);showWindow(next);
+  const value=event.target.valueAsNumber,part=selectedPart,before=activeDraft();
+  if(!Number.isFinite(value)){
+   event.target.value=+before.segments[part][edge].toFixed(3);
+   return;
+  }
+  const next=edgeValue(before,part,edge,Math.round(value*1000)/1000);
+  editDoc(doc=>{doc.segments[part][edge]=next;});
+  // A locked track or declined reset keeps the original edit. Reflect the
+  // committed value in the focused input and never seek to a rejected trim.
+  const actual=activeDraft().segments[part][edge];
+  event.target.value=+actual.toFixed(3);
+  if(actual!==next)return;
+  seek(actual);showWindow(actual);
  };
 }
 function splitEdit(){
@@ -2489,13 +2497,16 @@ function splitEdit(){
   if(mode==='proof'||mode==='export')$('#previewStatus').textContent='Kies een moment binnen een huidig segment, minstens 0,05 s van de rand.';
   return;
  }
+ const previousPart=selectedPart;
  selectedPart=index+1;
  editDoc(next=>{const {start,end}=next.segments[index];next.segments.splice(index,1,{start,end:at},{start:at,end});});
+ if(activeDraft()===doc){selectedPart=previousPart;paintTimeline();}
 }
 function removeEdit(){
  const doc=activeDraft();if(!doc||doc.segments.length<2)return;
  const index=selectedPart;selectedPart=Math.min(index,doc.segments.length-2);
  editDoc(next=>next.segments.splice(index,1));
+ if(activeDraft()===doc){selectedPart=index;paintTimeline();}
 }
 $('#undoEdit').onclick=()=>restoreHistory('undo');
 $('#redoEdit').onclick=()=>restoreHistory('redo');

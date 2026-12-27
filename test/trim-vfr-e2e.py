@@ -140,6 +140,10 @@ def editor(context,segments):
     assert page.locator('#segmentStart').input_value()=='2.4'
     position(1.87)
     step('Next',.089,2)
+    for ident, expected in [('segmentStart', .089), ('segmentEnd', .489)]:
+        field = page.locator('#'+ident)
+        assert abs(float(field.input_value())-expected) < .00001
+        assert field.evaluate('(input) => input.validity.valid && input.step === ".001"')
     step('Back',56/30,56)
     for mode_name in ['proof','export']:
         select(mode_name)

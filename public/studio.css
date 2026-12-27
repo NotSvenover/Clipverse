@@ -134,7 +134,6 @@ body dialog :is(button,select,input:not([type=checkbox],[type=range],[type=radio
  #quickImport .studioField{grid-column:1/-1}
  body main #quickImport #generate,body main #quickImport #import .uploadLabel{font-size:15px;padding:10px 6px;gap:6px;white-space:normal;min-height:50px}
  body main #quickImport #import{position:absolute;top:62px;right:0;width:calc(50% - 5px);max-width:unset}
- #quickImport #uploadStatus:not(:empty){position:absolute;right:0;top:42px;background:#161521;border-radius:8px;padding:3px 8px;z-index:1}
  #quickImport #intakeOptions>summary{max-width:100%}
  body main #quickImport .sourceModes{padding:8px;gap:1px;justify-content:flex-start}
  body main #quickImport .sourceModes :is(a,button){font-size:14px;gap:7px;padding:8px}
@@ -179,3 +178,49 @@ body #motionProject[open]{display:flex;flex-direction:column;gap:12px}
 #motionProject .heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 #motionStage{flex:1;min-height:260px}
 #motionStage iframe{border:0;width:100%;height:100%}
+
+/* Source preview and its primary action share the first viewport even with a portrait source. */
+#prepare {scroll-margin-top:8px;align-items:start;gap:clamp(20px,3vw,52px);padding:clamp(16px,2.1vw,38px)}
+#prepare .heading {align-items:baseline;gap:8px;margin:0 0 12px}
+#prepare .heading a {display:flex;align-items:center;min-height:40px;color:var(--cv-lilac);font-size:15px}
+#prepare .heading h2 {margin:0}
+#prepare #originVideo {background:#08080e;width:100%;height:min(50vh,520px);border:1px solid #ffffff0f;object-fit:contain}
+#prepare #originName {margin:14px 0 0;line-height:1.28;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#prepare #originInfo {font-size:14px;color:var(--cv-dim);margin:5px 0 0}
+#prepare #originError:empty {display:none}
+#prepare .prepareChoice {margin-top:5px;min-width:0}
+#prepare .prepareChoice h2 {margin:0;font-size:clamp(22px,2.3vw,31px);line-height:1.18}
+#prepare #prepareHint {margin:10px 0 18px;font-size:16px;line-height:1.42;color:#cfccdc}
+#prepare #createSet {display:flex;align-items:center;justify-content:center;gap:11px;width:100%;min-height:52px;font-weight:650;font-size:17px;border:none;border-radius:12px;margin:0;background:#c4b1ff;color:#151128}
+#prepare #createSet:enabled:hover {background:#d5c9ff}
+#prepare .prepareChoice>details {margin-top:4px;padding:0}
+#prepare .prepareChoice>details>summary {display:list-item;padding:12px 0;color:#d4cbeb;font-weight:500;line-height:1.35;min-height:46px}
+#prepare .prepareChoice h3 {margin:9px 0 12px;border-top:1px solid var(--cv-line);padding-top:21px;font-size:19px}
+#prepare #wholeSource,#prepare #directActions button {background:#252433;border:1px solid #48455c;color:#f6f5ff;min-height:46px}
+#prepare #directActions {display:flex;flex-wrap:wrap;gap:10px;margin:0}
+#prepare #directActions :is(button,label) {min-width:0;flex:1 1 124px}
+#prepare #directActions input {min-width:0;width:100%}
+#prepare #wholeSource {width:100%;margin:10px 0 0}
+#prepare :is(#wholeSource,#directActions button):hover {background:#353048;border-color:#9388b2}
+#prepare #savedSource {font-size:14px;min-height:42px;display:inline-flex;align-items:center;gap:7px;background:transparent;color:var(--cv-lilac);padding:4px 0;margin-top:12px;border:0;text-align:left}
+#prepare #savedSource:hover {text-decoration:underline}
+#prepare #savedSource svg {color:#81dfc3;flex:none}
+@media (max-width:850px) {
+ #prepare {gap:18px}
+ #prepare .heading {margin:0 0 8px}
+ #prepare .heading a {font-size:14px;line-height:1.15;text-align:right}
+ #prepare #originVideo {height:clamp(120px,calc(46dvh - 94px),336px)}
+ #prepare #originName {font-size:16px;margin-top:10px}
+ #prepare #originInfo {font-size:13px;margin-top:2px}
+ #prepare .prepareChoice {margin:0}
+ #prepare .prepareChoice h2 {font-size:21px}
+ #prepare #prepareHint {font-size:15px;margin:6px 0 12px}
+}
+@media (max-width:850px) and (max-height:650px){
+ #prepare .heading {margin-bottom:4px}
+ #prepare .heading :is(h2,a) {font-size:14px}
+ #prepare .prepareChoice h2 {font-size:19px}
+ #prepare #originVideo {height:clamp(108px,calc(37dvh - 75px),161px)}
+ #prepare {gap:12px}
+ #prepare #prepareHint {font-size:14px}
+}

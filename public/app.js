@@ -82,7 +82,7 @@ function go(){
  document.body.dataset.view=target.id;
  document.title=(document.querySelector('#primaryNav a[aria-current]')?.textContent.trim()||'Start')+' · Clipverse';
  if(!['home','create'].includes(target.id))$('#platformPreview').replaceChildren();
- if(target.id==='create'&&!$('#prepare').hidden)$('#prepare').scrollIntoView?.({block:'center'});
+ if(target.id==='create'&&!$('#prepare').hidden)$('#prepare').scrollIntoView?.({block:'start'});
  else document.documentElement.scrollTop=0;
 }
 async function checkStudio(){
@@ -244,9 +244,14 @@ function showSource(id){
  sourceMode(true);
  $('#prepareOptions').open=$('#intakeOptions').open;
  $('#wholeSource').hidden=item.media.duration>180;
+ $('#wholeSource').textContent=item.media.audio===false?'Hele video opmaken':'Hele video met titel en ondertitels';
+ $('#prepareHint').textContent=item.media.duration<8?'Deze video is korter dan acht seconden. Je kunt hem direct bewerken.':
+  item.media.audio===false?'Deze video heeft geen geluid. Clipverse zoekt naar opvallende beelden.':
+  'Clipverse zoekt de beste momenten. Je vindt ze straks in Mijn clips.';
  $('#createSet').hidden=$('#prepareOptions').hidden=item.media.duration<8;
  $('#savedSource').onclick=()=>window.clipLibrary.open({view:'sources',sourceId:id});
  $('#originName').textContent=item.name;
+ $('#originName').title=item.name;
  $('#originInfo').textContent=[item.platform||'Lokaal',item.creator,time(item.media.duration),item.media.width&&item.media.height?item.media.width+'×'+item.media.height:'',item.media.fps?item.media.fps+' fps':'',item.media.audio===false?'Zonder audio':''].filter(Boolean).join(' · ');
  const originLink=safeUrl(item.attributionUrl||item.originalUrl||item.url);
  if(originLink)$('#originInfo').insertAdjacentHTML('beforeend',' · <a href="'+originLink+'" target="_blank" rel="noopener noreferrer">Oorspronkelijke bron</a>');
@@ -254,7 +259,7 @@ function showSource(id){
  $('#directActions').innerHTML=directButtons(id,true);
  playSource($('#originVideo'),item,$('#originError'));
  updateStyle();
- if(location.hash==='#create')$('#prepare').scrollIntoView?.({block:'center'});
+ if(location.hash==='#create')$('#prepare').scrollIntoView?.({block:'start'});
 }
 $('#originVideo').onerror=()=>{$('#originError').textContent='Deze browser kan de bron niet afspelen. Je kunt wel clips genereren.';};
 function updateStyle(){
@@ -368,8 +373,9 @@ $('#import').onsubmit=event=>submit(event,async()=>{
  try{
   const result=await api('/api/sources',{method:'POST',body:new FormData(event.target)});
   await freshState();
-  $('#uploadStatus').textContent='Video bewaard bij Mijn clips › Bronvideo’s.';
-  if(version!==inputVersion||!['','#home','#create'].includes(location.hash))return;
+  const opening=version===inputVersion&&['','#home','#create'].includes(location.hash);
+  $('#uploadStatus').textContent=opening?'':'Video bewaard bij Mijn clips › Bronvideo’s.';
+  if(!opening)return;
   $('#recovery').hidden=true;
   $('#recognized').textContent='';
   window.autoShort(result.id);

@@ -179,9 +179,10 @@
 <form id="import">
  <input type="hidden" name="reuse" value="yes">
  <label class="uploadLabel"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-6 6 6-6 6 6M3 16v5h18v-5"/></svg>Bestand kiezen<input name="video" aria-label="Video vanaf je pc" type="file" accept="video/*" required></label>
- <button hidden>Video laden</button><span id="uploadStatus" role="status"></span>
+ <button hidden>Video laden</button>
 </form>
-</div></div>
+</div>
+<span id="uploadStatus" role="status"></span></div>
 <div class="sourceModes">
  <a href="#batch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M16 16l6 6"/></svg>Opnames zoeken</a>
  <button type="button" data-remake><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l5 5M3 21l5-1L22 6l-5-5L3 15z"/></svg>Maak eigen versie</button>
@@ -191,9 +192,9 @@
 </header>
 <section class="panel prepare" id="prepare" hidden>
  <div><div class="heading"><h2>Bronvideo</h2><a href="#home">Andere video kiezen</a></div><video controls playsinline preload="metadata" id="originVideo"></video><h3 id="originName"></h3><p id="originInfo"></p><p id="originError" role="alert"></p></div>
- <div><h2>Wat wil je maken?</h2>
- <p>De video staat in <button type="button" id="savedSource">Mijn clips › Bronvideo’s</button>. Je kunt hier stoppen of verdergaan.</p>
- <button class="primary" type="button" id="createSet">Maak clips</button>
+ <div class="prepareChoice"><h2>Wat wil je doen?</h2>
+  <p id="prepareHint">Clipverse zoekt de beste momenten. Je vindt ze straks in Mijn clips.</p>
+  <button class="primary" type="button" id="createSet" aria-describedby="prepareHint"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 12-12 4 4L7 21z M12 8l4 4M5 4v5M2.5 6.5h5M19 14v6m-3-3h6"/></svg>Maak clips</button>
  <details id="prepareOptions"><summary>Zelf instellen</summary>
  <div class="modes"><button data-preset="viral-streamer" aria-pressed="true"><strong>Gameplay + facecam</strong>Camera boven, actie midden. Zonder camera blijft het hele beeld zichtbaar.</button><button data-preset="context" aria-pressed="false"><strong>Volledig + blur</strong>Scherp middenbeeld met meebewegende achtergrond.</button>
  <button data-preset="speaker" aria-pressed="false"><strong>Spreker volgen</strong>Volgt gezichten en toont bij twijfel meer beeld.</button></div>
@@ -206,7 +207,8 @@
  <details><summary>Meer bewerkingen</summary>
  <button id="openCinematic" type="button">Cinematic Beat Edit openen</button>
  <button id="openWatermark" type="button">Watermerk bewerken</button>
- </details></div>
+ </details>
+ <button id="savedSource" type="button"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>Opgeslagen in Mijn clips › Bronvideo’s</button></div>
 </section>
 <div id="importProgress" aria-live="polite"></div><p><a href="#queue">Bekijk alle taken →</a></p></section>
 <section id="home" class="view">

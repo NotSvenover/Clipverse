@@ -1485,7 +1485,7 @@ app.post('/api/sources/:id/draft',(req,res)=>{
  if(!Number.isFinite(end)||end<1)return res.status(400).json({error:'Video is te kort voor de editor.'});
  res.status(201).json({id:createDraft(s,start,end,req.body?.fromReview).id});
 });
-function createDraft(s,start,end,fromReview,peak){
+function createDraft(s,start,end,fromReview,peak,suggestion,exposure){
  const clip={id:crypto.randomUUID(),sourceId:s.id,created:new Date().toISOString(),directDraft:true,...presetSettings('viral-streamer'),titleY:330,titleMode:'auto',hookEnabled:false,revision:1,start,end,
   title:s.name||'Nieuwe montage',captions:[],warnings:[],review:'pending',hook:'',score:null,explanation:'Handmatig geïmporteerd',export:null,
   preset:'context',layout:s.media.width/s.media.height<.61?'fit':'blur',safeZone:'tiktok',color:'FFFFFF',outputRatio:'9:16'};
@@ -1495,6 +1495,12 @@ function createDraft(s,start,end,fromReview,peak){
    {captureId,monitorId,liveStart:base+start,liveEnd:base+end,peak},
    {creator:s.creator,inputMedia:s.media,layout:'blur',captions:(s.transcript||[]).filter(l=>l.start>=start&&l.end<=end),
     explanation:'Uit Live-momenten',hookEnabled:false});
+  if(suggestion){
+   const {segments,captions,reason}=suggestion;
+   Object.assign(clip,{segments,captions,explanation:reason,checkBeforeUse:true,
+    warnings:[reason],review:'pending',titleMode:'off',hookEnabled:false});
+  }
+  if(exposure)clip.privacyReview=exposure;
  }
  privacy.markPrivacy(clip,s.transcript);
  save('clip',clip);return clip;
@@ -1766,6 +1772,17 @@ function monitorStatus(monitor,status,detail){
 const reviewShelf=liveReview.shelf({db,DATA,all,get,save,createDraft,
  release:id=>liveRetention.release(id)});
 let reviewDisk;
+const reviewStill=require('./lib/review-still').create({get,idle:()=>!settings.gamingMode&&
+ !busy&&!queue.length&&!activeAnalysis.size&&!liveLane.busy()&&!autoRenders.size&&!proxies.size&&!scanning&&!storyTools.busy()});
+app.get('/api/live-review/:id/poster',async(req,res)=>{
+ const stop=new AbortController();
+ res.once('close',()=>stop.abort());
+ res.set('Cache-Control','private, no-store');
+ const file=await reviewStill.poster(req.params.id,stop.signal);
+ if(stop.signal.aborted)return;
+ if(file)return res.type('jpeg').send(file);
+ res.status(204).end();
+});
 app.get('/api/live-review',(req,res)=>{
  const rows=liveReview.ranked(all('live-review'));
  res.set('Cache-Control','no-store');
@@ -1778,12 +1795,34 @@ app.get('/api/live-review',(req,res)=>{
  page.items=page.items.map(item=>{
   if(!sources.has(item.sourceId))sources.set(item.sourceId,get(item.sourceId,'source'));
   const source=sources.get(item.sourceId);
-  return liveReview.present({...item,missing:!source?.file||!fs.existsSync(source.file)},source);
+  const shown=liveReview.present({...item,missing:!source?.file||!fs.existsSync(source.file)},source);
+  if(reviewStill.available(shown,source))shown.posterAvailable=true;
+  const version=reviewPass.version(item.id);
+  if(version)shown.reviewVersion=version;
+  return shown;
  });
  res.json(page);
 });
+const reviewPass=require('./lib/review-pass').create({get,save,enqueue,
+ breaks:s=>get(s.transcriptJobId,'job')?.breaks??s.signals?.breaks??[]});
+app.post('/api/live-review/:id/inspect',async(req,res)=>{
+ const abort=new AbortController();
+ res.once('close',()=>abort.abort());
+ res.set('Cache-Control','no-store');
+ const result=await reviewPass.inspect(req.params.id,abort.signal);
+ res.json(result);
+});
 app.post('/api/live-review/:id/:action',(req,res)=>{
- const result=reviewShelf.choose(req.params.id,req.params.action);
+ const {id,action}=req.params;
+ let suggestion;
+ // A ticket authorizes only this server-generated edit. Keep the existing
+ // decision idempotent if an earlier successful response was interrupted.
+ if(action==='keep'&&req.body?.ticket!=null&&get(id,'live-review')){
+  try{suggestion=reviewPass.accept(id,req.body.ticket)}
+  catch{return res.status(409).json({error:'Controleer de afloop opnieuw. De bron of het voorstel is gewijzigd.'})}
+ }
+ const result=reviewShelf.choose(id,action,suggestion);
+ if(!result.error)reviewPass.forget(id);
  res.status(result.status||200).json(result);
 });
 const activeLiveRecords=new Map();

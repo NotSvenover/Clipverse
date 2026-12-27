@@ -77,8 +77,53 @@ body main #quickImport{margin-top:0}
  #library>.actions:has(#roundFilter),#library>.actions:has(#clipSearch){display:inline-flex;vertical-align:bottom;margin:0 12px 12px 0}
 }
 
+/* Live review stays local. The cover remains usable when no poster is allowed. */
+#reviewShelf{margin-top:22px;border-top:1px solid var(--cv-line);padding-top:14px}
+#reviewShelf h3{margin:0 0 5px}
+#reviewPages{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#watch52 #reviewPages p{margin:0 auto 0 0;font-size:14px}
 #reviewCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:16px;margin:12px 0}
-#reviewCards article{padding:16px;background:#13141e;border:1px solid #343546;border-radius:16px;min-width:0}
-#reviewCards video{display:block;width:100%;max-height:340px;aspect-ratio:16/9;background:#080810;border-radius:10px;margin:12px 0}
-#reviewCards p{overflow-wrap:anywhere}
-#reviewCards button{min-height:44px;margin:4px 8px 0 0}
+#reviewCards [hidden]{display:none!important}
+#reviewCards article{padding:15px;display:flex;flex-direction:column;gap:12px;background:#13141e;border:1px solid #343546;border-radius:16px;min-width:0}
+#reviewCards .reviewHeader,#reviewCards .reviewKeep{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#reviewCards .reviewHeader strong{flex:1;min-width:0;font-size:17px;overflow-wrap:anywhere}
+#reviewCards .reviewVersion{background:#242531;border:1px solid #393947;color:#dddcea;border-radius:8px;padding:4px 8px;font-size:13px;font-weight:600}
+#reviewCards .hasEnding .reviewVersion{background:#312744;border-color:#594675;color:#e3d6ff}
+#reviewCards .reviewStage{display:grid;position:relative;align-self:stretch;width:100%;aspect-ratio:16/9;background:#080810;border-radius:11px;overflow:hidden}
+#reviewCards .reviewStage video,#reviewCards .reviewPlay,#reviewCards .reviewPlay img{position:absolute;inset:0;display:block;width:100%;height:100%;max-height:none;object-fit:contain;margin:0;padding:0;border:0;border-radius:0}
+#reviewCards .reviewStage video{background:#080810}
+#reviewCards .reviewPlay{display:grid;place-items:center;background:radial-gradient(ellipse at 30% 95%,#44305e,transparent 65%),linear-gradient(125deg,#242039,#131729);box-shadow:none}
+#reviewCards .reviewPlay.withPoster{background:#090912}
+#reviewCards .reviewPlay:focus-visible{outline-offset:-4px}
+#reviewCards .reviewPlay span{position:relative;display:flex;align-items:center;gap:10px;font-size:15px;font-weight:650;min-height:44px;background:#f6f2ff;color:#181323;padding:8px 16px;border-radius:24px;box-shadow:0 3px 14px #0004}
+#reviewCards .reviewPlay span:before{content:"";border-left:11px solid;border-top:7px solid transparent;border-bottom:7px solid transparent}
+#reviewCards .reviewPlay:hover span{background:#dfd3ff}
+#reviewCards .reviewPlay.withPoster span{justify-self:start;align-self:end;margin:10px}
+#reviewCards .reviewMedia{position:absolute;top:8px;left:8px;max-width:calc(100% - 16px);border-radius:8px;background:#10101def;color:#fff;padding:6px 10px;font-size:14px;pointer-events:none}
+#watch52 #reviewCards p{overflow-wrap:anywhere;margin:0;color:#d0ccdf;font-size:15px;line-height:1.45}
+#watch52 #reviewCards .reviewStatus{color:#e2d7ff;font-size:14px}
+#reviewCards button{min-height:44px;margin:0}
+#reviewCards .reviewContext,#reviewCards .reviewSkip{box-shadow:none;border:1px solid #3b3948;background:#22232e;color:#e4e1f1}
+#reviewCards .reviewContext{width:100%;color:#e1d6ff;background:#262138;border-color:#493e64}
+#reviewCards .reviewContext:enabled:hover,#reviewCards .reviewSkip:enabled:hover{background:#363347}
+#reviewCards .reviewKeep{margin-top:auto}
+#reviewCards .reviewKeep .primary{flex:1}
+@media(min-width:1000px){
+ #reviewCards article:only-child{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(295px,1fr);grid-template-rows:1fr repeat(4,auto) 1fr;align-items:center;column-gap:22px;row-gap:12px}
+ #reviewCards article:only-child>*{grid-column:2}
+ #reviewCards article:only-child .reviewStage{grid-column:1;grid-row:1/span 6;align-self:center}
+ #reviewCards article:only-child .reviewHeader{align-self:end}
+ #reviewCards article:only-child .reviewKeep{align-self:start;margin:0}
+ #reviewCards article:only-child:has(.reviewStage[hidden]){display:flex;align-items:stretch}
+}
+@media(max-width:550px){
+ #reviewCards article{padding:12px;gap:10px}
+ #reviewCards .reviewKeep button{padding-inline:9px;font-size:14px}
+ #watch52 #reviewCards p{font-size:14px}
+ #watch52 #reviewPages p{width:100%;font-size:13px}
+}
+@media(max-width:365px){
+ #watch52 #reviewCards article{padding:10px;gap:7px}
+ #watch52 #reviewCards .reviewKeep{gap:5px}
+ #watch52 #reviewCards .reviewKeep button{padding:7px 5px;font-size:14px}
+}

@@ -2,11 +2,294 @@
  const el=id=>document.getElementById(id);
  let config;
  let reviewOffset=0,reviewRequest=0,reviewRead,reviewStale=false;
+ const privateReview=item=>!!(item.sensitive||item.privacyReview);
+ const hasQuote=item=>['manual','automatic'].includes(item.quoteStatus)&&typeof item.quote==='string'&&!!item.quote.trim();
  function reviewLabel(item){
-  const prefix=item.missing?'De bronvideo ontbreekt. ':'';
-  if(item.sensitive||item.privacyReview)return prefix+'Controleer de opname op privégegevens voordat je dit fragment gebruikt.';
-  const label=item.quoteStatus==='manual'?'Bewerkte tekst':item.quoteStatus==='automatic'?'Automatisch herkend':'';
-  return prefix+[item.reason,label&&item.quote?label+' “'+item.quote+'”':'Controleer de woorden in de opname'].filter(Boolean).join(' · ');
+  if(item.missing)return 'De bronvideo ontbreekt.';
+  if(privateReview(item))return 'Controleer de opname op privégegevens.';
+  if(hasQuote(item))return (item.quoteStatus==='manual'?'Bewerkte tekst':'Automatisch herkend')+' · “'+item.quote+'”';
+  const hint=['Mogelijk gelach','Beeldwissel'].includes(item.reason)?item.reason+' · ':'';
+  return hint+'Controleer de woorden in de opname.';
+ }
+
+ // A poster is optional. Only the server can opt a local, reviewed moment in.
+ // An aborted request still owns the slot until its promise has settled.
+ let posterTask;
+ const visibleCovers=new Set();
+ const canShowPoster=item=>item.posterAvailable===true&&!item.missing&&!privateReview(item)&&hasQuote(item);
+ function posterIdle(){
+  if(!state||document.hidden||reviewStale||el('live').hidden||el('reviewShelf').hidden||
+     el('queueNotice')?.hidden===false||el('liveGaming5')?.getAttribute('aria-pressed')==='true')return false;
+  if((state.network?.gamingMode??state.settings?.gamingMode)!==false||state.settings?.gamingMode||state.radar?.active||
+     !Array.isArray(state.jobs)||!Array.isArray(state.monitors))return false;
+  return !state.jobs.some(job=>['queued','running'].includes(job.status))&&!state.monitors.some(m=>m.processing)&&
+   !el('reviewCards').querySelector('[aria-busy=true]')&&[...el('reviewCards').querySelectorAll('video')].every(video=>video.paused);
+ }
+ function visibleCover(cover){
+  return visibleCovers.has(cover)&&cover.isConnected&&!cover.hidden&&cover.allowed;
+ }
+ async function loadPoster(task){
+  const {cover,abort}=task;
+  try{
+   const url='/api/live-review/'+encodeURIComponent(cover.closest('article').id)+'/poster';
+   const response=await fetch(url,{signal:AbortSignal.any([abort.signal,AbortSignal.timeout(7000)]),
+    mode:'same-origin',redirect:'error',cache:'no-store',priority:'low'});
+   if(response.status!==200||response.headers.get('content-type')?.split(';')[0]!=='image/jpeg')return;
+   const picture=await response.blob();
+   if(!picture.size||picture.size>256*1024||abort.signal.aborted||!visibleCover(cover)||!posterIdle())return;
+   const poster=cover.querySelector('img');
+   poster.src=URL.createObjectURL(picture);
+   poster.hidden=false;
+   cover.classList.add('withPoster');
+  }catch{/* The play button works without an image, including while offline. */}
+  finally{
+   if(!abort.signal.aborted)cover.attempted=true;
+   posterTask=null;posters();
+  }
+ }
+ function posters(){
+  if(!posterTask&&!visibleCovers.size)return;
+  const idle=posterIdle();
+  if(posterTask){
+   if(!idle||!visibleCover(posterTask.cover))posterTask.abort.abort();
+   return;
+  }
+  if(!idle)return;
+  for(const cover of visibleCovers){
+   if(!visibleCover(cover)||cover.attempted)continue;
+   posterTask={cover,abort:new AbortController()};
+   void loadPoster(posterTask);return;
+  }
+ }
+ const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting,intersectionRatio} of entries){
+   if(isIntersecting&&intersectionRatio>=.1&&target.isConnected)visibleCovers.add(target);
+   else visibleCovers.delete(target);
+  }
+  posters();
+ },{threshold:.1}):null;
+ function clearPoster(cover){
+  const poster=cover.querySelector('img');
+  if(poster.hasAttribute('src')){URL.revokeObjectURL(poster.src);poster.removeAttribute('src');}
+  poster.hidden=true;
+  cover.classList.remove('withPoster');
+ }
+ window.addEventListener('cv-state',posters);
+ document.addEventListener('visibilitychange',posters);
+ window.addEventListener('hashchange',posters);
+ const mode=el('liveGaming5');
+ if(mode)new MutationObserver(posters).observe(mode,{attributes:true,attributeFilter:['aria-pressed']});
+
+ function reviewPlayer(video,list){
+  const stage=video.parentElement,cover=stage.querySelector('.reviewPlay'),note=stage.querySelector('[role=status]');
+  const cue=cover.querySelector('span'),poster=cover.querySelector('img');
+  let cuts=[],frame;
+  poster.onerror=()=>clearPoster(cover);
+  function message(text){
+   note.textContent=text;note.hidden=!text;
+  }
+  function failed(){
+   cover.hidden=false;cue.textContent='Opnieuw afspelen';
+   video.tabIndex=-1;
+   message('Video niet beschikbaar.');
+  }
+  cover.onclick=()=>{
+   if(video.error)video.load();
+   video.play().catch(e=>{if(e.name!=='AbortError')failed()});
+  };
+  const handle=()=>{
+   if(video.seeking||video.paused)return;
+   const t=video.currentTime;
+   const segment=cuts.find(c=>t<c.end);
+   if(!segment){video.pause();return}
+   if(t<segment.start-.01)video.currentTime=segment.start;
+  };
+  const cancel=()=>{
+   if(frame!=null)video.cancelVideoFrameCallback?.(frame);
+   frame=null;
+  };
+  function monitor(){
+   frame=null;
+   handle();
+   if(!video.paused&&video.requestVideoFrameCallback)frame=video.requestVideoFrameCallback(monitor);
+  }
+  video.onplay=()=>{
+   for(const other of list.querySelectorAll('video'))if(other!==video)other.pause();
+   if(video.currentTime<cuts[0].start||video.currentTime>=cuts.at(-1).end-.05)video.currentTime=cuts[0].start;
+   message('Video laden…');posters();
+   cancel();monitor();
+  };
+  video.onplaying=()=>{
+   if(video.paused)return;
+   const focused=document.activeElement===cover;
+   cover.hidden=true;video.removeAttribute('tabindex');message('');
+   if(focused)video.focus({preventScroll:true});
+  };
+  video.onwaiting=()=>{if(!video.paused)message('Video laden…')};
+  video.onerror=failed;
+  video.ontimeupdate=handle;
+  video.onpause=()=>{cancel();if(!video.error)message('');posters()};
+  return {
+   reset(item,parts,name){
+    video.pause();cancel();message('');
+    cuts=parts||[item];
+    if(item.missing){
+     video.removeAttribute('src');video.load();
+     return;
+    }
+    cue.textContent='Afspelen';
+    cover.hidden=false;video.tabIndex=-1;
+    cover.setAttribute('aria-label','Afspelen · '+name);
+    video.setAttribute('aria-label',name);
+    video.src='/api/sources/'+encodeURIComponent(item.sourceId)+'/video#t='+cuts[0].start+','+cuts.at(-1).end;
+   },
+   allowPoster(available){
+    if(cover.allowed===available)return;
+    cover.allowed=available;
+    if(available){cover.attempted=false;observer?.observe(cover);}
+    else{
+     observer?.unobserve(cover);visibleCovers.delete(cover);clearPoster(cover);
+     if(posterTask?.cover===cover)posterTask.abort.abort();
+    }
+   },
+   dispose(){
+    this.allowPoster(false);cancel();
+    video.onerror=video.onpause=video.onplaying=video.onwaiting=null;
+    video.pause();video.removeAttribute('src');video.load();
+   }
+  };
+ }
+ function reviewActions(card,item,label,video,keep,skip,list){
+  const control=card.querySelector('.reviewContext'),status=card.querySelector('.reviewStatus');
+  const version=card.querySelector('.reviewVersion'),reason=card.querySelector('.reviewReason');
+  const player=reviewPlayer(video,list);
+  const route='/api/live-review/'+encodeURIComponent(item.id)+'/';
+  let request=null,suggestion=null,alternate=false,committing=false,privateWarning=privateReview(item);
+  function say(message){
+   status.textContent=message;
+   status.hidden=!message;
+  }
+  function show(use){
+   alternate=use;
+   player.allowPoster(!use&&!privateWarning&&canShowPoster(item));
+   const length=use?suggestion.duration:item.end-item.start;
+   label.textContent=item.channel+' · '+Math.round(length)+' s';
+   version.textContent=use?'Met afloop':'Origineel';
+   card.classList.toggle('hasEnding',use);
+   keep.textContent=use?'Bewaar met afloop':'Bewaar en bewerk';
+   control.textContent=suggestion?(use?'Bekijk origineel':'Bekijk met afloop'):'Zoek de afloop';
+   control.title=suggestion?control.textContent:'Luister lokaal nog eens naar de hele opname';
+   player.reset(item,use?suggestion.segments:null,label.textContent+' · '+version.textContent);
+   if(suggestion)say(use?(suggestion.segments.length>1?suggestion.segments.length+' stukken uit de opname.':'Luister of de reactie aansluit.'):'');
+  }
+  function stop(){
+   request?.abort();request=null;
+   if(!committing)card.removeAttribute('aria-busy');
+   control.textContent='Zoek de afloop';
+   control.title='Luister lokaal nog eens naar de hele opname';
+   posters();
+  }
+  card.discardReview=()=>{player.dispose();stop()};
+  card.hidePoster=()=>player.allowPoster(false);
+  card.updateReview=next=>{
+   // A previous response may have been in flight when inspect flagged a risk.
+   const newWarning=!privateWarning&&privateReview(next);
+   privateWarning ||= newWarning;
+   const changed=['sourceId','start','end','peak'].some(key=>item[key]!==next[key])||
+    !!item.missing!==!!next.missing||
+    !!suggestion?.reviewVersion&&suggestion.reviewVersion!==next.reviewVersion;
+   item=next;
+   if(changed||newWarning){
+    // The same review ID can refer to a revised cut. Revoke its still and
+    // ticket before stopping the old preview and binding the new source.
+    player.allowPoster(false);
+    if(request)stop();
+    suggestion=null;
+    control.hidden=privateWarning||!!next.missing;
+    show(false);
+    say(changed&&!control.hidden?'Fragment bijgewerkt. Je bekijkt het origineel.':'');
+   }else player.allowPoster(!alternate&&!privateWarning&&canShowPoster(next));
+   if(privateWarning||next.missing)control.hidden=true;
+   video.parentElement.hidden=keep.hidden=!!next.missing;
+   card.dataset.missing=String(next.missing);
+   const text=reviewLabel(privateWarning?{...next,sensitive:true}:next);
+   if(reason.textContent!==text)reason.textContent=text;
+  };
+  show(false);
+  card.updateReview(item);
+  control.onclick=async()=>{
+   if(committing||control.hidden)return;
+   if(request){
+    stop();say('Zoeken gestopt. Je bekijkt het origineel.');
+    return;
+   }
+   if(suggestion){show(!alternate);return}
+   const lookup=request=new AbortController();
+   card.setAttribute('aria-busy','true');posters();
+   control.textContent='Stop controle';control.title='Stop het zoeken naar de afloop';
+   say('Afloop zoeken… Je bekijkt het origineel.');
+   try{
+    const reply=await post(route+'inspect',{},lookup.signal);
+    if(request!==lookup||!card.isConnected)return;
+    if(reply.status==='suggested'&&reply.ticket&&Number.isFinite(reply.duration)&&reply.duration>0&&
+       Array.isArray(reply.segments)&&reply.segments.length&&reply.segments.every(part=>
+        Number.isFinite(part?.start)&&part.start>=0&&Number.isFinite(part.end)&&part.end>part.start)){
+     suggestion=reply;show(true);
+     // A page read that predates the answer cannot invalidate its new version.
+     if(reviewRead)reviews(true).catch(error);
+    }else if(reply.status==='privacy'){
+     card.updateReview({...item,sensitive:true});
+     reviews(true).catch(error);
+    }else if(reply.status==='unchanged'){
+     control.hidden=true;
+     say('Geen duidelijker einde gevonden. Je kunt zelf verlengen in de editor.');
+    }else throw Error('Onvolledig voorstel');
+   }catch{
+    if(request!==lookup)return;
+    control.textContent='Probeer opnieuw';
+    say('Zoeken mislukt. Je bekijkt het origineel.');
+   }finally{
+    if(request===lookup){request=null;card.removeAttribute('aria-busy');control.title=control.textContent;posters();}
+   }
+  };
+  async function choose(action){
+   if(committing)return;
+   committing=true;card.setAttribute('aria-busy','true');posters();
+   if(request)stop();
+   keep.disabled=skip.disabled=control.disabled=true;video.pause();
+   say(action==='keep'?'Concept bewaren…':'Moment overslaan…');
+   const body=alternate&&action==='keep'?{ticket:suggestion.ticket}:{};
+   try{
+    const result=await post(route+action,body);
+    card.discardReview();card.remove();reviews(true).catch(error);
+    if(result.warning)error(new Error(result.warning));
+    if(action==='keep'){
+     await freshState();studioOpen(result.draftId);
+    }
+   }catch(e){
+    if(e.request?.status===409&&alternate){
+     suggestion=null;show(false);say('Voorstel verlopen. Je bekijkt het origineel. Zoek de afloop opnieuw.');
+    }else say(action==='keep'?'Bewaren mislukt. Controleer Mijn clips.':'Overslaan mislukt. Probeer opnieuw.');
+    committing=keep.disabled=skip.disabled=control.disabled=false;
+    card.removeAttribute('aria-busy');posters();error(e);
+   }
+  }
+  keep.onclick=()=>choose('keep');skip.onclick=()=>choose('dismiss');
+ }
+ function reviewCard(item,list){
+  const card=document.createElement('article');
+  card.id=item.id;card.dataset.missing=String(item.missing);
+  card.innerHTML='<div class="reviewHeader"><strong></strong><span class="reviewVersion"></span></div>'+
+   '<div class="reviewStage"><video controls playsinline preload="none"></video>'+
+    '<button type="button" class="reviewPlay"><img alt="" hidden><span>Afspelen</span></button>'+
+    '<span class="reviewMedia" role="status" hidden></span></div>'+
+   '<p class="reviewReason"></p><button type="button" class="reviewContext">Zoek de afloop</button>'+
+   '<p class="reviewStatus" role="status" hidden></p>'+
+   '<div class="reviewKeep"><button type="button" class="primary">Bewaar en bewerk</button>'+
+   '<button type="button" class="reviewSkip">Overslaan</button></div>';
+  reviewActions(card,item,card.querySelector('strong'),card.querySelector('video'),
+   card.querySelector('.primary'),card.querySelector('.reviewSkip'),list);
+  return card;
  }
  function reviews(changed=false){
   if(reviewRead){
@@ -31,7 +314,7 @@
       (page.total>0&&!page.items.length)||page.items.some(item=>!item?.id))throw Error('Onvolledige lijst');
   }catch(problem){
    if(request!==reviewRequest||el('live').hidden)return;
-   reviewStale=true;
+   reviewStale=true;posters();
    let note=el('reviewRead5');
    if(!note){
     note=document.createElement('p');note.id='reviewRead5';note.setAttribute('role','status');
@@ -58,6 +341,7 @@
    prev.textContent='Vorige';next.textContent='Volgende';prev.type=next.type='button';
    function turn(step){
     for(const video of list.querySelectorAll('video'))video.pause();
+    if(posterTask)posterTask.abort.abort();
     reviewOffset+=step;reviews().catch(error);
    }
    prev.onclick=()=>turn(-12);next.onclick=()=>turn(12);
@@ -69,52 +353,26 @@
   prev.hidden=next.hidden=total<=12;
   prev.disabled=offset===0;next.disabled=offset+items.length>=total;
   summary.textContent=(total>12?(offset+1)+'–'+(offset+items.length)+' van ':'')+total+
-   (total===1?' moment':' momenten')+' · Beste eerst · '+Math.ceil(bytes/1024**2)+' MiB aan bronvideo'+(warning?' · '+warning:'');
+   (total===1?' moment':' momenten · Beste eerst')+' · '+Math.ceil(bytes/1024**2)+' MiB'+(warning?' · '+warning:'');
   shelf.hidden=!total&&!recovered;
-  // Refresh review warnings even while a player is open. Never reload its source.
-  for(const item of items){
-   const reason=el(item.id)?.querySelector('p');
-   if(reason&&reason.textContent!==reviewLabel(item))reason.textContent=reviewLabel(item);
-  }
+  // Only a changed cut or a new privacy warning interrupts explicit playback.
+  for(const item of items)el(item.id)?.updateReview?.(item);
+  for(const node of list.children)if(!items.some(r=>r.id===node.id))node.hidePoster?.();
   // Do not move the active player in the DOM during polling.
   if(list.querySelector(':disabled')||[...list.querySelectorAll('video')].some(v=>!v.paused))return;
-  for(const node of [...list.children])if(!items.some(r=>r.id===node.id&&String(r.missing)===node.dataset.missing))node.remove();
+  for(const node of [...list.children])if(!items.some(r=>r.id===node.id)){
+   node.discardReview?.();node.remove();
+  }
   for(const [index,item] of items.entries()){
    let card=el(item.id);
    if(card){
     if(card!==list.children[index])list.insertBefore(card,list.children[index]);
     continue;
    }
-   card=document.createElement('article');
-   const label=document.createElement('strong'),video=document.createElement('video');
-   const reason=document.createElement('p'),keep=document.createElement('button'),skip=document.createElement('button');
-   card.id=item.id;card.dataset.missing=String(item.missing);
-   label.textContent=item.channel+' · '+Math.round(item.end-item.start)+' s';
-   reason.textContent=reviewLabel(item);
-   video.controls=true;video.preload='none';video.playsInline=true;
-   video.setAttribute('aria-label',label.textContent);
-   if(!item.missing)video.src='/api/sources/'+item.sourceId+'/video#t='+item.start+','+item.end;
-   else video.hidden=keep.hidden=true;
-   video.onplay=()=>{
-    for(const other of list.querySelectorAll('video'))if(other!==video)other.pause();
-    if(video.currentTime<item.start||video.currentTime>=item.end-.1)video.currentTime=item.start;
-   };
-   video.ontimeupdate=()=>{if(video.currentTime>=item.end)video.pause()};
-   keep.textContent='Bewaar en bewerk';keep.className='primary';skip.textContent='Overslaan';
-   async function choose(action){
-    keep.disabled=skip.disabled=true;video.pause();
-    try{
-     const result=await post('/api/live-review/'+item.id+'/'+action,{});
-     card.remove();reviews(true).catch(error);
-     if(result.warning)error(new Error(result.warning));
-     if(action==='keep'){
-      await freshState();studioOpen(result.draftId);
-     }
-    }catch(e){keep.disabled=skip.disabled=false;error(e)}
-   }
-   keep.onclick=()=>choose('keep');skip.onclick=()=>choose('dismiss');
-   card.append(label,video,reason,keep,skip);list.insertBefore(card,list.children[index]||null);
+   card=reviewCard(item,list);
+   list.insertBefore(card,list.children[index]||null);
   }
+  posters();
  }
  window.addEventListener('hashchange',()=>setTimeout(()=>reviews().catch(error),50));
  window.addEventListener('online',()=>{if(reviewStale&&!document.hidden)reviews().catch(error)});

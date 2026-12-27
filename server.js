@@ -2424,6 +2424,13 @@ function montageMusic(id){
  return music;
 }
 const publicMusic=({file,...music})=>music;
+const remeasureMusic=require('./lib/track-analysis').create({get,save,enqueue,readMusic:cinematic.readMusic});
+app.post('/api/cinematic/music/:id/analyze',async(req,res)=>{
+ const abort=new AbortController();
+ res.once('close',()=>{if(!res.writableEnded)abort.abort()});
+ const measured=await remeasureMusic(req.params.id,abort.signal);
+ res.json(publicMusic(measured));
+});
 app.get('/api/cinematic/music',(req,res)=>res.json(all('music').sort(newest).map(publicMusic)));
 app.get('/api/cinematic/music/:id',(req,res)=>{
  const music=montageMusic(req.params.id);

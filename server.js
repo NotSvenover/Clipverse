@@ -739,6 +739,7 @@ async function analyze(job,source,options,signal){
        })):[];
       const audience=sourceSignals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))||[];
       const arcs=options.language==='nl'?[]:narrative.scan(usable,length,{motion:visuals,audience,laughs:laughs||[],offset,levels,trace,
+       sequenceRows:options.asr&&options.selection==='auto'&&options.range==='story'&&!options.fastLive?segments:undefined,
        openEnd:source.liveWindow?!source.liveWindow.final:offset+length<source.media.duration});
       const extra=(options.storyMix?require('./lib/interest').detect(usable,length,{motion:visuals,audience,trace}):[])
        .concat(!source.liveWindow&&!anchor&&options.asr&&options.selection==='auto'&&options.language!=='nl'&&options.range==='story'?
@@ -1317,7 +1318,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
    const journalFirstExport=autoRenders.has(clip.id)&&!applyClaugh&&analysisRecovery.untouched(latest);
    if(applyClaugh)Object.assign(latest,{titleTint:'claugh',revision});
    latest.export={...meta,file:video,thumbnail,titleTint:clip.titleStyle==='vault'?clip.titleTint??'claugh':undefined};
-   if(latest.radar||latest.preset==='viral-streamer')latest.checkBeforeUse=!!latest.narrative?.narrated||latest.sensitive||(!latest.hook&&latest.hookEnabled!==false)||latest.uncertainCamera||latest.uncertainSpeech||radar.review(meta);
+   if(latest.radar||latest.preset==='viral-streamer')latest.checkBeforeUse=!!latest.narrative?.narrated||!!latest.narrative?.sequence||latest.sensitive||(!latest.hook&&latest.hookEnabled!==false)||latest.uncertainCamera||latest.uncertainSpeech||radar.review(meta);
    if(journalFirstExport){
     save('clip',analysisRecovery.journal({...latest,export:null},stage,latest.export,latest.checkBeforeUse));
     if(!fs.lstatSync(dir).isDirectory()||[captions,thumbnail,video].some(name=>fs.existsSync(path.join(dir,name))))

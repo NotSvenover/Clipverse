@@ -1579,6 +1579,11 @@ function fit(x,y,w,h,sx=0,sy=0,sw=video.videoWidth,sh=video.videoHeight){
  ctx.drawImage(video,sx,sy,sw,sh,x+(w-sw*scale)/2,y+(h-sh*scale)/2,sw*scale,sh*scale);
 }
 function elapsedAt(t,segments){return cvCut.position(segments,t).elapsed;}
+// An encoded frame holds its text until the next output PTS. Keep the
+// source seek, audio and variable-rate projects on their original clocks.
+function captionFrameTime(elapsed,fps){
+ return fps>0?Math.floor(elapsed*fps+1e-8)/fps:elapsed;
+}
 let titleDrag=null,captionDrag=null,captionHits=[];
 function drawFrame(docOverride,clipOverride){
  if(!docOverride)captionHits=[];
@@ -1694,8 +1699,9 @@ function drawFrame(docOverride,clipOverride){
    if(document.activeElement!==el&&el.value!==String(value))el.value=value;
   }
  }
+ const captionTime=captionFrameTime(elapsed,doc.outputFps);
  for(const cue of captionPreview.events){
-  if(cue.style==='Explanation'||elapsed<cue.from||elapsed>=cue.to)continue;
+  if(cue.style==='Explanation'||captionTime<cue.from||captionTime>=cue.to)continue;
   if(cue.style==='TitleEmoji'){
    ctx.save();
    ctx.translate(cue.x/2,(cue.y-cue.size/2)/2);
@@ -1707,7 +1713,7 @@ function drawFrame(docOverride,clipOverride){
   if(!position)continue;
   const [,px,py,fs]=position,x=px/2,y=py/2,size=fs/2,headline=cue.style==='Headline',hook=headline||cue.style==='Hook';
   const lines=cue.text.split('\\N');
-  const growth=!hook&&cue.text.includes('\\t(')?Math.min(1,(elapsed-cue.from)/.12):1;
+  const growth=!hook&&cue.text.includes('\\t(')?Math.min(1,(captionTime-cue.from)/.12):1;
   ctx.save();
   ctx.translate(x*output.sx,y*output.sy);
   ctx.scale(output.sy,output.sy);
@@ -1838,7 +1844,7 @@ canvas.addEventListener('pointerdown',event=>{
  const doc=activeDraft(),at=video.currentTime;
  if(titleDrag||event.button!==0||event.isPrimary===false||mode!=='edit'||!doc||!doc.hookEnabled||
     doc.titleStyle!=='vault'||!doc.segments.some(p=>at>=p.start&&at<p.end))return;
- const t=elapsedAt(at,doc.segments)/(doc.speed??1),p=titlePoint(event);
+ const t=captionFrameTime(elapsedAt(at,doc.segments)/(doc.speed??1),doc.outputFps),p=titlePoint(event);
  const events=(captionPreview.events||[]).filter(c=>t>=c.from&&t<c.to);
  const lines=events.filter(c=>c.titleBox).map(c=>c.titleBox);
  const hit=lines.find(b=>p.x>=b.left&&p.x<=b.right&&p.y>=b.top&&p.y<=b.bottom);

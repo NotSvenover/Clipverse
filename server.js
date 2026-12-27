@@ -906,7 +906,7 @@ async function syncWords(captions,source,start,end,signal,warnings,refine,candid
    require('./lib/speech-names').match(rows,source.title,samples,at,abort,alignment.alignAutomaticStory)
    :automatic?alignment.alignAutomatic:undefined;
   const timed=await onset.clock({captions,start,origin,samples:media.audioFeatures(data).samples,signal,align});
-  const result=timed.rows;
+  const result=automatic?require('./lib/quiet-fragments').mark(timed.rows,timed.samples,timed.start):timed.rows;
   if(result.some(c=>c.sourceSpelling))warnings.push('Naam gespeld volgens de brontitel en op spraak getimed. Controleer de spelling.');
   if(result.some(c=>c.spokenRepeat))warnings.push('Een herhaalde zin is herkend in de audio. Controleer de extra ondertitel.');
   if(result.some(c=>c.timing==='estimated'||c.words?.some(w=>w.estimated)))warnings.push('Niet alle woorden konden aan de audio worden gekoppeld. Controleer de geschatte tijden.');

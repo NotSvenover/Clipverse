@@ -960,9 +960,11 @@ function wordControls(cue,i){
  return speaker+'<div class="studioPair">'+grouping+mark(cue,base)+'</div>'+words.map((word,j)=>{
   const attrs=base+' data-word="'+j+'"';
   const unsure=word.checkText===true;
+  const masked=unsure&&word.cutSound===true&&activeDraft()?.captionStyle==='claugh'&&activeDraft()?.captionFlow==='focus';
   return '<div class="cueWord'+(unsure?' checkText':'')+'"><div class="cueActions"><button type="button" class="cueTime" data-cue-seek="'+i+'" data-word="'+j+'">'+word.start.toFixed(2)+' s</button>'+cuePlay(i,j)+
-    (unsure?'<button type="button" data-confirm-spelling="'+j+'" aria-label="Spelling klopt voor '+esc(word.text)+'">Klopt zo</button>':'')+
+    (unsure?'<button type="button" data-confirm-spelling="'+j+'" aria-label="'+(masked?'Toon het woord ':'Spelling klopt voor ')+esc(word.text)+'">'+(masked?'Toon woord':'Klopt zo')+'</button>':'')+
     (names?'<button type="button" data-add-name="'+j+'" aria-controls="nameGlossary" aria-label="Eigen naam bij woord '+(j+1)+' in zin '+(Number(i)+1)+'">Eigen naam</button>':'')+'</div>'+
+    (masked?'<small data-cut-sound>Hier valt het geluid weg. Je ziet nu … in de video. Luister terug en verbeter het woord of kies Toon woord.</small>':'')+
     (cue.timing==='estimated'||word.estimated===true?'<span class="cueEstimate">Geschat</span>':'')+
     '<div class="studioPair"><label>Woord '+(j+1)+'<input type="text" maxlength="200"'+attrs+' data-field="text" value="'+esc(word.text)+'"></label>'+mark(word,attrs)+'</div>'+
     cueBounds(word,attrs)+(j?'<label class="cueBreak"><input type="checkbox"'+attrs+' data-field="breakBefore"'+(word.breakBefore===true?' checked':'')+'>Nieuwe groep vanaf hier</label>':'')+'</div>';
@@ -1468,6 +1470,7 @@ function editCue(event){
   if(item.checkText===true&&!next.words[word].checkText){
    row.querySelector('summary').innerHTML=cueSummary(next);
    control.closest('.cueWord').classList.remove('checkText');
+   control.closest('.cueWord').querySelector('[data-cut-sound]')?.remove();
    row.querySelector('[data-confirm-spelling="'+word+'"]')?.remove();
   }
  }

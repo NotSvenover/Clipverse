@@ -48,7 +48,7 @@ async function fixture(t,{desktop=true,allowReveal=true}={}){
   const method=action==='download'?'GET':'POST';
   const headers={host:'127.0.0.1:3212',origin:'http://127.0.0.1:3212','sec-fetch-site':'same-origin',...extra.headers};
   const socket={remoteAddress:'127.0.0.1',localPort:3212,...extra.socket};
-  const req={method,headers,socket,get:k=>headers[k],is:()=>extra.json!==false,params:{id:clip.id,action},body,query:{revision:String(body.revision),receipt:body.receipt}};
+  const req={method,headers,socket,get:k=>headers[k],is:()=>extra.json!==false,params:{id:clip.id,action},body,query:{revision:String(body.revision),receipt:body.receipt,artifact:body.artifact}};
   let result;
   const res=Object.assign(new EventEmitter(),{
    statusCode:200,set(){},status(s){this.statusCode=s;return this},json(x){result=x},
@@ -161,6 +161,42 @@ test('Old desktop copies are accepted only when they match the exact managed rev
  assert.equal((await x.request('status')).canRelink,false);
  await x.request('relink',{revision:2,path:legacy},409);
  assert.equal(x.fresh().export.delivery,undefined);
+});
+
+test('Opening the folder or downloading from a player pins the MP4, including legacy files without a receipt',async t=>{
+ const x=await fixture(t,{desktop:false});
+ const legacy={revision:2,artifact:''};
+ const first={revision:2,artifact:'render-1'};
+ const second={revision:2,artifact:'render-2'};
+ assert.equal((await x.request('status',legacy)).artifact,'');
+ assert.equal((await x.request('download',legacy)).path,x.file);
+ const replace=ref=>x.save('clip',{...x.clip,export:{...x.clip.export,...ref}});
+ replace(first);
+ assert.equal((await x.request('plan',first)).name,(await x.request('download',first)).name);
+ replace(second);
+ for(const ref of [legacy,first,{revision:1,artifact:'render-2'},{revision:2,artifact:['render-2']}]){
+  for(const action of ['plan','status','reveal','download'])await x.request(action,ref,409);
+ }
+ assert.deepEqual(x.downloads,[[x.clip.id],[x.clip.id]]);
+ assert.deepEqual(x.reveals,[]);
+ await x.request('reveal',second);
+ assert.deepEqual(x.reveals,[x.file]);
+});
+
+test('The saved filename and download name can differ. The plan and status reject a replaced receipt.',async t=>{
+ const x=await fixture(t);
+ await x.request('settings',{mode:'desktop',revision:2,name:'In de map'});
+ await x.finish();
+ const info=await x.request('status');
+ const pin={revision:2,artifact:'',receipt:info.receipt};
+ await x.request('settings',{mode:'desktop',revision:2,name:'Op de telefoon'});
+ assert.equal((await x.request('status',pin)).filename,'In de map.mp4');
+ assert.equal((await x.request('plan',pin)).name,'Op de telefoon.mp4');
+ assert.equal((await x.request('download',pin)).name,'Op de telefoon.mp4');
+ await x.request('copy',pin);
+ for(const action of ['plan','status','reveal','download'])await x.request(action,pin,409);
+ assert.deepEqual(x.reveals,[]);
+ assert.equal((await x.request('status')).filename,'Op de telefoon.mp4');
 });
 
 test('Desktop failure keeps the original available, warns and permits a verified retry',async t=>{

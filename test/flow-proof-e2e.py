@@ -69,6 +69,18 @@ def walk(browser, host, width):
             return route.fulfill(json=state)
         if path=='/api/studio-version':
             return route.fulfill(json={'current':True})
+        if path.startswith('/api/delivery/') and path.endswith('/plan'):
+            key=path.split('/')[-2]
+            clip=next(c for c in state['clips'] if c['id']==key)
+            assert request.post_data_json=={'revision':clip['revision'],'artifact':clip['export']['artifact']}
+            return route.fulfill(json={'id':key,'revision':clip['revision'],'name':key+'.mp4'})
+        if path=='/api/clips/secondary/favorite':
+            clip=state['clips'][1]
+            clip['favorite']=not clip.get('favorite',False)
+            return route.fulfill(json=clip)
+        if path=='/api/delivery/secondary/status':
+            assert request.post_data_json=={'revision':4,'artifact':'original-secondary'}
+            return route.fulfill(status=409,json={'error':'De export is gewijzigd.'})
         if path in ('/api/urls/recognize','/api/urls/inspect'):
             return route.fulfill(json=meta)
         if path=='/api/urls/generate':
@@ -177,12 +189,35 @@ def walk(browser, host, width):
         click(next_clip)
         assert page.is_visible(player+' [data-edit=secondary]')
         assert page.is_disabled(next_clip)
+        download=player+' a[download]'
+        page.wait_for_selector(download+'[href]')
+        assert page.inner_text(download+' small')=='secondary.mp4'
+        assert page.get_attribute(download,'href')=='/api/delivery/secondary/download?revision=4&artifact=original-secondary'
+        assert page.get_attribute(player+' [data-reveal=secondary]','data-artifact')=='original-secondary'
+        star=player+' [data-review-favorite=secondary]'
+        click(star)
+        page.wait_for_selector(star+'[aria-pressed=true]:enabled')
+        assert page.is_visible(player+' video')
+        assert sum(path.endswith('/favorite') for path,_ in posted)==1
+        assert overflow()<=0
         # A same-revision rerender during review cannot silently replace the first file.
         state['clips'][0]['export']['artifact']='new-target'
         refresh()
         click(player+' [data-review-step="-1"]')
         assert 'gewijzigd' in page.inner_text(player+' [role=status]')
         assert page.is_visible(player+' [data-edit=secondary]')
+        # A stale saved-file action must not ask the OS to open a replacement.
+        state['clips'][1]['export']['artifact']='new-secondary'
+        refresh()
+        assert not page.is_visible(download)
+        assert not page.get_attribute(download,'href')
+        click(player+' [data-reveal=secondary]')
+        page.wait_for_selector('#cvDelivery button:has-text("Huidige versie bekijken")')
+        assert not any(path.endswith('/reveal') for path,_ in posted)
+        page.keyboard.press('Escape')
+        click('#clips [data-library-play=secondary]')
+        page.wait_for_selector(download+'[href]')
+        assert 'artifact=new-secondary' in page.get_attribute(download,'href')
         page.keyboard.press('Escape')
         page.wait_for_function("() => document.activeElement?.dataset.libraryPlay==='secondary'")
         click('#showResultTools')

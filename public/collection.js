@@ -21,15 +21,24 @@
  function destination(clip){
   return clip.exportMissing?'Bestand zoeken':exported(clip)?'Bestandslocatie':'Exportinstellingen';
  }
+ function receiptFor(clip){
+  return clip.export?.delivery?.clipId===clip.id?clip.export.delivery:null;
+ }
+ function fileReference(clip){
+  if(!clip.export||clip.export.revision!==clip.revision)return '';
+  const receipt=receiptFor(clip);
+  return ' data-revision="'+esc(clip.revision)+'" data-artifact="'+esc(clip.export.artifact??'')+'"'+
+   (receipt?.token?' data-receipt="'+esc(receipt.token)+'"':'');
+ }
  function infoButtons(clip,pending){
-  const id=esc(clip.id);
-  const receipt=exported(clip)&&clip.export.delivery?.clipId===clip.id?clip.export.delivery:null;
+  const id=esc(clip.id),ref=fileReference(clip);
+  const receipt=exported(clip)&&receiptFor(clip);
   const location=receipt?.desktop==='verified'&&receipt.location?
    '<p class="cvPath" title="'+esc(receipt.filename)+'">Opgeslagen in '+esc(receipt.location)+'</p>':
    receipt?.desktop==='failed'?'<p class="cvIssue">Kopiëren is mislukt. De MP4 staat in Mijn clips.</p>':'';
   return location+'<div class="cvDest">'+(pending?'<button data-queue-task="'+esc(pending.id)+'">Bekijk voortgang →</button>':'')+
-    (exported(clip)?'<button data-reveal="'+id+'">Toon in map</button>':'')+
-    '<button data-delivery="'+id+'">'+destination(clip)+'</button></div>';
+    (exported(clip)?'<button data-reveal="'+id+'"'+ref+'>Toon in map</button>':'')+
+    '<button data-delivery="'+id+'"'+ref+'>'+destination(clip)+'</button></div>';
  }
  function details(clip,src,pending){
   const id=esc(clip.id), ready=exported(clip),original=safeUrl(src?.attributionUrl||src?.originalUrl||src?.url);
@@ -205,35 +214,99 @@
   preview(found,series);
  }
 
+ function updateReview(){
+  const session=playback;
+  if(!session?.expected)return;
+  const current=state.clips.find(c=>c.id===session.clip);
+  const star=dialog.querySelector('[data-review-favorite]');
+  if(current&&!star.disabled)star.setAttribute('aria-pressed',String(!!current.favorite));
+  if(current&&exported(current)&&session.expected.revision===current.revision&&
+     session.expected.artifact===(current.export.artifact??'')&&session.expected.receipt===receiptFor(current)?.token)return;
+  session.changed=true;
+  star.disabled=true;
+  dialog.querySelector('[data-library-check]').disabled=true;
+  const download=dialog.querySelector('.reviewDownload');
+  download.removeAttribute('href');
+  download.hidden=true;
+  session.status.textContent='Deze MP4 is gewijzigd of ontbreekt. Sluit de speler en kies de clip opnieuw.';
+ }
+ window.addEventListener('cv-state',updateReview);
+ // Only look up the download name. The plan reads settings without hashing
+ // the video, and can differ from a collision-numbered copy on the desktop.
+ async function prepareDownload(session,clip){
+  const download=dialog.querySelector('.reviewDownload');
+  const label=download.querySelector('small');
+  try{
+   const info=await post('/api/delivery/'+encodeURIComponent(clip.id)+'/plan',session.expected,AbortSignal.timeout(7000));
+   if(session!==playback||session.changed)return;
+   if(info.id!==clip.id||info.revision!==clip.revision||!info.name)throw Error('Bestandsnaam onbekend');
+   label.textContent=info.name;
+   const saved=dialog.querySelector('.reviewSaved bdi');
+   if(saved&&saved.textContent!==info.name)saved.closest('.reviewSaved').classList.add('differentName');
+   download.href=window.clipDelivery.downloadUrl(clip);
+   download.removeAttribute('aria-disabled');
+  }catch{
+   if(session!==playback||session.changed)return;
+   download.hidden=true;
+   session.status.textContent='Download niet beschikbaar. Controleer de bestandslocatie.';
+  }
+ }
+ async function favorite(session,button){
+  if(button.disabled)return;
+  button.disabled=true;
+  try{
+   const clip=await post('/api/clips/'+encodeURIComponent(session.clip)+'/favorite',{});
+   if(playback===session)button.setAttribute('aria-pressed',String(!!clip.favorite));
+   await refresh();
+  }catch{
+   if(session===playback)session.status.textContent='Kijk in Mijn clips of je favoriet is bewaard.';
+  }finally{button.disabled=!!session.changed}
+ }
+ function reviewActions(clip,src){
+  const id=esc(clip.id),receipt=receiptFor(clip),file=receipt?.desktop==='verified'&&receipt.filename;
+  const ref=fileReference(clip);
+  return `<div class="actions">
+   <button data-review-favorite="${id}" aria-pressed="${!!clip.favorite}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.5 3 6.3 7 1-5 5 .9 7-5.9-3.4-5.9 3.4.9-7-5-5 7-1z"/></svg>Favoriet</button>
+   ${src?.missing?recover(src):'<button data-edit="'+id+'">Bewerken</button>'}
+   <a class="reviewDownload" download aria-disabled="true">
+     <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+     <span>Download MP4<small>Bestandsnaam ophalen…</small></span>
+   </a>
+   <div class="reviewSaved">
+    <button data-reveal="${id}"${ref}>Toon in map</button>${file?'<span>Opgeslagen als <bdi>'+esc(file)+'</bdi></span>':''}
+   </div>
+   <details class="reviewMore"><summary>Meer opties</summary>
+    <button data-delivery="${id}"${ref}>Bestandslocatie</button>
+    <button data-library-check="${id}">Export controleren</button>
+   </details>
+  </div>`;
+ }
  function preview(clip,series=[]){
   const kind=playable(clip),src=source(clip.sourceId),id=esc(clip.id);
   close();
+  const ready=kind==='video';
+  dialog.classList.toggle('reviewReady',ready);
   dialog.innerHTML=`<div class="heading"><h2 id="collectionName">${esc(title(clip,src))}</h2><button data-library-close>Sluiten</button></div>
    <video controls playsinline></video>
-   <p>${kind==='source'?'Bronfragment · zonder tekst of effecten':kind==='proof'?'Controlepreview · concept':'Geëxporteerd'} · ${duration(clip)}</p>
-   <p role="status"></p><div class="actions">
+   <p class="reviewKind">${kind==='source'?'Bronfragment · zonder tekst of effecten':kind==='proof'?'Controlepreview · concept':'Geëxporteerd'} · ${duration(clip)}</p>
+   <p role="status"></p>${ready?reviewActions(clip,src):`<div class="actions">
     ${src?.missing?recover(src):'<button class="primary" data-edit="'+id+'">Bewerken</button>'}
-    ${kind==='video'?'<button data-reveal="'+id+'">Toon in map</button><button data-library-check="'+id+'">Export controleren</button>':''}
-    <button data-delivery="${id}">${destination(clip)}</button>
-   </div>`;
+    <button data-delivery="${id}"${fileReference(clip)}>${destination(clip)}</button>
+   </div>`}`;
   const video=dialog.querySelector('video'),status=dialog.querySelector('[role=status]');
-  const session=playback={video};
-  session.clip=clip.id;
-  session.series=series;
+  const session=playback={video,status,clip:clip.id,series};
+  if(ready){
+   session.expected={revision:clip.revision,artifact:clip.export.artifact??'',receipt:receiptFor(clip)?.token};
+   void prepareDownload(session,clip);
+  }
   const index=series.findIndex(item=>item.id===clip.id);
-  dialog.classList.toggle('hasSeries',index>=0);
-  if(index>=0){
+  if(index>=0&&series.length>1){
    const bar=document.createElement('div');
    bar.className='reviewNav';
    bar.innerHTML='<button data-review-step="-1" '+(index===0?'disabled':'')+'>Vorige</button>'+
     '<span aria-live="polite">'+(index+1)+' van '+series.length+'</span>'+
     '<button data-review-step="1" '+(index===series.length-1?'disabled':'')+'>Volgende</button>';
-   if(series.length>1)video.after(bar);
-   const actions=dialog.querySelector('.actions'),secondary=document.createElement('details');
-   secondary.className='reviewMore';
-   secondary.innerHTML='<summary>Meer opties</summary>';
-   for(const action of actions.querySelectorAll('[data-library-check],[data-delivery]'))secondary.append(action);
-   actions.append(secondary);
+   video.after(bar);
   }
   if(!dialog.open)dialog.showModal();
   else{
@@ -267,6 +340,7 @@
   if(!button)return;
   const d=button.dataset;
   if(dialog.contains(button)){
+   if(d.reviewFavorite&&playback){void favorite(playback,button);return;}
    if(d.reviewStep){moveInSeries(Number(d.reviewStep));return;}
    if(button.hasAttribute('data-library-close')&&playback)playback.restore=true;
    dialog.close();

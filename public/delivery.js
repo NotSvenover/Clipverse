@@ -20,7 +20,9 @@
  const route=(id,action)=>'/api/delivery/'+encodeURIComponent(id)+'/'+action;
  function downloadUrl(clip){
   const receipt=clip.receipt||(clip.export?.delivery?.clipId===clip.id&&clip.export.delivery.token);
-  return route(clip.id,'download')+'?revision='+encodeURIComponent(clip.revision)+(receipt?'&receipt='+encodeURIComponent(receipt):'');
+  const artifact=clip.export?clip.export.artifact??'':clip.artifact;
+  return route(clip.id,'download')+'?revision='+encodeURIComponent(clip.revision)+
+   (artifact!==undefined?'&artifact='+encodeURIComponent(artifact):'')+(receipt?'&receipt='+encodeURIComponent(receipt):'');
  }
  const dialog=el('dialog'),heading=el('h2','Bestandslocatie'),body=el('div'),notice=el('p');
  const top=el('div',null,'cvFileHead');
@@ -71,8 +73,9 @@
   }
  }
  function call(task,action,params={}){
-  const receipt=task.info?.receipt;
-  return post(route(task.id,action),{revision:task.info?.revision,...(receipt?{receipt}:{}),...params});
+  const receipt=task.info?.receipt,artifact=task.info?.artifact;
+  return post(route(task.id,action),{revision:task.info?.revision,...(receipt?{receipt}:{}),
+   ...(artifact!==undefined?{artifact}:{}),...params});
  }
  function reveal(task){
   const info=task.info;
@@ -104,7 +107,7 @@
    player.controls=true;player.playsInline=true;player.preload='none';
    player.setAttribute('aria-label',info.title);
    const asset='/api/clips/'+encodeURIComponent(info.id);
-   const version='?v='+info.revision+(info.artifact?'&artifact='+encodeURIComponent(info.artifact):'');
+   const version='?v='+info.revision+'&artifact='+encodeURIComponent(info.artifact??'');
    player.poster=asset+'/thumbnail'+version;
    player.src=asset+'/video'+version;
    const toggle=button('Afspelen',async()=>{
@@ -128,6 +131,7 @@
    const download=el('a','Download MP4');
    download.href=downloadUrl(info);download.download='';
    actions.append(download);
+   if(info.external==='verified'&&info.name!==info.filename)contents.append(el('span','Download als '+info.name));
   }
   contents.append(actions);
   if(info.path){
@@ -241,7 +245,8 @@
   task.info=info;task.play=null;
   release();
   const draft=['draft','stale'].includes(info.state);
-  heading.textContent=draft?'Exportinstellingen':info.state==='ready'?'Je clip is klaar':'MP4 niet gevonden';
+  const foundCopy=info.internal==='missing'&&info.external==='verified';
+  heading.textContent=draft?'Exportinstellingen':foundCopy?'Kopie gevonden':info.state==='ready'?'Je clip is klaar':'MP4 niet gevonden';
   body.append(el('h3',info.title));
   if(draft){
    body.append(el('p',info.state==='draft'?'Dit is een concept in Mijn clips. Je hebt nog geen MP4 gemaakt.':'De laatste MP4 hoort bij een eerdere versie. Exporteer je huidige montage opnieuw.'));
@@ -293,8 +298,8 @@
   const trigger=event.target.closest('button[data-delivery],button[data-reveal],button[data-play-delivery],button[data-past-export]');
   if(!trigger)return;
   if(trigger.dataset.pastExport)return past(trigger.dataset);
-  const {delivery,reveal,playDelivery,artifact,revision}=trigger.dataset;
-  void open(delivery||reveal||playDelivery,reveal?'reveal':playDelivery?'play':null,artifact?{artifact,revision:Number(revision)}:undefined);
+  const {delivery,reveal,playDelivery,artifact,revision,receipt}=trigger.dataset;
+  void open(delivery||reveal||playDelivery,reveal?'reveal':playDelivery?'play':null,artifact!==undefined?{artifact,revision:Number(revision),receipt}:undefined);
  });
 
  // One small, non-modal destination hint per selected edit. Refreshes of the

@@ -142,18 +142,6 @@
 #library.resultCompact .cvCard button.cvThumb:focus-visible{outline:2px solid #cdb8ff;outline-offset:3px}
 #library.resultCompact .cvCard .cvWatch{min-height:44px;background:#d2c2ff}
 #library.resultCompact .cvCard .cvBy{margin-bottom:5px}
-#collectionPlayer.hasSeries{padding:14px 18px;max-height:calc(100dvh - 16px);width:min(590px,96vw)}
-#collectionPlayer.hasSeries .heading{margin-bottom:10px}
-#collectionPlayer.hasSeries .heading button{background:#24232e;color:#ede9fa;box-shadow:none;border:1px solid #38374a}
-#collectionPlayer.hasSeries video{height:clamp(180px,min(100dvh - 240px,750px),750px)}
-#collectionPlayer .reviewNav{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:#c7c3d6;margin:10px 0}
-#collectionPlayer .reviewNav button{min-width:100px;margin:0;min-height:42px}
-#collectionPlayer .reviewNav button:first-child{background:#24232e;color:#ede9fa;border:1px solid #38374a}
-#collectionPlayer .reviewMore{padding:0;margin:0;background:none;border:0}
-#collectionPlayer .reviewMore summary{padding:10px 5px;color:#cfc4ec;font-size:14px}
-#collectionPlayer .reviewMore[open]{flex-basis:100%}
-#collectionPlayer .reviewMore button{margin:0 5px 5px 0}
-#collectionPlayer.hasSeries .actions{align-items:center;justify-content:flex-start}
 @media(min-width:961px){
  #library.resultCompact #clips{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
  #library.resultCompact{max-width:1260px;margin-inline:auto}
@@ -164,24 +152,12 @@
  #library.resultCompact #collectionSelection{margin-bottom:13px}
  #library.resultCompact #collectionSelection button{font-size:14px}
  #library.resultCompact .cvCard button.cvThumb{height:clamp(195px,44dvh,440px)}
- #collectionPlayer.hasSeries{padding:12px}
- #collectionPlayer.hasSeries .heading{margin-bottom:8px}
- #collectionPlayer.hasSeries h2{font-size:17px}
- #collectionPlayer.hasSeries video{height:clamp(175px,100dvh - 252px,61dvh)}
- #collectionPlayer.hasSeries .actions{gap:6px}
- #collectionPlayer.hasSeries .actions button,#collectionPlayer .reviewNav button{font-size:14px;padding:8px 10px}
- #collectionPlayer.hasSeries .reviewMore summary{padding:10px 2px}
 }
 @media(max-height:650px) and (max-width:550px){
  #library.resultCompact .cvCard button.cvThumb{height:clamp(175px,33dvh,216px)}
  #library.resultCompact .cvCard h3{margin-top:7px;line-height:1.21;font-size:16px}
  #library.resultCompact .cvCard .cvCardActions{margin-top:6px}
  #library.resultCompact #collectionSelection{margin-bottom:10px}
- #collectionPlayer.hasSeries{padding:8px 10px}
- #collectionPlayer.hasSeries video{height:clamp(165px,100dvh - 278px,56dvh)}
- #collectionPlayer.hasSeries .reviewNav{margin:6px 0}
- #collectionPlayer.hasSeries .reviewNav button{min-width:80px}
- #collectionPlayer.hasSeries p{margin:5px 0}
 }
 @media(min-width:1050px){
  #library.resultCompact #clips:has(>.cvCard):not(:has(>.cvCard:nth-child(3))){grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:24px}
@@ -197,4 +173,85 @@
 @media(min-width:1050px) and (max-width:1200px){
  #library.resultCompact #clips:not(:has(>.cvCard:nth-child(3))) .cvCard .cvWatch{font-size:13px;padding:8px;left:8px}
  #library.resultCompact #clips:not(:has(>.cvCard:nth-child(3))) .cvCard time{right:7px}
+}
+
+/* One player for ready MP4s on Start and Mijn clips. */
+#collectionPlayer.reviewReady{
+ background:#13141a;color:#f6f5fa;border:1px solid #393942;border-radius:20px;
+ width:min(940px,96vw);max-height:calc(100dvh - 16px);padding:16px;overflow:auto;overscroll-behavior:contain
+}
+#collectionPlayer.reviewReady[open]{
+ display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);
+ grid-template-areas:"video title" "video kind" "video actions" "video status" "video nav";
+ grid-template-rows:auto auto 1fr auto auto;gap:12px 28px
+}
+#collectionPlayer.reviewReady .heading{grid-area:title;gap:12px;margin:12px 8px 0 0;align-items:flex-start}
+#collectionPlayer.reviewReady h2{font-size:clamp(22px,2.1vw,30px);letter-spacing:-.032em;line-height:1.2;text-wrap:balance}
+#collectionPlayer.reviewReady video{grid-area:video;height:clamp(340px,100dvh - 112px,760px);align-self:center;border-radius:14px}
+#collectionPlayer.reviewReady .reviewKind{grid-area:kind;color:#c0c1ce;margin:0}
+#collectionPlayer.reviewReady [role=status]{grid-area:status;color:#ffd39e;margin:0;overflow-wrap:anywhere}
+#collectionPlayer.reviewReady :is(button,.reviewDownload,summary){
+ min-height:44px;padding:10px 14px;cursor:pointer;margin:0;border-radius:10px;border:0;
+ background:#26272f;box-shadow:none;color:#f6f5fa;font-size:15px;line-height:1.35;font-weight:600;text-align:center
+}
+#collectionPlayer.reviewReady button{display:inline-flex;justify-content:center;align-items:center;gap:7px}
+body dialog#collectionPlayer.reviewReady .actions button[data-review-favorite],
+body dialog#collectionPlayer.reviewReady .actions button[data-edit],
+body dialog#collectionPlayer.reviewReady .actions .reviewSaved button{min-height:44px}
+#collectionPlayer.reviewReady button:disabled{opacity:1;color:#838397;background:#191a21;cursor:default}
+#collectionPlayer.reviewReady :is(button:enabled,summary):hover{background:#363641}
+#collectionPlayer.reviewReady .actions button[aria-pressed=true]{color:#cdbfff;background:#2c263f;box-shadow:inset 0 0 0 1px #b8a0ff}
+#collectionPlayer.reviewReady button[aria-pressed=true] svg{fill:currentColor}
+#collectionPlayer.reviewReady .reviewNav{grid-area:nav;display:flex;align-items:center;justify-content:space-between;margin:0 8px 8px 0;border-top:1px solid #2a2b33;padding-top:16px;color:#c0c1ce}
+#collectionPlayer.reviewReady .reviewNav button{min-width:106px}
+#collectionPlayer.reviewReady .actions{
+ grid-area:actions;display:grid;align-content:center;gap:12px;margin-right:8px;
+ grid-template-columns:repeat(2,minmax(0,1fr))
+}
+#collectionPlayer.reviewReady .reviewDownload{
+ display:flex;align-items:center;justify-content:center;gap:12px;text-align:left;overflow-wrap:anywhere;
+ grid-column:1/-1;background:#baabff;color:#181229;min-height:64px;font-size:16px
+}
+#collectionPlayer.reviewReady .reviewDownload svg{flex:none}
+#collectionPlayer.reviewReady .reviewDownload small{display:block;color:inherit;font-weight:400;font-size:14px}
+#collectionPlayer.reviewReady .reviewDownload[href]:hover{background:#d0c5ff}
+#collectionPlayer.reviewReady .reviewDownload[aria-disabled=true]{cursor:wait;background:#202128;color:#c0c1ce}
+#collectionPlayer.reviewReady .reviewDownload[hidden]{display:none}
+#collectionPlayer.reviewReady .reviewDownload span{min-width:0}
+#collectionPlayer.reviewReady .reviewSaved{display:flex;gap:12px;align-items:center;grid-column:1/-1}
+#collectionPlayer.reviewReady .reviewSaved button{flex:none}
+#collectionPlayer.reviewReady .reviewSaved span{font-size:14px;color:#c0c1ce;overflow-wrap:anywhere}
+#collectionPlayer.reviewReady .reviewSaved bdi{display:block;color:#f6f5fa;font-weight:550}
+#collectionPlayer.reviewReady .reviewMore{padding:0;margin:0;grid-column:1/-1;background:none;border:0}
+#collectionPlayer.reviewReady .reviewMore summary{background:none;color:#cdbfff;text-align:left}
+#collectionPlayer.reviewReady .reviewMore button{margin:6px 6px 0 0}
+@media(max-width:820px){
+ #collectionPlayer.reviewReady{width:min(500px,96vw);height:min(100dvh - 16px,940px);padding:12px}
+ #collectionPlayer.reviewReady[open]{
+  grid-template-columns:minmax(0,1fr);grid-template-areas:"title" "video" "nav" "actions" "status";
+  grid-template-rows:auto minmax(155px,1fr) auto auto auto;gap:8px
+ }
+ #collectionPlayer.reviewReady .heading,#collectionPlayer.reviewReady .reviewNav,#collectionPlayer.reviewReady .actions{margin:0}
+ #collectionPlayer.reviewReady h2{font-size:18px}
+ #collectionPlayer.reviewReady .heading{align-items:center}
+ #collectionPlayer.reviewReady video{min-height:0;height:100%}
+ #collectionPlayer.reviewReady .reviewKind{display:none}
+ #collectionPlayer.reviewReady .reviewNav{padding:0;border:0}
+ #collectionPlayer.reviewReady :is(button,summary){padding:8px;font-size:14px}
+ #collectionPlayer.reviewReady .reviewNav button{min-width:90px}
+ #collectionPlayer.reviewReady .actions{gap:7px}
+ #collectionPlayer.reviewReady .reviewDownload{min-height:56px;padding:8px 12px}
+ #collectionPlayer.reviewReady .reviewSaved{grid-column:1}
+ #collectionPlayer.reviewReady .reviewSaved button{width:100%;background:none;color:#cdbfff}
+ #collectionPlayer.reviewReady .reviewSaved span{display:none}
+ #collectionPlayer.reviewReady .reviewSaved.differentName{display:contents}
+ #collectionPlayer.reviewReady .reviewSaved.differentName span{display:block;grid-column:1/-1;grid-row:4;font-size:13px;text-align:center}
+ #collectionPlayer.reviewReady .reviewSaved.differentName bdi{display:inline}
+ #collectionPlayer.reviewReady .reviewMore{grid-column:2}
+ #collectionPlayer.reviewReady .reviewMore summary{text-align:center}
+ #collectionPlayer.reviewReady .reviewMore[open]{grid-column:1/-1}
+}
+@media(max-width:550px) and (max-height:650px){
+ #collectionPlayer.reviewReady[open]{padding:8px;gap:5px}
+ #collectionPlayer.reviewReady h2{font-size:16px}
 }

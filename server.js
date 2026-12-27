@@ -780,6 +780,14 @@ async function analyze(job,source,options,signal){
      if(includeStories&&pool.length){
       const chapters=discourse.boundaries(segments,{motion:visuals,semantics});
       if(chapters.length)pool.splice(0,pool.length,...discourse.guard(pool,chapters,trace));
+      if(sound?.length&&speechSamples)for(const candidate of pool){
+       if(candidate.narrative?.sequence!=='comeback')continue;
+       const note=require('./lib/impact-tail').review({candidate,rows:segments,samples:speechSamples,sound,chapters,breaks:job.breaks??[],offset,source});
+       if(note){
+        const {nextVoice}=require('./lib/physical-response');
+        candidate.narrative.warnings=[...candidate.narrative.warnings.filter(w=>w!==nextVoice&&w!==note),note];
+       }
+      }
      }
      if(options.fastLive&&model)for(const p of pool){
       p.learningAdjustment=model(durationOf(p),!!p.components?.laughter,segments,p.start);

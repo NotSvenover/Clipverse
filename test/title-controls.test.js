@@ -3,7 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const title=require('../public/title-controls');
 const {studioOptions}=require('../lib/editor');
-const {captionsFor,safeZone}=require('../lib/short-captions');
+const {captionsFor,safeZone,contextTopFor,titleBelowTabsY}=require('../lib/short-captions');
 const {recommend}=require('../lib/scene-hook');
 const base={
  titleStyle:'vault',titlePlacement:'overlay',titleTint:'claugh',titleY:330,
@@ -143,6 +143,53 @@ test('Manual placement overrides landscape alignment, even at automatic preset p
   const row=text({...base,titleY,titleManualPosition:true})[0];
   assert.equal(row.titleBox.y,titleY);
  }
+});
+test('Below For You measures the whole visible CLAUGH title on demand, leaving saved anchors alone',()=>{
+ const art={'😭':{rgba:'stub'},'😂':{rgba:'stub'}};
+ for(const safeZone of ['tiktok','shorts'])for(const safeInset of [0,45,120])
+ for(const hook of ['Wait?! 😭😂','They all know Kai?! 😂 😭','An unusually long sentence to test both lines with small letters']){
+  const clip={...base,hook,safeZone,safeInset,titleY:300,titleManualPosition:true,titleOutline:12,
+   titleEmojiScale:1.35,titleEmojiY:-40};
+  const before=structuredClone(clip);
+  const titleY=titleBelowTabsY(clip,[],art);
+  assert.deepEqual(clip,before);
+  const rows=captionsFor({...clip,titleY},null,art).preview;
+  const tops=rows.map(c=>c.titleBox?.top??(c.style==='TitleEmoji'?c.y-c.size/2:Infinity));
+  assert.ok(Math.min(...tops)>=contextTopFor(clip)+4,hook);
+  assert.equal(captionsFor(clip,null,art).preview.find(c=>c.titleBox).titleBox.y,300);
+ }
+ assert.ok(titleBelowTabsY({...base,hook:'Wait?'})<titleBelowTabsY({...base,hook:'They all know Kai?!',titleManualBreak:3}));
+ assert.equal(titleBelowTabsY({...base,hook:''}),300);
+ assert.equal(titleBelowTabsY({...base,titleStyle:'gold'}),300);
+ assert.equal(text(base)[0].titleBox.y,656);
+});
+test('Below For You avoids simultaneous notes and subtitles without reserving unrelated times',()=>{
+ const clip={...base,captionStyle:'claugh',titleStart:1,titleEnd:3,hook:'A gift in a box'};
+ const y=titleBelowTabsY(clip);
+ const layer={style:'Explanation',from:2,to:4,contextBounds:{top:320,bottom:449,left:210,right:940}};
+ const caption={style:'Caption',from:2,to:4,text:'{\\pos(540,505)\\fs80}Look'};
+ assert.equal(titleBelowTabsY(clip,[{...layer,from:3}]),y);
+ assert.equal(titleBelowTabsY(clip,[{...layer,contextBounds:{...layer.contextBounds,right:115}}]),y);
+ const titleY=titleBelowTabsY(clip,[caption,layer]);
+ assert.ok(text({...clip,titleY,titleManualPosition:true})[0].titleBox.top>557);
+});
+test('raised or enlarged artwork warns when it can cover the first line but leaves the chosen position intact',()=>{
+ const art={'😭':{rgba:'stub'},'😂':{rgba:'stub'}};
+ const cue={...base,hook:'They all know Kai?! 😭😂',titleFont:'Verdana',titleScale:.89,titleOutline:10,
+  safeInset:45,titleEmojiScale:1.35,titleEmojiY:-40};
+ const check=patch=>captionsFor({...cue,...patch},null,art);
+ const out=check({});
+ assert.match(out.titleWarnings.join(' '),/bovenste titelregel/);
+ assert.ok(out.titleWarnings.every(w=>out.warnings.includes(w)));
+ const icon=o=>o.preview.find(c=>c.style==='TitleEmoji');
+ assert.equal(icon(out).y,icon(check({titleEmojiY:0})).y-40);
+ for(const titleFont of ['TikTok Sans Black','Arial Black','Verdana','Georgia']){
+  for(const hook of ['They all know Kai?! 😭😂','Ron and Lacy let AI play GeoGuessr 😂','Wait?! 😭']){
+   assert.doesNotMatch(check({titleFont,hook,safeInset:0,titleScale:1,titleOutline:4,titleEmojiScale:1,titleEmojiY:0}).titleWarnings.join(' '),/bovenste titelregel/);
+  }
+ }
+ for(const patch of [{hook:'Wait?! 😭'},{hook:'Kai?!'},{titleEmojiY:40},{hookEnabled:false}])
+  assert.doesNotMatch(check(patch).titleWarnings.join(' '),/bovenste titelregel/);
 });
 test('Safety hints match the rendered title interval and visible caption rows',()=>{
  const clip={...base,titleY:1100,titleManualPosition:true,captionStyle:'claugh',captionSize:100,

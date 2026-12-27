@@ -46,7 +46,13 @@ let browser;
  assert.equal(await p.inputValue('#timelineZoom'),'context');
  assert.deepEqual(await p.evaluate(()=>[+$('#timelinePan').min,+$('#timelinePan').max]),[0,await p.evaluate(()=>srcInfo().duration)]);
  await show('#titleBelowTabs');await click('#titleBelowTabs');
- assert.equal(await p.evaluate(()=>activeDraft().titleY),300);
+ const placed=await p.evaluate(()=>{
+  const doc=activeDraft(),floor=clipverseCaptions.contextTopFor(doc);
+  return {manual:doc.titleManualPosition,style:doc.titleStyle,y:doc.titleY,floor,top:captionPreview.titleBox?.top};
+ });
+ assert.equal(placed.manual,true);
+ if(placed.style==='vault')assert.ok(placed.top>=placed.floor,JSON.stringify(placed));
+ else assert.equal(placed.y,300);
  await click('#studioExport');
  await p.waitForFunction(()=>currentClip()?.export?.revision===currentClip()?.revision,null,{timeout:60000});
  await wait(()=>$('#studioExport').textContent==='Download MP4'&&!$('#studioExport').disabled);

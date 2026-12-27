@@ -269,7 +269,7 @@ extra.append(inspector.querySelector('[data-setting="layout"]').closest('label')
 extra.append($('#studioWatermark'));
 $('#titleBelowTabs').onclick=()=>editDoc(doc=>{
  doc.titlePlacement='overlay';
- doc.titleY=Math.max(clipverseCaptions.tiktokTitleY,clipverseCaptions.safeZone(doc).top+100);
+ doc.titleY=clipverseCaptions.titleBelowTabsY(doc,captionPreview.events);
  doc.titleManualPosition=true;
 });
 $('#hvApply').onclick=()=>editDoc(doc=>{

@@ -1067,6 +1067,18 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
      }
      return adjusted.captions;
     }:undefined,candidate);
+    if(!live&&candidate.narrative?.narrated&&!candidate.segments?.length){
+     candidate=require('./lib/reported-story').withNext(candidate,spoken,job.breaks);
+     if(Number.isFinite(candidate.narrative.nextCueStart)){
+      const result=await require('./lib/story-ending').refine({candidate,captions,source,signal,warnings:clipWarnings});
+      if(result.candidate!==candidate&&!conflict(job,result.candidate)&&
+         !previous.some(c=>c.sourceId===source.id&&c.start>=candidate.end&&c.start<result.candidate.end)&&
+         !privacy.privacyRisk(spoken,result.candidate,privacyChecks)){
+       ({candidate,captions}=result);
+       trace.mark(candidate,'selected','aligned_edges','speech');
+      }
+     }
+    }
     if(conflict(job,candidate)){trace.reject(candidate,'interruption','speech');continue;}
    }
    const nativePortrait=Math.abs(source.media.width*(source.media.sar||1)/source.media.height-9/16)<.001;

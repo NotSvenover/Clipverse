@@ -5,7 +5,7 @@ const script=require('node:fs').readFileSync(require.resolve('../public/library.
 
 function library(){
  const elements={},listeners={},requests=[];
- const $=key=>elements[key]??={value:'',setAttribute(){},after(button){this.next=button;}};
+ const $=key=>elements[key]??={value:'',classList:{toggle(){}},setAttribute(){},after(button){this.next=button;}};
  const document={
   body:{classList:{toggle(){}}},createElement:()=>({}),querySelectorAll:()=>[],
   addEventListener:(name,fn)=>listeners[name]=fn

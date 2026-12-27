@@ -189,7 +189,23 @@
   };
   playSource(video,src,status);
  }
- function preview(clip){
+ function token(clip){return {id:clip.id,revision:clip.revision,artifact:clip.export?.artifact??null};}
+ function moveInSeries(delta){
+  if(!playback||![-1,1].includes(delta))return;
+  const {series,clip}=playback;
+  const index=series.findIndex(item=>item.id===clip);
+  const next=series[index+delta];
+  if(index<0||!next)return;
+  const found=state.clips.find(c=>c.id===next.id);
+  if(!found||!exported(found)||found.revision!==next.revision||
+   (found.export?.artifact??null)!==next.artifact||!window.clipLibrary.rememberResult(next.id)){
+   dialog.querySelector('[role=status]').textContent='De selectie is gewijzigd. Sluit de speler en kies de clip opnieuw.';
+   return;
+  }
+  preview(found,series);
+ }
+
+ function preview(clip,series=[]){
   const kind=playable(clip),src=source(clip.sourceId),id=esc(clip.id);
   close();
   dialog.innerHTML=`<div class="heading"><h2 id="collectionName">${esc(title(clip,src))}</h2><button data-library-close>Sluiten</button></div>
@@ -202,7 +218,29 @@
    </div>`;
   const video=dialog.querySelector('video'),status=dialog.querySelector('[role=status]');
   const session=playback={video};
-  dialog.showModal();
+  session.clip=clip.id;
+  session.series=series;
+  const index=series.findIndex(item=>item.id===clip.id);
+  dialog.classList.toggle('hasSeries',index>=0);
+  if(index>=0){
+   const bar=document.createElement('div');
+   bar.className='reviewNav';
+   bar.innerHTML='<button data-review-step="-1" '+(index===0?'disabled':'')+'>Vorige</button>'+
+    '<span aria-live="polite">'+(index+1)+' van '+series.length+'</span>'+
+    '<button data-review-step="1" '+(index===series.length-1?'disabled':'')+'>Volgende</button>';
+   if(series.length>1)video.after(bar);
+   const actions=dialog.querySelector('.actions'),secondary=document.createElement('details');
+   secondary.className='reviewMore';
+   secondary.innerHTML='<summary>Meer opties</summary>';
+   for(const action of actions.querySelectorAll('[data-library-check],[data-delivery]'))secondary.append(action);
+   actions.append(secondary);
+  }
+  if(!dialog.open)dialog.showModal();
+  else{
+   dialog.scrollTop=0;
+   const name=dialog.querySelector('#collectionName');name.tabIndex=-1;
+   name.focus({preventScroll:true});
+  }
   if(kind==='source')sourcePreview(session,clip,src,status);
   else{
    video.onerror=()=>{status.textContent='Voorbeeld niet beschikbaar. Controleer het bestand of open de editor.'};
@@ -210,21 +248,37 @@
   }
   video.play().catch(()=>{if(session===playback&&!status.textContent)status.textContent='Druk op afspelen om de video te starten.'});
  }
- dialog.onclose=()=>{if(!dialog.open)close()};
+ dialog.oncancel=()=>{if(playback)playback.restore=true;};
+ dialog.onclose=()=>{
+  if(dialog.open)return;
+  const id=playback?.restore&&playback?.series?.length&&playback.clip;
+  close();
+  if(id&&location.hash==='#library'&&!document.querySelector('dialog[open]')){
+   const card=[...document.querySelectorAll('#clips [data-clip]')].find(e=>e.dataset.clip===id);
+   if(card){
+    card.querySelector('.cvThumb')?.focus({preventScroll:true});
+    card.querySelector('.cvThumb')?.scrollIntoView({block:'nearest'});
+   }
+  }
+ };
  window.addEventListener('hashchange',()=>{if(dialog.open)dialog.close();});
  document.addEventListener('click',event=>{
   const button=event.target.closest('button');
   if(!button)return;
   const d=button.dataset;
-  if(dialog.contains(button))dialog.close();
+  if(dialog.contains(button)){
+   if(d.reviewStep){moveInSeries(Number(d.reviewStep));return;}
+   if(button.hasAttribute('data-library-close')&&playback)playback.restore=true;
+   dialog.close();
+  }
   if(d.libraryPlay){
    const clip=state?.clips.find(c=>c.id===d.libraryPlay);
-   if(clip)preview(clip);
+   if(clip)preview(clip,button.closest('#clips')?window.clipLibrary.reviewList().map(token):[]);
   }
   if(d.libraryCheck)window.cvPreflight.open(d.libraryCheck);
   if(d.libraryReview)window.cvEvidence.review(d.libraryReview);
   if(d.collectionSource)window.clipLibrary.open({view:'sources',sourceId:d.collectionSource});
   if(d.originClip)window.clipLibrary.open({clipIds:[d.originClip]});
  });
- window.cvCollection={render,playable,duration};
+ window.cvCollection={render,playable,duration,recording};
 })();

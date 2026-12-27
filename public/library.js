@@ -9,7 +9,85 @@
  load();
  const split=value=>[...new Set(value.split(',').map(s=>s.trim().toLocaleLowerCase()).filter(Boolean))];
  const values=(id,field)=>Array.isArray(records[id]?.[field])?records[id][field]:[];
- const visible=()=>state?filtered(state.clips,'#clipFilters',true):[];
+ let showTools=false;
+ function visible(){
+  if(!state)return [];
+  const clips=filtered(state.clips,'#clipFilters',true);
+  // A freshly finished job has an explicit order. The library sorting controls
+  // take precedence as soon as the user expands them.
+  if(!scope.resultId||!scope.ids||showTools)return clips;
+  const byId=new Map(clips.map(c=>[c.id,c]));
+  return [...scope.ids].map(id=>byId.get(id)).filter(Boolean);
+ }
+ function reviewList(){
+  if(!scope.resultId||!scope.ids||!isLibrary())return [];
+  return visible().filter(exported);
+ }
+ function rememberResult(id){
+  const pos=visible().findIndex(c=>c.id===id);
+  if(!scope.resultId||pos<0)return false;
+  anchor=id;
+  if(pos>=limit){limit=page*Math.ceil((pos+1)/page);redraw();}
+  return true;
+ }
+ function reviewStatus(items){
+  const n=scope.ids.size;
+  const origin=state.jobs?.find(j=>j.id===scope.resultId);
+  const processing=new Set(),available=new Set(items.map(c=>c.id));
+  for(const job of state.jobs||[]){
+   if(!active(job.status)||!['export','preview'].includes(job.type))continue;
+   for(const id of job.clipIds||[])if(available.has(id))processing.add(id);
+  }
+  const current=items.filter(c=>!processing.has(c.id));
+  const ready=current.filter(exported).length;
+  const unavailable=n-items.length+current.filter(c=>c.exportMissing).length;
+  const drafts=n-processing.size-unavailable-ready;
+  const finished=origin?.status==='done'&&ready===n;
+  const pending=processing.size||active(origin?.status);
+  const heading=finished?(n===1?'Je clip is klaar':'Je '+n+' clips zijn klaar'):pending?'Clips in bewerking':'Je resultaten';
+  const src=source(items[0]?.sourceId);
+  const label=items.length&&items.every(c=>c.sourceId===src?.id)?window.cvCollection.recording(src):'';
+  const count=n+(n===1?' clip':' clips');
+  return {heading,description:[finished&&label?'':count,processing.size?processing.size+' bezig':'',
+   unavailable?unavailable+' niet beschikbaar':'',drafts?drafts+(drafts===1?' concept':' concepten'):'',label].filter(Boolean).join(' · ')};
+ }
+ function updateResults(){
+  const root=$('#library'),tools=$('#showResultTools'),title=$('#library h1');
+  const reviewing=!!(scope.resultId&&scope.ids?.size&&view==='clips');
+  const compact=reviewing&&!showTools;
+  root.classList.toggle('resultCompact',compact);
+  tools.hidden=!reviewing;
+  tools.setAttribute('aria-expanded',String(reviewing&&showTools));
+  const setText=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
+  setText(tools,compact?'Zoeken en kiezen':'Terug naar resultaten');
+  setText($('#releaseScope'),compact?'Alle clips':'Alle clips tonen');
+  const items=scope.ids&&state.clips.filter(c=>scope.ids.has(c.id));
+  let heading='Mijn clips',description='';
+  if(compact){
+   ({heading,description}=reviewStatus(items));
+  }else if(scope.sourceId){
+   const src=source(scope.sourceId);
+   description='Bron · '+(src?.title||src?.name||'Onbekend');
+  }else if(items){
+   description='Gekozen groep · '+items.length+(items.length===1?' clip':' clips');
+  }else if(scope.jobId)description='Resultaten van deze taak';
+  setText($('#collectionScope'),description);
+  setText(title,heading);
+ }
+ $('#showResultTools').onclick=()=>{
+  if(showTools){
+   const current=scope;
+   reset();
+   scope=current;
+   redraw();
+   ($('#clips [data-library-play]')||$('#library h1')).focus();
+  }else{
+   showTools=true;
+   redraw();
+   $('#clipSearch').focus();
+  }
+ };
+
  const chosen=()=>visible().filter(c=>selected.has(c.id));
  function redraw(){if(state)renderCollections();}
  window.addEventListener('storage',e=>{if(e.key===key){load();redraw();}});
@@ -32,8 +110,8 @@
  }catch{}
  window.addEventListener('pagehide',()=>{
   if(!state||!(isLibrary()||location.hash==='#edit'&&(anchor||savedView?.anchor)))return;
-  const {sourceId,jobId,ids}=scope;
-  const snapshot=savedView??{view,limit,anchor,sourceId,jobId,ids:ids?[...ids]:null,roundId:round.value,
+  const {sourceId,jobId,ids,resultId}=scope;
+  const snapshot=savedView??{view,limit,anchor,sourceId,jobId,resultId,showTools,ids:ids?[...ids]:null,roundId:round.value,
    selected:[...selected],expanded:!$('#collectionFilters').hidden,
    fields:Object.fromEntries([...fields()].map(el=>[fieldKey(el),el.value]))};
   try{sessionStorage.setItem(sessionKey,JSON.stringify(snapshot))}catch{}
@@ -49,8 +127,9 @@
   savedView=null;
   if(!saved||!['clips','drafts','exports','favorites','sources','trash'].includes(saved.view))return sync();
   const {sourceId,jobId,roundId,ids}=saved;
-  scope={sourceId,jobId,roundId,ids:Array.isArray(ids)?new Set(ids):null};
+  scope={sourceId,jobId,roundId,resultId:saved.resultId,ids:Array.isArray(ids)?new Set(ids):null};
   view=saved.view;
+  showTools=!!saved.showTools;
   if(Number.isSafeInteger(saved.limit)&&saved.limit>=page)limit=saved.limit;
   anchor=saved.anchor;restoreFocus=anchor;
   const checked=new Set(Array.isArray(saved.selected)?saved.selected:[]);
@@ -163,6 +242,7 @@
  }
  function counts(clips){
   const picked=clips.filter(c=>selected.has(c.id));
+  $('#library').classList.toggle('resultSelection',!!(scope.resultId&&picked.length));
   const jobs=(state.jobs||[]).filter(j=>round.value?j.roundId===round.value:scope.jobId===j.id);
   const pending=jobs.filter(j=>active(j.status)).length;
   const failed=jobs.filter(j=>j.status==='failed'||j.status==='interrupted').length;
@@ -208,10 +288,7 @@
   $('#projects').hidden=!sources;
   $('#recycle').hidden=!trash;
   $('#collectionSelection').hidden=!(scope.sourceId||scope.ids||scope.jobId);
-  const src=scope.sourceId&&source(scope.sourceId);
-  const available=scope.ids&&state.clips.filter(c=>scope.ids.has(c.id)).length;
-  $('#collectionScope').textContent=scope.sourceId?'Bron · '+(src?.title||src?.name||'Onbekend'):scope.ids?
-   'Gekozen groep · '+available+(available===1?' clip':' clips'):scope.jobId?'Resultaten van deze taak':'';
+  updateResults();
   if(sources||trash){window.renderMine?.({trash,sourceId:scope.sourceId});return;}
   const search=$('#clipSearch').value.trim();
   $('#resetSearch').hidden=!search;
@@ -240,20 +317,35 @@
  function reset(){
   anchor=restoreFocus=savedView=null;
   scope={};
+  showTools=false;
   limit=page;
   round.value='';
   $('#clipSearch').value='';
   document.querySelectorAll('#collectionFilters input').forEach(el=>el.value='');
   document.querySelectorAll('#collectionFilters select').forEach(el=>el.selectedIndex=0);
  }
- function open({view:next='clips',sourceId,roundId,jobId,clipIds}={}){
+ function open({view:next='clips',sourceId,roundId,jobId,clipIds,resultId}={}){
   reset();
   view=next;
-  scope={sourceId,roundId,jobId,ids:Array.isArray(clipIds)?new Set(clipIds):null};
+  scope={sourceId,roundId,jobId,resultId,ids:Array.isArray(clipIds)?new Set(clipIds):null};
+  if(resultId){
+   $('#collectionFilters').hidden=true;
+   $('#moreFilters').setAttribute('aria-expanded','false');
+  }
   if(view==='sources')window.clearSourceFilters?.();
   location.hash='library';
   redraw();
-  $('#library h1').focus?.();
+  if(resultId){
+   const arrival=scope;
+   const focusResult=()=>{
+    if(isLibrary()&&scope===arrival&&!$('#library').hidden&&!document.querySelector('dialog[open]')){
+     const player=$('#clips [data-library-play]');
+     (player||$('#library h1')).focus({preventScroll:true});
+    }
+   };
+   if($('#library').hidden)window.addEventListener('hashchange',focusResult,{once:true});
+   else focusResult();
+  }else $('#library h1').focus?.();
  }
  // Post the small manifest through a native download. The browser streams the
  // attachment to disk. Only an error response becomes a document in this frame.
@@ -288,7 +380,7 @@
   form.append(field);document.body.append(form);
   try{form.submit()}finally{form.remove()}
  }
- window.clipLibrary={matches,predicate,labels,sync,counts,open,render,recent,download,downloadIds(){
+ window.clipLibrary={reviewList,rememberResult,matches,predicate,labels,sync,counts,open,render,recent,download,downloadIds(){
   const picked=chosen();
   return (picked.length?picked:visible()).filter(exported).map(c=>c.id);
  }};
@@ -303,7 +395,10 @@
  $('#clipSearch').oninput=()=>{limit=page;redraw()};
  $('#resetSearch').onclick=()=>{$('#clipSearch').value='';redraw();$('#clipSearch').focus()};
  $('#organizeFilters').oninput=()=>{limit=page;redraw()};
- $('#clearFilters').onclick=()=>{const group=scope;reset();scope={...group,roundId:''};redraw()};
+ $('#clearFilters').onclick=()=>{
+  const group=scope,expanded=showTools;
+  reset();scope={...group,roundId:''};showTools=expanded;redraw();
+ };
  round.onchange=()=>{
   const current=round.value;
   if(scope.ids||scope.jobId||scope.sourceId)reset();
@@ -378,6 +473,7 @@
  }
  document.addEventListener('pointerover',e=>{
   const video=e.target;
+  if(scope.resultId&&isLibrary())return;
   if(e.pointerType!=='mouse'||!video.matches('.clip video')||!video.paused||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   stop();
   preview={video,timer:setTimeout(()=>{

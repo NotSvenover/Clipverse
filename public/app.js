@@ -172,10 +172,10 @@ function applyStudioState(snapshot){
   $('#progressLink').textContent=queueCount?'Wachtrij · '+queueCount:'Wachtrij';
   const pending=state.jobs?.find(j=>j.id===pendingImport);
   if(pending?.status==='done'){pendingImport=null;
-   $('#recognized').textContent=pending.prepareOnly?'Lokale video gereed.':pending.clipIds.length?pending.clipIds.length+' clips gerenderd.':'Geen geschikt hoogtepunt gevonden. Je kunt de bron zelf bewerken.';
+   $('#recognized').textContent=pending.prepareOnly?'Lokale video gereed.':pending.clipIds.length?(pending.clipIds.length===1?'1 clip gemaakt.':pending.clipIds.length+' clips gemaakt.'):'Geen geschikt hoogtepunt gevonden. Je kunt de bron zelf bewerken.';
    if(['','#create','#home'].includes(location.hash)){
     if(pending.prepareOnly)queueMicrotask(()=>quickOpen(pending.sourceId).catch(error));
-    else if(pending.clipIds.length)window.clipLibrary.open({clipIds:pending.clipIds});
+    else if(pending.clipIds.length)window.clipLibrary.open({clipIds:pending.clipIds,resultId:pending.id});
     else if(pending.sourceId){location.hash='create';showSource(pending.sourceId);}
    }}
   if(pending&&['cancelled','failed'].includes(pending.status)){pendingImport=null;recoverLink(pending.url,pending.error||'Import gestopt.',pending.prepareOnly);}

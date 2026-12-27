@@ -451,7 +451,7 @@
    }
    if(data.queueClips){
     const job=state.jobs.find(row=>row.id===data.queueClips);
-    if(job?.clipIds?.length)window.clipLibrary.open({clipIds:job.clipIds});
+    if(job?.clipIds?.length)window.clipLibrary.open({clipIds:job.clipIds,resultId:job.status==='done'?job.id:null});
    }
    if(data.queueRound)window.clipLibrary.open({roundId:data.queueRound});
   });

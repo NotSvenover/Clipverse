@@ -125,3 +125,76 @@
  #recentClips .cvKind{left:7px;top:7px}
  #recentClips .cvCard h3{font-size:15px}
 }
+
+/* A short route from completed generation to the first review. */
+#library.resultCompact > .heading [data-addclip],
+#library.resultCompact .cvViews,
+#library.resultCompact .cvFilters,
+#library.resultCompact #collectionFilters,
+#library.resultCompact:not(.resultSelection) .cvBulk:not(#libraryTools){display:none}
+#library.resultCompact > .heading{margin-bottom:6px}
+#library.resultCompact #collectionSelection{padding:0;background:transparent;border:none;margin:0 0 16px;justify-content:flex-start;gap:8px}
+#library.resultCompact #collectionScope{color:#c3bdd5;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#library.resultCompact #collectionSelection button{padding:8px 13px;min-height:42px}
+#library.resultCompact #clips{margin-top:0;gap:24px}
+#library.resultCompact .cvCard button.cvThumb{height:clamp(245px,44dvh,510px);scroll-margin-top:135px}
+#library.resultCompact .cvCard button.cvThumb :is(video,img){object-fit:contain}
+#library.resultCompact .cvCard button.cvThumb:focus-visible{outline:2px solid #cdb8ff;outline-offset:3px}
+#library.resultCompact .cvCard .cvWatch{min-height:44px;background:#d2c2ff}
+#library.resultCompact .cvCard .cvBy{margin-bottom:5px}
+#collectionPlayer.hasSeries{padding:14px 18px;max-height:calc(100dvh - 16px);width:min(590px,96vw)}
+#collectionPlayer.hasSeries .heading{margin-bottom:10px}
+#collectionPlayer.hasSeries .heading button{background:#24232e;color:#ede9fa;box-shadow:none;border:1px solid #38374a}
+#collectionPlayer.hasSeries video{height:clamp(180px,min(100dvh - 240px,750px),750px)}
+#collectionPlayer .reviewNav{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:#c7c3d6;margin:10px 0}
+#collectionPlayer .reviewNav button{min-width:100px;margin:0;min-height:42px}
+#collectionPlayer .reviewNav button:first-child{background:#24232e;color:#ede9fa;border:1px solid #38374a}
+#collectionPlayer .reviewMore{padding:0;margin:0;background:none;border:0}
+#collectionPlayer .reviewMore summary{padding:10px 5px;color:#cfc4ec;font-size:14px}
+#collectionPlayer .reviewMore[open]{flex-basis:100%}
+#collectionPlayer .reviewMore button{margin:0 5px 5px 0}
+#collectionPlayer.hasSeries .actions{align-items:center;justify-content:flex-start}
+@media(min-width:961px){
+ #library.resultCompact #clips{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+ #library.resultCompact{max-width:1260px;margin-inline:auto}
+}
+@media(max-width:700px){
+ body[data-view=library]:has(#library.resultCompact) main{padding-top:14px}
+ #library.resultCompact #collectionScope{flex-basis:100%;font-size:14px}
+ #library.resultCompact #collectionSelection{margin-bottom:13px}
+ #library.resultCompact #collectionSelection button{font-size:14px}
+ #library.resultCompact .cvCard button.cvThumb{height:clamp(195px,44dvh,440px)}
+ #collectionPlayer.hasSeries{padding:12px}
+ #collectionPlayer.hasSeries .heading{margin-bottom:8px}
+ #collectionPlayer.hasSeries h2{font-size:17px}
+ #collectionPlayer.hasSeries video{height:clamp(175px,100dvh - 252px,61dvh)}
+ #collectionPlayer.hasSeries .actions{gap:6px}
+ #collectionPlayer.hasSeries .actions button,#collectionPlayer .reviewNav button{font-size:14px;padding:8px 10px}
+ #collectionPlayer.hasSeries .reviewMore summary{padding:10px 2px}
+}
+@media(max-height:650px) and (max-width:550px){
+ #library.resultCompact .cvCard button.cvThumb{height:clamp(175px,33dvh,216px)}
+ #library.resultCompact .cvCard h3{margin-top:7px;line-height:1.21;font-size:16px}
+ #library.resultCompact .cvCard .cvCardActions{margin-top:6px}
+ #library.resultCompact #collectionSelection{margin-bottom:10px}
+ #collectionPlayer.hasSeries{padding:8px 10px}
+ #collectionPlayer.hasSeries video{height:clamp(165px,100dvh - 278px,56dvh)}
+ #collectionPlayer.hasSeries .reviewNav{margin:6px 0}
+ #collectionPlayer.hasSeries .reviewNav button{min-width:80px}
+ #collectionPlayer.hasSeries p{margin:5px 0}
+}
+@media(min-width:1050px){
+ #library.resultCompact #clips:has(>.cvCard):not(:has(>.cvCard:nth-child(3))){grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:24px}
+ #library.resultCompact #clips:not(:has(>.cvCard:nth-child(3)))>.cvCard{display:grid;grid-template-columns:minmax(0,min(43%,clamp(200px,56dvh - 140px,360px))) minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto 1fr;column-gap:18px;align-items:start}
+ #library.resultCompact #clips:not(:has(>.cvCard:nth-child(3)))>.cvCard>*{grid-column:2}
+ #library.resultCompact #clips:not(:has(>.cvCard:nth-child(3)))>.cvCard>.cvThumb{grid-column:1;grid-row:1/span 9;width:100%;height:auto;aspect-ratio:9/16}
+ #library.resultCompact #clips:not(:has(>.cvCard:nth-child(3))) .cvCard h3{margin-top:5px;font-size:clamp(20px,1.7vw,25px);text-wrap:balance}
+ #library.resultCompact #clips:not(:has(>.cvCard:nth-child(3))) .cvCard .cvPath{margin:12px 0 6px}
+ #library.resultCompact #clips:not(:has(>.cvCard:nth-child(3))) .cvCard .cvDest{gap:7px}
+ #library.resultCompact:has(#clips>.cvCard:only-child){max-width:820px}
+ #library.resultCompact #clips:has(>.cvCard:only-child)>.cvCard{grid-column:1/-1}
+}
+@media(min-width:1050px) and (max-width:1200px){
+ #library.resultCompact #clips:not(:has(>.cvCard:nth-child(3))) .cvCard .cvWatch{font-size:13px;padding:8px;left:8px}
+ #library.resultCompact #clips:not(:has(>.cvCard:nth-child(3))) .cvCard time{right:7px}
+}

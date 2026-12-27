@@ -6,18 +6,18 @@ const script=name=>fs.readFileSync(require.resolve('../public/'+name+'.js'),'utf
 const app=script('app');
 function make(){
  const nodes={},views=['clips','drafts','exports','favorites','sources','trash'].map(libraryView=>({dataset:{libraryView},setAttribute(){}}));
- const $=key=>nodes[key]??={value:'',hidden:false,children:[],setAttribute(){},after(button){this.next=button;}};
+ const $=key=>nodes[key]??={value:'',hidden:false,children:[],classList:{toggle(){}},focus(){this.focused=true},setAttribute(){},after(button){this.next=button;}};
  const listeners={},log=[];
  const document={
-  body:{},querySelectorAll:s=>s==='[data-library-view]'?views:[],
+  body:{},querySelector:()=>null,querySelectorAll:s=>s==='[data-library-view]'?views:[],
   createElement:()=>({}),addEventListener:(name,fn)=>listeners[name]=fn
  };
  const env={
   $,document,selected:new Set(),state:null,location:{get hash(){return this.value||'#home'},set hash(v){this.value=v.startsWith('#')?v:'#'+v}},
-  window:{addEventListener(){},cvCollection:{render:(element,clips,compact)=>log.push({ids:clips.map(c=>c.id),compact})}},
+  window:{addEventListener(){},cvCollection:{recording:s=>s?.name,render:(element,clips,compact)=>log.push({ids:clips.map(c=>c.id),compact})}},
   MutationObserver:class{observe(){}},localStorage:{getItem:()=>null},
   source:id=>env.state.sources.find(s=>s.id===id),
-  when:String,active:s=>s==='running',update(){},
+  when:String,active:s=>['running','queued'].includes(s),update(){},
   time:n=>'00:00:'+String(n).padStart(2,'0'),durationOf:c=>c.end-c.start,
   renderCollections:()=>env.window.clipLibrary.render(),
   error:err=>{throw err},esc:String
@@ -90,6 +90,62 @@ test('Home includes drafts beside exports and only draws four recent cards',()=>
 test('a library refresh does not build clip cards for other views',()=>{
  const {api,log,location}=make();
  location.hash='#queue';api.render();assert.equal(log.length,0);
+});
+test('completed results use the returned order, isolate the group and return to normal search',()=>{
+ const {api,state,ids,$}=make();
+ const job={id:'done',status:'done',clipIds:['D','B','B']};
+ state.jobs.unshift(job);
+ api.open({resultId:job.id,clipIds:job.clipIds});
+ assert.deepEqual(ids(),['D','B']);
+ assert.deepEqual(Array.from(api.reviewList(),c=>c.id),['D','B']);
+ assert.equal($('#library h1').textContent,'Je 2 clips zijn klaar');
+ assert.equal($('#clips [data-library-play]').focused,true);
+ $('#showResultTools').onclick();
+ $('#clipSearch').value='Winter';api.render();
+ assert.deepEqual(ids(),['B']);
+ assert.equal(api.rememberResult('D'),false);
+ assert.equal(api.rememberResult('B'),true);
+ $('#showResultTools').onclick();
+ assert.deepEqual(ids(),['D','B']);
+ $('#releaseScope').onclick();
+ assert.deepEqual(ids(),['A','B','C','D','E']);
+ assert.equal($('#showResultTools').hidden,true);
+ assert.equal($('#library h1').textContent,'Mijn clips');
+ assert.equal(api.reviewList().length,0);
+});
+test('ready is reserved for a finished selection with current MP4s and no pending render',()=>{
+ const {api,state,$}=make();
+ const title=()=>$('#library h1').textContent;
+ const open=ids=>api.open({resultId:'c',clipIds:ids});
+ open(['D']);assert.equal(title(),'Je clip is klaar');
+ for(const ids of [['A'],['B','C'],['D','gone'],['E']]){
+  open(ids);
+  assert.equal(title(),'Je resultaten');
+ }
+ open(['D']);
+ state.jobs[2].status='running';
+ api.render();assert.equal(title(),'Clips in bewerking');
+ state.jobs[2].status='done';
+ const pending={id:'render',type:'export',status:'queued',clipIds:['D']};
+ state.jobs.push(pending);
+ api.render();assert.equal(title(),'Clips in bewerking');
+ pending.status='running';api.render();assert.equal(title(),'Clips in bewerking');
+ pending.clipIds=['B'];api.render();assert.equal(title(),'Je clip is klaar');
+ state.jobs.splice(2,1);api.render();assert.equal(title(),'Je resultaten');
+});
+test('reviewing the next page reveals the chosen card and avoids unrelated MP4s',()=>{
+ const {api,state,ids,$}=make();
+ const clips=Array.from({length:18},(_,i)=>({id:'extra'+i,sourceId:'one',revision:1,export:{revision:1}}));
+ const job={id:'many',status:'done',clipIds:clips.map(c=>c.id)};
+ state.jobs.unshift(job);
+ state.clips.push(...clips.reverse());
+ api.open({resultId:job.id,clipIds:job.clipIds});
+ assert.equal(ids().length,16);
+ assert.equal(api.reviewList().length,18);
+ assert.equal(api.rememberResult('B'),false);
+ assert.equal(api.rememberResult('extra16'),true);
+ assert.deepEqual(ids(),job.clipIds);
+ assert.equal($('#moreClips').hidden,true);
 });
 test('proofs and previews are revision specific, with speed-adjusted durations',()=>{
  const ctx={window:{addEventListener(){}},$:()=>({}),document:{body:{append(){}},addEventListener(){}},

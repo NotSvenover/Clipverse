@@ -18,6 +18,7 @@ const express=require('express'),app=express();
 const script=name=>(req,res)=>res.sendFile(require('path').resolve('lib',name));
 app.get('/studio-captions.js',script('short-captions.js'));
 app.get('/story-title.js',script('story-title.js'));
+app.get('/name-review.js',script('name-review.js'));
 app.get('/title-reference.js',(req,res)=>res.type('js').send('globalThis.clipverseTitleArt={}'));
 app.use(express.static('public'));
 const server=app.listen(0,'127.0.0.1',()=>console.log(server.address().port));
@@ -27,11 +28,11 @@ process.stdin.resume().once('end',()=>{server.closeAllConnections();server.close
 
 def walk(browser, host, width):
     phone=width<600
-    context=browser.new_context(viewport={'width':width,'height':844 if phone else 920},
+    context=browser.new_context(viewport={'width':width,'height':568 if width==320 else 844 if phone else 920},
                                 is_mobile=phone,has_touch=phone,service_workers='block')
     context.set_default_timeout(5500)
     page=context.new_page()
-    errors,posted,held,issues=[],[],[],[]
+    errors,posted,held,issues,previews=[],[],[],[],[]
     page.on('pageerror',lambda error:errors.append(str(error)))
     def check(ok,message):
         if not ok:
@@ -58,6 +59,10 @@ def walk(browser, host, width):
             return route.continue_()
         if path=='/api/publishing/planAlerts':
             return route.fulfill(json=[])
+        if path.endswith('/video'):
+            previews.append(request.url)
+            # Exercise the recovery message without a decoder or a large fixture.
+            return route.fulfill(status=404,body='')
         if request.method=='POST':
             posted.append((path,request.post_data_json))
         if path=='/api/state':
@@ -154,11 +159,43 @@ def walk(browser, host, width):
         card='#clips [data-clip=target]'
         page.wait_for_selector(card)
         assert page.locator('#clips [data-clip]').count()==2
+        assert page.inner_text('#library h1')=='Je 2 clips zijn klaar'
+        page.wait_for_function("() => document.activeElement?.dataset.libraryPlay==='target'")
+        watch=page.locator(card+' .cvWatch').bounding_box()
+        assert 0<watch['y'] and watch['y']+watch['height']<=page.viewport_size['height']
+        assert not previews
+        if phone:
+            click(card+' [data-library-play]')
+        else:
+            page.keyboard.press('Enter')
+        player='#collectionPlayer'
+        page.wait_for_selector(player+' [data-library-close]')
+        page.wait_for_function("""() => document.querySelector('#collectionPlayer [role=status]')
+            ?.textContent.includes('niet beschikbaar')""")
+        assert previews[0].endswith('/target/video?v=4&artifact=original-target')
+        next_clip=player+' [data-review-step="1"]'
+        click(next_clip)
+        assert page.is_visible(player+' [data-edit=secondary]')
+        assert page.is_disabled(next_clip)
+        # A same-revision rerender during review cannot silently replace the first file.
+        state['clips'][0]['export']['artifact']='new-target'
+        refresh()
+        click(player+' [data-review-step="-1"]')
+        assert 'gewijzigd' in page.inner_text(player+' [role=status]')
+        assert page.is_visible(player+' [data-edit=secondary]')
+        page.keyboard.press('Escape')
+        page.wait_for_function("() => document.activeElement?.dataset.libraryPlay==='secondary'")
+        click('#showResultTools')
+        page.fill('#clipSearch','target')
+        assert page.locator('#clips [data-clip]').count()==1
+        click('#showResultTools')
+        assert page.locator('#clips [data-clip]').count()==2
         click(card+' [data-select]')
         click(card+' details[data-key=actions]>summary')
         click(card+' [data-export]')
         follow=page.locator(card).get_by_text('Bekijk voortgang',exact=False)
         follow.wait_for(state='visible')
+        assert page.inner_text('#library h1')=='Clips in bewerking'
         check(overflow()<=0,'export controls overflow')
         follow.tap() if phone else follow.click()
         page.wait_for_selector('#queue:visible')
@@ -223,7 +260,7 @@ if __name__=='__main__':
             edge=pw.chromium.launch(channel='msedge',headless=True,args=[
                 '--disable-gpu','--disable-background-networking','--mute-audio','--renderer-process-limit=1'])
             try:
-                findings=[issue for width in (1370,390) for issue in walk(edge,host,width)]
+                findings=[issue for width in (1370,390,320) for issue in walk(edge,host,width)]
                 assert not findings,findings
             finally:
                 edge.close()

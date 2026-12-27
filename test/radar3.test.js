@@ -72,7 +72,16 @@ test('adaptive timing keeps an active challenge through guesses and avoids paddi
  assert.ok(short&&short.end-short.start>=12&&short.end-short.start<25);
 });
 
+test('low memory falls back to sequential reads even for a short scene',t=>{
+ t.mock.method(require('node:os'),'freemem',()=>1024**3);
+ const faces=require('../lib/faces');
+ for(const wide of [false,true]){
+  assert.equal(faces.sceneFrames('no-file-required',{width:480,height:270},.34,3.8,undefined,wide),null);
+ }
+});
 test('joint scene read preserves face and header clocks with one decoder',async t=>{
+ // Fix only the branch selection for this tiny fixture. Both streams are decoded for real.
+ t.mock.method(require('node:os'),'freemem',()=>4*1024**3);
  const fs=require('node:fs/promises'),path=require('node:path');
  const media=require('../lib/media'),faces=require('../lib/faces');
  try{await fs.access(media.ffmpeg)}catch{return t.skip('Local FFmpeg is unavailable')}

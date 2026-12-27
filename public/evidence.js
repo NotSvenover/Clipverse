@@ -375,7 +375,7 @@
   const label=name+' op '+fmt(point)+' s';
   button(parent,preview?'▷  '+label+' terugkijken':label,()=>player(dialog(label),p,point));
  }
- function timeline(parent,p,data){
+ function timeline(parent,p,data,highlight){
   const yt=p.platform==='youtube',reel=p.platform==='instagram';
   const replayable=availableReplay(data,p);
   node('p',parent,[p.creator,p.topic,p.format,p.slot,p.variant,p.seconds?fmt(p.seconds)+' s':'','Geplaatst '+date(p.publishedAt),p.firstFrame,p.firstLine].filter(Boolean).join(' · '));
@@ -384,7 +384,8 @@
   for(const s of [...p.snapshots].reverse()){
    const description=reel?reelAge(s)+' · '+reelViews(s):fmt(s.age)+' uur oud · '+fmt(s.views)+' views';
    const box=fold(parent,date(s.at)+' · '+period(s)+' · '+description+(s.velocity!=null?' · '+fmt(s.velocity)+' per uur':''));
-   box.open=s===p.snapshots.at(-1);
+   box.open=s===(highlight||p.snapshots.at(-1));
+   if(highlight===s)box.className='evEarlier';
    node('p',box,s.guidance,'evAdvice');
    if(yt)node('p',box,'Herkend als Short · '+recognition[s.recognition||'unknown']+(s.period&&s.period!=='lifetime'?' · Buiten groei en vergelijking sinds publicatie':''));
    if(reel){
@@ -454,10 +455,14 @@
    node('span',item,name);node('strong',item,value);
   }
  }
- function detail(data,p){
+ function detail(data,p,highlight){
   const d=dialog(title(p));
   button(d,'Meting toevoegen',()=>{d.close();measurement(data,p)}).className='evPrimary';
-  timeline(d,p,data);
+  timeline(d,p,data,highlight);
+  if(highlight){
+   const prev=d.querySelector('.evEarlier summary');
+   prev?.focus();prev?.scrollIntoView({block:'start'});
+  }
  }
  function feature(box,data,p,archived){
   const yt=selectedPlatform==='youtube',reel=selectedPlatform==='instagram';
@@ -514,6 +519,25 @@
    }
    if(reel&&s.shares!=null)node('small',box,s.adjusted?.shares==null?'Bij ‘Gedeeld’ kunnen ook acties van jou of bekenden meetellen.':'Gedeeld na correctie · '+fmt(s.adjusted.shares)+' (door jou of bekenden gedeeld · '+fmt(s.excluded.shares)+')');
    if(!reel&&s.excluded?.shares>0)node('small',box,'Gedeeld door anderen · '+fmt(s.organic.shares)+' na aftrek van '+fmt(s.excluded.shares)+' eigen of bekende acties.');
+  }
+  if(!yt&&!reel){
+   if(s.likes!=null&&s.views>0&&s.likes<=s.views){
+    const net=s.organic?.likes;
+    node('small',box,fmt(100*s.likes/s.views)+' likes per 100 views'+(net==null?' · inclusief eventuele eigen likes':' · na correctie '+fmt(100*net/s.views)+' per 100'));
+   }
+   if(s.watch==null){
+    const prev=p.snapshots.slice(0,-1).findLast(m=>m.watch!=null&&(!m.period||m.period==='lifetime'));
+    if(prev)button(box,'Eerdere kijktijd bekijken · '+brief(prev.at),()=>detail(data,p,prev)).className='evText';
+   }
+  }
+  if(!yt&&!reel&&p.recentChange){
+   const {elapsed,from,to}=p.recentChange;
+   const minutes=Math.floor(elapsed/60000),hours=Math.floor(minutes/60);
+   const elapsedText=minutes===0?'minder dan een minuut':[
+    hours?hours+' uur':'',minutes%60?minutes%60+' min':''
+   ].filter(Boolean).join(' ');
+   const message=from===to?'Teller bleef op '+fmt(to):fmt(to-from)+' '+(to-from===1?'weergave':'weergaven')+' erbij';
+   node('small',box,message+' tussen de laatste twee metingen ('+elapsedText+').','evChange');
   }
   noticeCard(box,p,s);
   if(s.retention.length>=2){
@@ -596,7 +620,52 @@
   node('p',help,sourceTip+' Een positief aandeel bevestigt verkeer. Een afgeronde 0% geeft geen exact aantal weergaven.');
   node('p',help,choiceTip+' Elke Short met een gemeld percentage weegt even zwaar in de mediaan. Het aantal Shorts zegt niets over het aantal kijkers.');
  }
- function comparison(root,groups,summary){
+ function tiktokReach(root,summary){
+  if(!summary?.total)return;
+  const section=node('section',root,null,'evReach');
+  const header=node('div',section,null,'evBar');
+  node('h2',header,'Hoeveel views na plaatsing?');
+  const ageSelect=field(header,'age','Na',summary.reports.map(r=>[String(r.h),r.h===168?'7 dagen':r.h===.5?'30 minuten':r.h+' uur']));
+  const output=node('div',section);output.setAttribute('aria-live','polite');
+  const best=summary.reports.reduce((a,b)=>a.reported>=b.reported?a:b);
+  ageSelect.value=String(best.reported?best.h:24);
+  ageSelect.onchange=()=>{
+   output.replaceChildren();
+   const r=summary.reports.find(x=>x.h===Number(ageSelect.value));
+   const missing=summary.total-r.reported-r.restricted-r.unusable;
+   node('p',output,[r.reported+' van '+summary.total+' meegenomen',r.restricted&&r.restricted+' met een melding of bezwaar',
+    r.unusable&&r.unusable+' onbruikbaar',missing&&missing+' zonder meting rond dit moment'].filter(Boolean).join(' · '));
+   if(!r.reported){
+    node('p',output,'Kies een ander tijdstip of voeg een meting van een openbare TikTok toe.','evAdvice');
+    return;
+   }
+   stats(output,[[r.reported>1?'Mediaan views':'Views',fmt(r.views)],['Video’s met nul views',fmt(r.zero)],['Verkeer via Voor jou',r.feed+' van '+r.reported]]);
+   node('p',output,[
+    r.sourceUnknown&&'Verkeersbron onbekend bij '+r.sourceUnknown+'.',
+    (r.reported-r.feed-r.sourceUnknown)&&'Alleen een aandeel van 0% gemeld bij '+(r.reported-r.feed-r.sourceUnknown)+'.',
+    r.unknown&&'Status onbekend bij '+r.unknown+'.'
+   ].filter(Boolean).join(' ')||'Het aandeel via Voor jou gaat over de hele periode.');
+   if(r.readings?.length){
+    const list=fold(output,'Cijfers per TikTok');
+    node('p',list,'Naast het totaal zie je likes per 100 views. De correctie trekt bekende eigen likes en die van bekenden af. Een streepje betekent dat een cijfer ontbreekt of niet te berekenen is.');
+    for(const s of r.readings){
+     const item=node('article',list);
+     node('h3',item,s.title||s.video);
+     node('small',item,'Gemeten na '+age(s)+' · '+date(s.at));
+     stats(item,[['Views',fmt(s.views)],['Likes',fmt(s.likes)],['Per 100 views',fmt(s.likesPer100)],['Na correctie per 100',fmt(s.correctedPer100)]]);
+     if(s.watch!=null||s.drop!=null)node('p',item,[s.watch!=null?'Gem. kijktijd '+fmt(s.watch)+' s':'',s.drop!=null?'Meeste uitval op '+fmt(s.drop)+' s':''].filter(Boolean).join(' · '));
+    }
+   }
+   node('p',output,r.reported===1?'Dit is één video. Meet deze later opnieuw om te zien of de teller verandert.':
+    'Per tijdstip kunnen andere video’s meetellen. Kijk bij een video zelf hoe de teller verandert.','evAdvice');
+  };
+  ageSelect.onchange();
+  const help=fold(section,'Wat telt mee?');
+  node('p',help,'Per TikTok telt de dichtstbijzijnde meting sinds plaatsing binnen 10% van het gekozen tijdstip, maximaal 3 uur ernaast. We houden video’s met een beperking of bezwaar apart, ook als het bezwaar later is goedgekeurd.');
+  node('p',help,'Verkeer via Voor jou telt video’s met een positief aandeel. Een afgeronde 0% laat het exacte aantal open. De cijfers bewijzen geen limiet en geven geen uitsluitsel over de huidige aanbevelingen.');
+ }
+ function comparison(root,groups,summary,tiktok){
+  if(selectedPlatform==='tiktok')tiktokReach(root,tiktok);
   if(selectedPlatform==='youtube')reach(root,summary);
   node('h2',root,'Vergelijk openingsvarianten');
   node('p',root,'Dezelfde maker, onderwerp, format, tijdvak, duurklasse, status en meetleeftijd. De marge is 10%, maximaal 3 uur. Alleen openbare, verwerkte publicaties zonder bekende beperking. Kleine groepen zijn verkennend.');
@@ -687,7 +756,7 @@
    content.replaceChildren();
    const section=reel?'Publicaties':selectedSection;
    for(const b of tabs?.children||[])b.setAttribute('aria-pressed',String(b.textContent===section));
-   if(section==='Vergelijken')return comparison(content,data.cohorts.filter(g=>g.fields[0]===platform),data.shortsReach);
+   if(section==='Vergelijken')return comparison(content,data.cohorts.filter(g=>g.fields[0]===platform),data.shortsReach,data.tiktokReach);
    if(section==='Archief')return archive(content,data,rows,summary,edit);
    if(section==='Beoordelingen'){
     node('h2',content,'Jouw beoordelingen');

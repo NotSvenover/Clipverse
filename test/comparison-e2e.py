@@ -87,9 +87,13 @@ def nav(page, view):
 
 def blind(page):
     dialog = page.locator(".cvBlind[open]")
-    def start():
+    def start(restored=False):
         page.locator("#clips [data-select]").first.wait_for()
-        page.locator("#chooseAll").click()
+        # The library restores the selection when this tab reloads.
+        assert page.locator("#clips [data-select]:checked").count() == (2 if restored else 0)
+        if not restored:
+            page.locator("#chooseAll").click()
+        assert page.locator("#clips [data-select]:checked").count() == 2
         page.locator("#blindReview").click()
         dialog.wait_for(state="visible")
     start()
@@ -115,7 +119,7 @@ def blind(page):
     page.keyboard.press("Escape")
     dialog.wait_for(state="detached")
     page.reload(wait_until="networkidle")
-    start()
+    start(restored=True)
     heading.wait_for()
     assert dialog.locator("video").count() == 0
     page.keyboard.press("Escape")
@@ -163,11 +167,14 @@ def evidence_checks(p,api,errs,req):
     cid=target['id']
     assert target.get('export')
     p.reload();nav(p,'library')
-    check=p.locator('[data-library-check="'+cid+'"]')
+    check=p.locator('#clips [data-library-check="'+cid+'"]')
     def checkexport():
-        closed=check.first.locator("xpath=ancestor::details[not(@open)]/summary")
-        if closed.count():closed.first.click()
-        check.first.click()
+        check.wait_for(state='attached')
+        for _ in range(3):
+            closed=check.locator("xpath=ancestor::details[not(@open)]/summary")
+            if not closed.count():break
+            closed.first.click()
+        check.click()
     checkexport()
     pf=p.locator('dialog.cv-preflight[open]')
     psel=pf.locator('select').first

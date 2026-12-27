@@ -143,6 +143,7 @@ const queue=[]; let busy=false, transcriber, whisperThreads, wordTimestamps=true
 function event(job,stage,detail,progress=null){if(stage!==job.stage)positions.clear(job.id);job.stage=stage;job.progress=progress;job.updated=new Date().toISOString();job.events.push({time:job.updated,stage,detail});if(job.events.length>100)job.events.shift();save('job',job);}
 const ordering=new Map(all('ordering').map(item=>[item.jobId,item]));
 const liveReview=require('./lib/live-review');
+const privacy=require('./lib/privacy-cues');
 const nextTask=liveReview.scheduler();
 async function drain(){
  if(busy)return;
@@ -781,7 +782,7 @@ async function analyze(job,source,options,signal){
        (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
      if(options.fastLive&&source.liveWindow){
       if(source.temporary&&!long){
-       source.reviewHints=liveReview.candidates({lines:usable,
+       source.reviewHints=liveReview.candidates({lines:usable,transcript:segments,
         visual:options.storyMix?require('./lib/interest').visualTurns(visuals,levels,usable,source.signals?.audience):[],hits:laughs||[],picks:[...candidates,...reactionsFound,...picked],
         from:startLimit,duration:length,breaks:job.breaks});
       }
@@ -812,21 +813,21 @@ async function analyze(job,source,options,signal){
       }
       checkpoint.best=best;
       if(offset+length>=source.media.duration){
-       require('./lib/reported-story').plan(best,()=>{
-        const rows=[];
+       const rows=[];
+       if(best.length){
         for(let pos=0;pos<=offset;pos+=stride){
          const block=get(job.id+'-transcript-'+pos,'transcript');
          if(block?.jobId===job.id&&block.sourceId===source.id)rows.push(...block.segments);
         }
-        return rows;
-       });
-       await renderHighlights(best,job,source,options,signal,[...new Set([...(source.transcriptWarnings||[]),...warnings])],limit);
+        require('./lib/reported-story').plan(best,()=>rows);
+       }
+       await renderHighlights(best,job,source,options,signal,[...new Set([...(source.transcriptWarnings||[]),...warnings])],limit,false,rows);
        delete checkpoint.best;
       }
      }else {
       if(realtime)release();
       if(!long)require('./lib/reported-story').plan(candidates,()=>chunk);
-      await renderHighlights(narrative.preferComplete(candidates,sourceTrace),job,source,options,signal,warnings,limit,realtime);
+      await renderHighlights(narrative.preferComplete(candidates,sourceTrace),job,source,options,signal,warnings,limit,realtime,long?segments.map(shifted):chunk);
      }
      if(!long)transcript.push(...chunk);
      checkpoint.transcriptEnd=chunk.at(-1)?.end??checkpoint.transcriptEnd;
@@ -908,7 +909,7 @@ async function illustratedStory(clip,source,job,signal,previous,remaining){
     remaining.some(c=>c.selectionId!==clip.selectionId&&breaks.overlap(c,part)))return;
  return result;
 }
-async function renderHighlights(candidates,job,source,options,signal,warnings,limit,realtime=false){
+async function renderHighlights(candidates,job,source,options,signal,warnings,limit,realtime=false,spoken=source.transcript){
  const trace=require('./lib/selection-trace').tracker(job);
  candidates=candidates.map(p=>p.selectionId?p:trace.propose(p));
  const live=source.liveWindow;
@@ -967,6 +968,9 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
  async function renderAccepted(){
  signal?.throwIfAborted();
  const rendered=[];
+ // Short sources persist their transcript only after rendering. Check the
+ // whole conversation once for sensitive speech spanning a cut.
+ const privacyChecks=accepted.length?privacy.privacyRisks(spoken):[];
  for(let candidate of accepted){
    const analysisOrigin={start:candidate.start,end:candidate.end};
    if(job.clipIds.length>=limit){trace.mark(candidate,'deferred','render_limit','render');continue;}
@@ -1131,6 +1135,11 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
       Object.assign(clip,{layout:'blur',inputMedia:source.media,titleY:300,trimFooter:Math.min(.18,comedySource.outlinedFooter(data))});
      }
     }
+    if(privacy.markPrivacy(clip,spoken,privacyChecks)&&Number.isFinite(clip.peak)){
+     const {start,end,peak,privacyReview}=clip;
+     (source.reviewHints??=[]).push({start,end,peak,privacyReview,sensitive:true,
+      reason:privacyReview.message,quoteStatus:'check',quote:'',rank:0});
+    }
     if(clip.sensitive||clip.unresolved){trace.reject(candidate,clip.sensitive?'sensitive':'unresolved');continue;}
     Object.assign(clip,{fastLive:true,...require('./lib/short-captions').claughCaptions,review:'pending'});
     if(clip.narrative?.preserveScreen)Object.assign(clip,require('./lib/short-video').screenLayout(clip,source.media));
@@ -1151,6 +1160,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
    }
    clip.analysisOrigin=analysisOrigin;
    require('./lib/scene-hook').apply(clip,{story:options.preset==='viral-streamer'});
+   privacy.markPrivacy(clip,spoken,privacyChecks);
    save('clip',clip);
    trace.mark(candidate,'rendering','render_started','render',{clipId:clip.id,warnings:clip.warnings?.length});
    job.renderStarted ||= Date.now();
@@ -1476,6 +1486,7 @@ function createDraft(s,start,end,fromReview,peak){
    {creator:s.creator,inputMedia:s.media,layout:'blur',captions:(s.transcript||[]).filter(l=>l.start>=start&&l.end<=end),
     explanation:'Uit Live-momenten',hookEnabled:false});
  }
+ privacy.markPrivacy(clip,s.transcript);
  save('clip',clip);return clip;
 }
 const proxies=new Map(),trackProbes=new Map();
@@ -1748,15 +1759,17 @@ let reviewDisk;
 app.get('/api/live-review',(req,res)=>{
  const rows=liveReview.ranked(all('live-review'));
  res.set('Cache-Control','no-store');
- if(req.query.limit===undefined)return res.json(rows);
+ if(req.query.limit===undefined)return res.json(rows.map(item=>liveReview.present(item)));
  if(rows.length&&(!reviewDisk||Date.now()-reviewDisk.at>30000)){
   reviewDisk={at:Date.now(),writable:disk.writable()};
  }
  const page=liveReview.page(rows,req.query,reviewDisk?.writable);
- for(const item of page.items){
-  const source=get(item.sourceId,'source');
-  item.missing=!source?.file||!fs.existsSync(source.file);
- }
+ const sources=new Map();
+ page.items=page.items.map(item=>{
+  if(!sources.has(item.sourceId))sources.set(item.sourceId,get(item.sourceId,'source'));
+  const source=sources.get(item.sourceId);
+  return liveReview.present({...item,missing:!source?.file||!fs.existsSync(source.file)},source);
+ });
  res.json(page);
 });
 app.post('/api/live-review/:id/:action',(req,res)=>{

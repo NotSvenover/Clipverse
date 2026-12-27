@@ -2,6 +2,12 @@
  const el=id=>document.getElementById(id);
  let config;
  let reviewOffset=0,reviewRequest=0,reviewRead,reviewStale=false;
+ function reviewLabel(item){
+  const prefix=item.missing?'De bronvideo ontbreekt. ':'';
+  if(item.sensitive||item.privacyReview)return prefix+'Controleer de opname op privégegevens voordat je dit fragment gebruikt.';
+  const label=item.quoteStatus==='manual'?'Bewerkte tekst':item.quoteStatus==='automatic'?'Automatisch herkend':'';
+  return prefix+[item.reason,label&&item.quote?label+' “'+item.quote+'”':'Controleer de woorden in de opname'].filter(Boolean).join(' · ');
+ }
  function reviews(changed=false){
   if(reviewRead){
    if(!changed&&reviewRead.offset===reviewOffset)return reviewRead.promise;
@@ -65,6 +71,11 @@
   summary.textContent=(total>12?(offset+1)+'–'+(offset+items.length)+' van ':'')+total+
    (total===1?' moment':' momenten')+' · Beste eerst · '+Math.ceil(bytes/1024**2)+' MiB aan bronvideo'+(warning?' · '+warning:'');
   shelf.hidden=!total&&!recovered;
+  // Refresh review warnings even while a player is open. Never reload its source.
+  for(const item of items){
+   const reason=el(item.id)?.querySelector('p');
+   if(reason&&reason.textContent!==reviewLabel(item))reason.textContent=reviewLabel(item);
+  }
   // Do not move the active player in the DOM during polling.
   if(list.querySelector(':disabled')||[...list.querySelectorAll('video')].some(v=>!v.paused))return;
   for(const node of [...list.children])if(!items.some(r=>r.id===node.id&&String(r.missing)===node.dataset.missing))node.remove();
@@ -79,11 +90,11 @@
    const reason=document.createElement('p'),keep=document.createElement('button'),skip=document.createElement('button');
    card.id=item.id;card.dataset.missing=String(item.missing);
    label.textContent=item.channel+' · '+Math.round(item.end-item.start)+' s';
-   reason.textContent=item.reason+' · '+item.quote;
+   reason.textContent=reviewLabel(item);
    video.controls=true;video.preload='none';video.playsInline=true;
    video.setAttribute('aria-label',label.textContent);
    if(!item.missing)video.src='/api/sources/'+item.sourceId+'/video#t='+item.start+','+item.end;
-   else{video.hidden=keep.hidden=true;reason.textContent='De bronvideo ontbreekt. '+reason.textContent}
+   else video.hidden=keep.hidden=true;
    video.onplay=()=>{
     for(const other of list.querySelectorAll('video'))if(other!==video)other.pause();
     if(video.currentTime<item.start||video.currentTime>=item.end-.1)video.currentTime=item.start;

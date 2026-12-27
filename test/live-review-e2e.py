@@ -85,7 +85,11 @@ const save=(kind,o)=>db.prepare('INSERT OR REPLACE INTO records VALUES (?,?,?)')
  const s={id,file,temporary:true,name:'Synthetic stream',creator:'sample',platform:'Twitch',media:info,created:new Date().toISOString(),
   liveWindow:{captureId:'fixture',monitorId:'example',start:208,end:312,estimatedStartedAt:Date.now()-104000}};
  const hints=Array.from({length:13},(_,i)=>({start:i*8,end:i*8+7,peak:i*8+3,rank:98-i,reason:'Test',quote:'Take '+i}));
- s.transcript=hints.map(h=>({start:h.start+.2,end:h.start+3,text:h.quote}));
+ s.transcript=hints.map((h,i)=>({
+  start:h.start+.2,end:h.start+4,text:h.quote,timing:i===0?'energy':'duration',quality:.96,
+  words:[{start:h.start+.2,end:h.start+1.6,text:'Take'},{start:h.start+1.7,end:h.start+4,text:String(i)}]
+ }));
+ s.transcript[1].text='My delivery code is 482715';
  require('./lib/live-review').shelf({db,DATA,save,all}).collect(s,hints);
  const parts=Array.from({length:5},(_,i)=>{
   const name=id+'-part-00000'+i+'.mp4';
@@ -157,6 +161,12 @@ def run(session=isolated_session):
         test_group(page, api)
         cards = page.locator('#reviewCards article')
         assert cards.count() == 12 and '13 momenten' in page.locator('#reviewPages').inner_text()
+        assert 'Controleer de woorden' in cards.first.inner_text() and 'Take 0' not in cards.first.inner_text()
+        assert 'privégegevens' in cards.nth(1).inner_text() and '482715' not in cards.nth(1).inner_text()
+        assert 'Automatisch herkend' in cards.nth(2).inner_text() and 'Take 2' in cards.nth(2).inner_text()
+        raw = api.get('/api/live-review').json()
+        assert len(raw) == 13 and all(not row['quote'] for row in raw) and raw[1]['sensitive']
+        assert '482715' not in str(raw)
         for i in range(4):
             play(cards.nth(i), i * 8)
         page.locator('#reviewPages button').last.click()

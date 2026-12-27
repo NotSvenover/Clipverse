@@ -2,7 +2,10 @@
  'use strict';
  const actions={shares:'Gedeeld',saves:'Bewaard',comments:'Reacties',followers:'Nieuwe volgers',likes:'Likes'};
  const actionTotal=k=>k==='followers'?'Nieuwe volgers via deze video':actions[k]+' totaal';
- const metrics={views:'Weergaven totaal',growth:'Groei 6–48 uur',early:'Na 3 s (%)',watch:'Kijktijd (s)',shown:'Getoond in Shorts-feed',feedViews:'Weergaven uit Shorts-feed',engaged:'Betrokken weergaven totaal',feedEngaged:'Betrokken uit Shorts-feed',stayed:'Bleef kijken (%)',viewed:'Gemiddeld bekeken (%)',completion:'Uitgekeken (%)',forYou:'Voor jou (%)'};
+ const metrics={views:'Weergaven totaal',growth:'Groei 6–48 uur',early:'Na 3 s (%)',watch:'Gemiddelde kijktijd (s)',shown:'Weergegeven in feed',feedViews:'Weergaven uit Shorts-feed',engaged:'Volledige weergaven (totaal)',feedEngaged:'Volledige weergaven uit Shorts-feed',stayed:'Bleef kijken (%)',viewed:'Gemiddeld percentage bekeken (%)',completion:'Uitgekeken (%)',forYou:'Voor jou (%)'};
+ const durationLabel='Gemiddelde weergaveduur (s)';
+ const choiceTip='‘Bleef kijken’ vergelijkt kijken met wegvegen. Kijkersbehoud laat per seconde zien welk deel nog kijkt.';
+ const sourceTip='De verkeersbron vertelt hoe iemand de Short vond. De afspeellocatie vertelt waar diegene keek. Houd die cijfers apart.';
  const periods={lifetime:'Sinds publicatie','7d':'7 dagen','28d':'28 dagen',item:'Openbare teller'};
  const reelPeriods={item:periods.item,insight:'Reel-inzichten zonder periode',...periods};
  const insightNote='Deze meting blijft buiten de berekening van de groei sinds publicatie.';
@@ -19,7 +22,7 @@
  metrics.drop='Uitval op (s)';
  const version=p=>p.receipt?'Gecontroleerde kopie':p.withoutExport?'Zonder export':'v'+p.revision;
  const title=p=>[labels[p.platform],p.title,version(p),p.video!==p.title?p.video:null].filter(Boolean).join(' · ');
- const label=k=>metrics[k]||(actions[k]+' per 1.000');
+ const label=k=>k==='watch'&&selectedPlatform==='youtube'?durationLabel:metrics[k]||(actions[k]+' per 1.000');
  let host;
  function node(tag,parent,text,cls){
   const n=document.createElement(tag);
@@ -36,7 +39,8 @@
   const d=node('details',parent);node('summary',d,text);return d;
  }
  function field(parent,name,text,type='text',required=false){
-  const l=node('label',parent,text);
+  const l=node('label',parent);
+  if(typeof text==='string')l.textContent=text;else l.append(text);
   const el=node(Array.isArray(type)?'select':type==='textarea'?'textarea':'input',l);
   el.name=name;el.required=required;
   if(Array.isArray(type))for(const opt of type){
@@ -232,24 +236,33 @@
   field(main,'visibility','Zichtbaarheid',['unknown','public','private','processing']);
   field(main,'eligibility','Aanbevelingen',['unknown','noNotice','eligible','restricted']).onchange=e=>{if(e.target.value==='restricted')notice.open=true};
   field(main,'views',metrics.views,'number').step='1';
-  const watch=field(main,'watch','Gemiddelde kijktijd (s)','number');
+  const duration=document.createElement('span');
+  const watch=field(main,'watch',duration,'number');
   const hint=node('p',f);
   const specific=grid(f);
+  const tips=node('div',f);
   function hide(el,hidden){
    el.disabled=el.parentElement.hidden=hidden;
   }
   function fields(){
    specific.replaceChildren();
+   tips.replaceChildren();
    likePeak=null;
    const target=p?.platform||platform.value,yt=target==='youtube',reel=target==='instagram';
+   duration.textContent=yt?durationLabel:metrics.watch;
    if(clip)clip.onchange();
    if(!editedTime)at.value=reel?'':now;
    if(id)id.placeholder=reel?'Reel-link of code':'';
    if(!reel)source.placeholder='Bijv. Studio';
    verification.replaceChildren();
    field(verification,'checked',reel?'Tellers en correcties gecontroleerd':'Organisch bereik en tellers gecontroleerd','checkbox');
-   if(!reel)hint.textContent=yt?'Gebruik één Short en één periode. Vul bij Getoond alleen “Shown in feed” in. Neem bij de verkeersbron Shorts-feed het aantal weergaven en het percentage apart over. Laat ontbrekende cijfers leeg.':
-    'Vul cijfers sinds publicatie in. Neem bij Meeste likes het tijdstip over dat TikTok bij de video toont. Laat onbekende cijfers leeg.';
+   if(!yt&&!reel)hint.textContent='Vul cijfers sinds publicatie in. Neem bij Meeste likes het tijdstip over dat TikTok bij de video toont. Laat onbekende cijfers leeg.';
+   if(yt){
+    const help=fold(tips,'Welke cijfers neem ik over uit Studio?');
+    node('p',help,'‘Weergegeven in feed’ telt hoe vaak YouTube deze Short in de feed liet zien. Gebruik hier geen kanaaltotaal of miniatuurvertoningen.');
+    node('p',help,'Kies bij Verkeersbron de rij Shorts-feed. Neem het aantal uit de kolom Weergaven over als het erbij staat. '+sourceTip);
+    node('p',help,choiceTip+' ‘Volledige weergaven’ telt hoe vaak iemand na de eerste seconden bleef kijken. De Short hoeft daarvoor niet uitgekeken te zijn.');
+   }
    const insights=[];
    function toggleInsights(hidden){
     for(const el of [watch,...insights,...retentionFields,...followerFields])hide(el,hidden);
@@ -272,21 +285,28 @@
     report.onchange=()=>{
      end.required=['7d','28d'].includes(report.value);
      hide(end,!end.required);
-     if(reel){
+     const counter=report.value==='item';
+     if(yt){
+      tips.hidden=counter;
+      source.placeholder=counter?'Bijv. openbare teller op de Short':'Bijv. YouTube Studio';
+      hint.textContent=counter?'Neem alleen de openbare cijfers over. Kies een meetperiode voor cijfers uit Studio.':
+       'Gebruik één Short en één periode. Zie je bij de verkeersbron Shorts-feed alleen een percentage? Vul dan alleen het aandeel in. Laat ‘Weergegeven in feed’ leeg als Studio dit aantal bij deze Short niet toont.';
+     }else{
       source.placeholder=report.value==='item'?'Bijv. openbare teller op de Reel':'Bijv. Reel-inzichten';
       hint.textContent=report.value==='item'?'Alleen de openbare teller gezien? Laat de meetperiode zo staan. Kies voor statistieken zonder datumbereik ‘Reel-inzichten zonder periode’.':
        'Neem Kijkers en Bereikte accounts apart over. Het percentage niet-volgers gaat over de weergaven van deze Reel. Laat onbekende cijfers leeg.';
      }
-     toggleInsights(reel&&report.value==='item');
+     toggleInsights(counter);
     };
     report.onchange();
    }else toggleInsights(false);
    if(reel)return;
    if(!yt)field(specific,'quickCheck','Controle vóór plaatsing in TikTok',Object.entries(quickChecks));
-   for(const key of (yt?['shown','feedViews','feedShare','engaged','feedEngaged','stayed','viewed']:['completion','forYou','likePeak'])){
+   for(const key of (yt?['shown','stayed','feedViews','feedShare','engaged','feedEngaged','viewed']:['completion','forYou','likePeak'])){
     const el=field(specific,key,metrics[key],'number');
+    if(yt)insights.push(el);
     if(['shown','feedViews','engaged','feedEngaged'].includes(key))el.step='1';
-    if(key==='feedShare')el.max='100';
+    if(key==='feedShare'||key==='stayed')el.max='100';
     if(key==='likePeak'){
      el.placeholder='Bijv. 12,5';
      likePeak=el;
@@ -377,8 +397,8 @@
    const results=node('dl',box,null,'evResults');
    const keys=reel?['views',...Object.keys(reelMetrics),'watch']:yt?['views','shown','feedViews','feedShare','engaged','feedEngaged','stayed','viewed','watch']:['views','forYou','watch','completion','drop','likePeak'];
    for(const k of keys){
-    const name=reel&&k==='watch'?'Gemiddelde kijktijd (s)':reelMetrics[k]||metrics[k];
-    const share=k==='feedShare'||k==='nonFollowerShare';
+    const name=yt&&k==='watch'?durationLabel:reelMetrics[k]||metrics[k];
+    const share=k==='feedShare'||k==='nonFollowerShare'||k==='stayed'||k==='viewed';
     node('dt',results,share?name.replace(' (%)',''):name);
     node('dd',results,share?percent(s[k]):fmt(s[k]));
    }
@@ -474,11 +494,11 @@
     audience?['Weergaven van niet-volgers',percent(s.nonFollowerShare)]:['Gem. kijktijd',s.watch==null?'—':fmt(s.watch)+' s']]);
    if(s.promotion==='boosted')node('p',box,promotions.boosted,'evAlert');
   }else if(yt){
-   stats(box,[['Weergaven totaal',fmt(s.views)],['Getoond in feed',fmt(s.shown)],['Weergaven uit feed',fmt(s.feedViews)],['Aandeel uit feed',percent(s.feedShare)]]);
+   stats(box,[[metrics.views,fmt(s.views)],[metrics.shown,fmt(s.shown)],[metrics.feedViews,fmt(s.feedViews)],['Aandeel uit Shorts-feed',percent(s.feedShare)]]);
   }else stats(box,[['Weergaven',fmt(s.views)],early==null?['Gem. kijktijd',s.watch!=null?fmt(s.watch)+' s':'—']:['Na 3 s',percent(early)],['Uitgekeken',percent(s.completion)],['Nieuwe volgers',fmt(s.followers)]]);
   if(yt){
    const depth=node('div',box,null,'evDepth');
-   for(const [name,value] of [['Bleef kijken',percent(s.stayed)],['Betrokken weergaven',fmt(s.engaged)],['Gemiddeld bekeken',percent(s.viewed)],['Kijktijd',s.watch!=null?fmt(s.watch)+' s':'—']]){
+   for(const [name,value] of [['Bleef kijken',percent(s.stayed)],['Volledige weergaven',fmt(s.engaged)],['Gemiddeld percentage bekeken',percent(s.viewed)],['Gemiddelde weergaveduur',s.watch!=null?fmt(s.watch)+' s':'—']]){
     const r=node('div',depth);node('span',r,name);node('b',r,value);
    }
   }
@@ -513,9 +533,9 @@
   }
   if(!replay.children.length)replay.remove();
   if(reel)node('small',box,'Een streepje betekent onbekend. '+(s.period==='insight'?insightNote:'Weergaven en bereikte accounts zijn aparte cijfers.'));
-  else if(yt)node('small',box,'Een streepje betekent onbekend. Het aandeel is het percentage weergaven uit de Shorts-feed. Hoe vaak de Short in de feed is getoond, meet YouTube apart.');
+  else if(yt)node('small',box,'Een streepje betekent onbekend. Het aandeel gaat over de herkomst van de weergaven. Hoe vaak YouTube de Short in de feed liet zien, meet Studio apart.');
   else node('small',box,'Totalen uit de meting. Een streepje betekent onbekend.');
-  if(yt&&s.feedShare===0&&s.feedViews==null)node('small',box,'Een afgerond aandeel van 0% sluit enkele weergaven uit de feed niet uit.');
+  if(yt&&s.feedShare===0&&s.feedViews==null)node('small',box,'Bij een afgerond aandeel van 0% blijft het aantal weergaven uit de feed onbekend.');
  }
  function noticeCard(box,p,s){
   if(p.platform!=='tiktok'||!p.incident)return;
@@ -554,18 +574,27 @@
    node('p',output,context.join(' · '));
    if(r.reported){
     stats(output,[['Minstens één vertoning',noun(r.shown)],['Nul vertoningen gemeld',noun(r.zero)],['Aantal onbekend',noun(r.unknown)]]);
-    node('p',output,'Verkeer uit de feed bij '+noun(r.traffic)+'. '+(r.noTraffic?'Bij '+noun(r.noTraffic)+' staat de teller op nul. ':'')+(r.noBreakdown?'Voor '+noun(r.noBreakdown)+' ontbreekt de uitsplitsing.':''));
+    node('p',output,[
+     r.traffic&&'Verkeer uit de feed bij '+noun(r.traffic)+'.',
+     r.noTraffic&&'Nul weergaven uit de feed gemeld bij '+noun(r.noTraffic)+'.',
+     r.zeroShare&&'Alleen een aandeel van 0% gemeld bij '+noun(r.zeroShare)+'.',
+     r.noBreakdown&&'Geen uitsplitsing naar verkeersbron bij '+noun(r.noBreakdown)+'.'
+    ].filter(Boolean).join(' '));
+    if(r.stayed?.n)node('p',output,'‘Bleef kijken’ · '+(r.stayed.n>1?'mediaan ':'')+percent(r.stayed.value)+' bij '+noun(r.stayed.n)+'.');
     const gaps=[r.zeroViews&&noun(r.zeroViews)+' met nul views',r.missingViews&&noun(r.missingViews)+' zonder totaal',r.unconfirmed&&noun(r.unconfirmed)+' zonder informatie over beperkingen'].filter(Boolean);
     if(gaps.length)node('p',output,gaps.join(' · '));
-    let advice='Vergelijk eerst hoeveel mensen bleven kijken. Bekijk bij terugkerend verlies de opening zonder uitleg. Is meteen duidelijk wat er kan misgaan?';
-    if(!r.shown)advice=r.traffic?'De verkeersbron bevestigt dat er kijkers uit de feed kwamen. Hoe vaak de video’s zijn aangeboden, weten we nog niet.':r.unknown?'Vul de vertoningen aan waar Studio die geeft. Nul views bewijst niet dat iedereen wegveegde.':'Controleer of de rapporten al compleet zijn. Zonder vertoningen kun je de opening nog niet beoordelen.';
-    else if(!r.traffic)advice='Bekijk de verkeersbron Shorts-feed en de kijkkeuze per video. Alleen een vertoning zegt weinig over de opening.';
+    let advice='Vergelijk de kijkkeuze bij een vergelijkbaar aantal vertoningen. Bekijk daarna waar kijkers afhaakten.';
+    if(r.unknown)advice='Ontbreekt ‘Weergegeven in feed’? Laat het aantal leeg. Hoe vaak YouTube die Short liet zien, blijft onbekend. Kies nog geen betere opening.';
+    else if(!r.shown)advice='Controleer de periode en eventuele vertraging in Studio. Bij nul vertoningen kun je de opening nog niet beoordelen.';
+    else if(!r.traffic||!r.stayed?.n)advice='Bekijk de verkeersbron Shorts-feed en ‘Bleef kijken’ als Studio die toont. Alleen een vertoning zegt weinig over de opening.';
     node('p',output,advice,'evAdvice');
    }else node('p',output,'Kies een andere leeftijd of voeg per Short de cijfers sinds publicatie toe. Een lege meting telt niet als nul.','evAdvice');
   };
   age.onchange();
   const help=fold(section,'Wat telt mee?');
-  node('p',help,'Elk filmpje telt één keer op de gekozen leeftijd. De dichtstbijzijnde meting sinds publicatie telt, met 10% speling en maximaal 3 uur. Alleen openbare Shorts met consistente cijfers en zonder bekende beperking. Een percentage boven nul bevestigt verkeer, maar geeft geen aantal vertoningen. Een afgeronde 0% blijft onzeker.');
+  node('p',help,'Elke openbare Short telt één keer op de gekozen leeftijd. De dichtstbijzijnde meting sinds publicatie telt, met 10% speling en maximaal 3 uur. Clipverse houdt bekende beperkingen en tegenstrijdige cijfers apart.');
+  node('p',help,sourceTip+' Een positief aandeel bevestigt verkeer. Een afgeronde 0% geeft geen exact aantal weergaven.');
+  node('p',help,choiceTip+' Elke Short met een gemeld percentage weegt even zwaar in de mediaan. Het aantal Shorts zegt niets over het aantal kijkers.');
  }
  function comparison(root,groups,summary){
   if(selectedPlatform==='youtube')reach(root,summary);
@@ -580,7 +609,7 @@
    }
   }
   const help=fold(root,'Wanneer zijn de cijfers bruikbaar?');
-  node('p',help,'Meet rond 2, 6, 24, 48, 72 uur en 7 dagen. Alleen totalen sinds publicatie tellen mee voor groei. Bekijk voor Shorts eerst hoe vaak de video is getoond, daarna hoeveel mensen bleven kijken.');
+  node('p',help,'Meet rond 2, 6, 24, 48, 72 uur en 7 dagen. Alleen totalen sinds publicatie tellen mee voor groei.');
   node('p',help,'Clipverse blijft voorzichtig bij minder dan 100 TikTok-weergaven, 100 Shorts-vertoningen of 30 weergaven uit de Shorts-feed. Dit zijn lokale vuistregels. Een hoger aantal bewijst geen oorzaak.');
  }
  function archive(root,data,rows,summary,edit){
@@ -597,7 +626,7 @@
   if(earlier.length){
    const box=fold(root,'Eerdere feedmetingen zonder publicatietijd ('+earlier.length+')');
    for(const r of earlier){
-    const line=node('p',box,r.video+' · '+date(r.at)+' · '+fmt(r.shown)+' keer getoond · '+percent(r.stayed)+' bleef kijken');
+    const line=node('p',box,r.video+' · '+date(r.at)+' · Weergegeven in feed '+fmt(r.shown)+' · Bleef kijken '+percent(r.stayed));
     if(/^[\w-]{11}$/.test(r.video)){
      const studio=node('a',line,' Open in Studio ↗');
      studio.href='https://studio.youtube.com/video/'+r.video+'/analytics/tab-overview';studio.target='_blank';studio.rel='noopener';
@@ -608,7 +637,7 @@
   for(const r of items){
    const metric=metrics.find(m=>m.video===r.video);
    const row=fold(root,[r.title||r.video,brief(r.at),fmt(r.views)+' views'].join(' · '));
-   const parts=[r.video,...['likes','shares','saves','comments','shown','stayed'].filter(k=>r[k]!=null).map(k=>(actions[k]||({shown:'Getoond',stayed:'Bleef kijken (%)'})[k])+' '+fmt(r[k])),
+   const parts=[r.video,...['likes','shares','saves','comments','shown','stayed'].filter(k=>r[k]!=null).map(k=>(actions[k]||metrics[k])+' '+fmt(r[k])),
     r.likes!=null&&r.views>0?percent(100*r.likes/r.views)+' likes':'',r.ownShares?'Zelf gedeeld '+r.ownShares:'',
     r.followers!=null?'Accountstand '+fmt(r.followers):'',
     ...[3,10].filter(t=>r.studio?.ret?.[t]!=null).map(t=>t+' s → '+percent(r.studio.ret[t]))];

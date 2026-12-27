@@ -105,7 +105,7 @@ test('Shorts traffic share is visible with unknown impressions and never inferre
   [{views:370,feedViews:123,shown:500},'—']
  ]){
   const {root,body}=await screen([post('youtube',values,false)],'YouTube Shorts');
-  assert.ok(root.text.includes('Getoond in feed\n'+(values.shown??'—')+'\nWeergaven uit feed\n'+(values.feedViews??'—')+'\nAandeel uit feed\n'+formatted));
+  assert.ok(root.text.includes('Weergegeven in feed\n'+(values.shown??'—')+'\nWeergaven uit Shorts-feed\n'+(values.feedViews??'—')+'\nAandeel uit Shorts-feed\n'+formatted));
   if(values.feedShare===0)assert.match(root.text,/afgerond aandeel van 0%/);
   root.click('Alle cijfers');
   assert.ok(body.text.includes('Aandeel weergaven uit Shorts-feed\n'+formatted));

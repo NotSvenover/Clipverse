@@ -139,6 +139,7 @@
  #insights .cvEvidence .evTabs button[aria-pressed=true]{background:#2a263b}
 }
 #insights .evDepth{display:flex;flex-wrap:wrap;gap:14px 32px;padding:14px 0;border-top:1px solid #373542}
+#insights .evHero :is(.evStats,.evDepth)>div{display:flex;flex-direction:column;justify-content:space-between}
 #insights .evDepth span{display:block;color:#b9bacb;font-size:14px}
 #insights .evDepth b{font-size:19px;font-weight:600}
 @media(min-width:781px){

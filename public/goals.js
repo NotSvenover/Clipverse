@@ -51,7 +51,7 @@
   const f=node('form',d);
   field(f,'title','Clipnaam','text',true).maxLength=90;
   const g=grid(f);
-  for(const [key,label] of [['views','Views'],['followers',yt?'Abonnees in totaal':'Volgers in totaal'],['likes','Likes'],['comments','Reacties'],...(yt?[['shown','Getoond in feed'],['stayed','Bleef kijken (%)']]:[['saves','Opgeslagen'],['shares','Gedeeld']])]){
+  for(const [key,label] of [['views','Views'],['followers',yt?'Abonnees in totaal':'Volgers in totaal'],['likes','Likes'],['comments','Reacties'],...(yt?[['shown','Weergegeven in feed'],['stayed','Bleef kijken (%)']]:[['saves','Opgeslagen'],['shares','Gedeeld']])]){
    const el=field(g,key,label,'number',key==='views');
    if(key==='stayed')el.max=100;else el.step=1;
   }

@@ -252,7 +252,7 @@ test('Shorts reach comparison at matched ages distinguishes zero, missing, traff
  const {total,reports}=shortsReach(rows);
  assert.equal(total,11);
  assert.deepEqual(reports.find(r=>r.h===24),{h:24,reported:5,unusable:3,unconfirmed:4,shown:2,zero:1,unknown:2,
-  traffic:2,noTraffic:1,noBreakdown:2,zeroViews:1,missingViews:1});
+  traffic:2,noTraffic:1,zeroShare:1,noBreakdown:1,zeroViews:1,missingViews:1,stayed:{n:0,value:null}});
  assert.equal(reports.find(r=>r.h===48).reported,0);
  assert.equal(rows[1].snapshots[0].feedViews,null);
  assert.equal(rows[1].snapshots[0].shown,null);

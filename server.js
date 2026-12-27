@@ -1269,6 +1269,11 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
  const adaptive=['speaker','viral','auto'].includes(clip.layout)?await framingFor(source.file,source.media,clip,signal):null;
  const suggestedY=!preview&&autoRenders.has(clip.id)&&adaptive?.soloCaptionY;
  if(suggestedY)clip={...clip,soloCaptionY:suggestedY};
+ const firstCamera=!preview&&!applyClaugh&&autoRenders.has(clip.id)&&adaptive?.layout==='camera'&&analysisRecovery.untouched(clip);
+ const suggestedFocus=firstCamera&&adaptive.gameFocus;
+ const suggestedFrame=firstCamera&&adaptive.frameLayers;
+ if(suggestedFocus)clip={...clip,gameFocus:suggestedFocus};
+ if(suggestedFrame)clip={...clip,frameLayers:suggestedFrame};
  let tracking=adaptive?.tracking || (clip.layout==='track'?clip.tracking??await faces.track(source.file,source.media,clip.start,clip.end,signal):null);
  if(clip.sourceComedy&&clip.layout==='track'&&!clip.stageTrack&&tracking&&/\b(?:photo|picture|poster|shirt|jersey)\b/i.test(clip.hook)){
   tracking=await comedySource.includeProp(source,clip,tracking,signal);
@@ -1327,6 +1332,10 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
    const beforeTint=applyClaugh&&{...latest};
    const journalFirstExport=autoRenders.has(clip.id)&&!applyClaugh&&analysisRecovery.untouched(latest);
    if(suggestedY&&layout==='track')latest.soloCaptionY=suggestedY;
+   if(journalFirstExport&&layout==='camera'){
+    if(suggestedFocus)latest.gameFocus=suggestedFocus;
+    if(suggestedFrame)Object.assign(latest,{layout:'camera',frameLayers:suggestedFrame});
+   }
    if(applyClaugh)Object.assign(latest,{titleTint:'claugh',revision});
    latest.export={...meta,file:video,thumbnail,titleTint:clip.titleStyle==='vault'?clip.titleTint??'claugh':undefined};
    if(latest.radar||latest.preset==='viral-streamer')latest.checkBeforeUse=!!latest.narrative?.narrated||!!latest.narrative?.sequence||latest.sensitive||(!latest.hook&&latest.hookEnabled!==false)||latest.uncertainCamera||latest.uncertainSpeech||radar.review(meta);

@@ -1,56 +1,8 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const vm=require('node:vm');
 const evidence=require('../lib/evidence');
-
-// Exercise the real local forms with synthetic counters, without a platform account.
-class Element {
- constructor(tag){this.tag=tag;this.children=[];this.value='';this.isConnected=true}
- append(n){n.parentElement=this;this.children.push(n)}
- replaceChildren(...nodes){this.children=[];nodes.forEach(n=>this.append(n))}
- setAttribute(k,v){this[k]=v}
- showModal(){}
- close(){this.parentElement.children=this.parentElement.children.filter(n=>n!==this)}
- remove(){this.close()}
- get walk(){return this.children.flatMap(n=>[n,...n.walk])}
- get elements(){return this.walk.filter(n=>n.name)}
- get valueAsNumber(){return Number(this.value)}
- get text(){return this.walk.map(n=>n.textContent).filter(Boolean).join('\n')}
- querySelector(tag){return this.walk.find(n=>n.tag===tag)}
- click(name){return this.walk.find(n=>n.tag==='button'&&n.textContent===name).onclick()}
-}
-const clip={clipId:'demo',revision:4,stamp:'local-test',title:'Montage'};
-async function screen(posts=[]){
- const root=new Element('div'),tabs=new Element('div'),window={},writes=[],reads=[];
- const document={body:new Element('body'),createElement:n=>new Element(n),getElementById:id=>id==='evPlatforms'?tabs:null};
- const html=fs.readFileSync(require.resolve('../public/index.html'),'utf8').split('id="evPlatforms"')[1].split('</div>')[0];
- for(const [,value,textContent] of html.matchAll(/<button[^>]*value="(\w+)"[^>]*>([^<]+)<\/button>/g))tabs.append(Object.assign(new Element('button'),{value,textContent}));
- const data={clips:[clip],posts,reviews:[],metrics:[],growth:[],cohorts:[]};
- const context=vm.createContext({
-  window,document,URL,
-  api:async route=>{
-   reads.push(route);
-   if(route==='/api/evidence')return data;
-   if(route==='/api/goals')return [{platform:'instagram',title:'Legacy',followers:888,views:999}];
-   return {};
-  },
-  post:async(route,body)=>{writes.push({route,body:JSON.parse(JSON.stringify(body))});return {}},
-  FormData:class{constructor(f){return f.elements.filter(n=>!n.disabled).map(n=>[n.name,n.value||n.children[0]?.value||''])}}
- });
- for(const file of ['goals','evidence'])vm.runInContext(fs.readFileSync(require.resolve('../public/'+file+'.js'),'utf8'),context);
- await window.cvEvidence.mount(root);
- tabs.click('Instagram Reels');
- const form=()=>document.body.querySelector('form');
- const field=name=>form().elements.find(n=>n.name===name);
- const enter=(name,value)=>{const el=field(name);el.value=value;el.oninput?.();el.onchange?.({target:el})};
- const save=async()=>{
-  await form().onsubmit({preventDefault(){}});
-  await new Promise(resolve=>setImmediate(resolve)); // async refresh after a successful local save
- };
- return {root,tabs,window,writes,reads,body:document.body,field,enter,save};
-}
+const {screen,clip}=require('./evidence-screen');
 const at='2025-01-04T15:00:00Z';
 function sample(video,values,publishedAt){
  const p=evidence.postInfo({platform:'instagram',withoutExport:true,video,publishedAt});
@@ -95,13 +47,13 @@ test('Public counters omit hidden Insights, dates and foreign metrics across for
  assert.equal(field('at').value,'');
  enter('period','7d');
  assert.equal(field('periodEnd').required,true);
- for(const [key,value] of Object.entries({periodEnd:'2025-01-03',reach:'80',watch:'2.5',initialViews:'90',watchTotal:'100.3',followers:'2',points:'3 70',drop:'1.2'}))enter(key,value);
+ for(const [key,value] of Object.entries({periodEnd:'2025-01-03',viewers:'71',nonFollowerShare:'79.4',reach:'80',watch:'2.5',initialViews:'90',watchTotal:'100.3',followers:'2',points:'3 70',drop:'1.2'}))enter(key,value);
  enter('period','item');
  assert.equal(field('periodEnd').required,false);
  enter('video','Synthetic');enter('source','Test');enter('at','2025-01-04T10:00');enter('shares','2');enter('omit_shares','0');
  await save();
  const input=writes[0].body;
- for(const k of ['periodEnd','reach','watch','watchTotal','initialViews','followers','drop','shown','completion','quickCheck','forYou','recognition'])assert.equal(input[k],undefined,k);
+ for(const k of ['periodEnd','viewers','nonFollowerShare','reach','watch','watchTotal','initialViews','followers','drop','shown','completion','quickCheck','forYou','recognition'])assert.equal(input[k],undefined,k);
  assert.deepEqual(input.retention,[]);
  assert.equal(input.views,null);
  assert.equal(input.excluded.shares,0);
@@ -115,7 +67,7 @@ test('Sparse Reel observations keep unknown age, reach and correction distinct f
  assert.match(root.text,/0 weergaven/);
  assert.match(root.text,/— weergaven/);
  assert.match(root.text,/Gemeten na\n—\nBereikte accounts\n—/);
- assert.match(root.text,/Likes\n0\nGedeeld\n2/);
+ assert.match(root.text,/Likes\n0\nReacties\n—\nGedeeld\n2\nOpgeslagen\n—/);
  assert.match(root.text,/Plaatsingstijd onbekend/);
  assert.doesNotMatch(root.text,/Doelmeting|CSV|TikTok|Shorts|Voor jou|Uitgekeken|Vergelijk|organisch|Legacy|NaN|undefined|888|999/i);
  root.click('Alle cijfers');
@@ -164,4 +116,54 @@ test('An unknown publication time can be supplied later, and is required when bi
  assert.equal(writes[1].body.platform,'instagram');
  assert.equal(writes[1].body.stamp,clip.stamp);
  assert.equal(writes[1].body.publishedAt,writes[0].body.publishedAt);
+});
+
+test('An undated Insights report is exclusive to Reels and does not inherit a rolling date or reach',async()=>{
+ const {root,field,enter,save,writes}=await screen();
+ root.click('Reel registreren');
+ enter('platform','youtube');
+ assert.ok(!field('period').children.some(o=>o.value==='insight'));
+ assert.equal(field('viewers'),undefined);
+ assert.equal(field('nonFollowerShare'),undefined);
+ enter('platform','instagram');
+ assert.equal(field('period').children.find(o=>o.value==='insight').textContent,'Reel-inzichten zonder periode');
+ enter('period','28d');enter('periodEnd','2025-01-03');
+ enter('period','insight');
+ assert.equal(field('periodEnd').required,false);
+ assert.equal(field('periodEnd').disabled,true);
+ assert.equal(field('viewers').step,'1');
+ assert.equal(field('viewers').disabled,false);
+ assert.equal(field('nonFollowerShare').max,'100');
+ assert.equal(field('nonFollowerShare').step,'any');
+ enter('source','Test');enter('video','Synthetic');enter('at','2025-01-04T10:00');
+ enter('views','318');enter('viewers','219');enter('nonFollowerShare','88.4');enter('likes','3');
+ await save();
+ const input=writes[0].body;
+ assert.equal(input.period,'insight');
+ assert.equal(input.periodEnd,undefined);
+ assert.equal(input.views,318);
+ assert.equal(input.viewers,219);
+ assert.equal(input.nonFollowerShare,88.4);
+ assert.equal(input.reach,null);
+ assert.equal(input.publishedAt,null);
+});
+
+test('Reel viewers, account reach and non-follower share never become a lifetime growth observation',async()=>{
+ for(const [viewers,share,reach,likes] of [[219,88.4,null,3],[1,0,null,0],[null,null,207,null]]){
+  const p=sample('Demo',{period:'insight',views:318,viewers,reach,nonFollowerShare:share,likes},'2025-01-02T15:00:00Z');
+  const before=evidence.snapshot({source:'Test',at:'2025-01-03T15:00:00Z',period:'lifetime',views:500},p);
+  const record=evidence.summarize({...p,snapshots:[before,...p.snapshots]});
+  assert.equal(record.inconsistent,false);
+  assert.equal(record.snapshots.at(-1).velocity,null);
+  assert.deepEqual(Object.keys(evidence.checkpoints(record)),['24']);
+  const {root,body}=await screen([record]);
+  const percent=share==null?'—':String(share).replace('.',',')+'%';
+  assert.match(root.text,/Reel-inzichten zonder periode/);
+  assert.ok(root.text.includes('Kijkers\n'+(viewers??'—')+'\nBereikte accounts\n'+(reach??'—')+'\nWeergaven van niet-volgers\n'+percent));
+  if(likes!=null)assert.ok(root.text.includes('Likes\n'+likes));
+  assert.doesNotMatch(root.text,/gedaald|per uur|Vergelijken/);
+  root.click('Alle cijfers');
+  assert.ok(body.text.includes('Weergaven van niet-volgers\n'+percent));
+  assert.match(body.text,/buiten de berekening van de groei sinds publicatie/);
+ }
 });

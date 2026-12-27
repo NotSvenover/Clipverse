@@ -15,9 +15,14 @@ const resourceNumbers=['reserveGiB','maxStorageGiB','cpuThreads','channels','buf
 function showNetworkBudget(net){
  if(!net)return;
  const mbps=n=>n.toLocaleString('nl-NL',{maximumFractionDigits:2})+' Mbps';
- $('#prefReceived').textContent=mbps(net.receiveMbps);
- $('#prefReserved').textContent=(net.gamingMode?'Gamemodus · ':'')+'tot '+mbps(net.limitMbps);
- $('#networkBudget').textContent=(net.gamingMode?'Gamemodus aan · ':'')+'Media ontvangen ≈ '+mbps(net.receiveMbps)+' · gereserveerd '+mbps(net.reservedMbps)+' van '+mbps(net.limitMbps)+(net.reason?' · '+net.reason:'');
+ const mode=net.gamingMode?'Gamemodus · ':net.ecoMode?'Spaarstand · ':'';
+ const live=net.receiveBasis==='includes-live-files'
+  ?' · Live is geschat uit opgeslagen MP4-delen. Het werkelijke netwerkverbruik kan hoger zijn.'
+  :net.captures>0?' · Live telt pas mee na het opslaan van een MP4-deel.':'';
+ $('#prefReceived').textContent='≈ '+mbps(net.receiveMbps);
+ $('#prefReserved').textContent=mode+'budget '+mbps(net.limitMbps);
+ $('#networkBudget').textContent=mode+'Media over '+(net.receiveWindowSeconds||30)+' s ≈ '+mbps(net.receiveMbps)+
+  ' · gereserveerd '+mbps(net.reservedMbps)+' van '+mbps(net.limitMbps)+(net.reason?' · '+net.reason:'')+live;
 }
 
 const statuses={queued:'Wachtrij',running:'Bezig',done:'Gereed',failed:'Mislukt',cancelled:'Geannuleerd',offline:'Offline',connecting:'Verbinden',reconnecting:'Opnieuw verbinden',live:'Live',stopping:'Stoppen',stopped:'Gestopt',paused:'Opslagpauze',waiting:'Wacht op monitorslot',interrupted:'Onderbroken',replay:'Replay',video:'Video',upcoming:'Gepland',processing:'Replay in verwerking'};

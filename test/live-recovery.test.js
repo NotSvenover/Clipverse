@@ -45,6 +45,20 @@ test('a late fill removes the warning and a new recorder keeps the real gap betw
  const other=setup({monitor:{...g.m},opened:start+1590000,meta:{broadcastId:'1111'}});
  other.track(true);assert.deepEqual(other.list(),[]);
 });
+test('an HLS loss splits a pending scan and stays on the source clock after retry',()=>{
+ const opened=start+30000,base=80;
+ const {m,b,save,get,list}=setup({base,opened,monitor:{capturedSeconds:150,analyzedSeconds:90}});
+ const gaps=[{at:20,seconds:10},{at:40,seconds:2}];
+ const track=recovery.session({monitor:m,meta:b,base,opened,save,gaps});
+ const spans=()=>list().reverse().map(g=>[g.reason,(g.start-opened)/1000,(g.end-opened)/1000]);
+ track(true);track(true);
+ assert.deepEqual(spans(),[['analysis',10,20],['connection',20,30],['analysis',30,50],
+  ['connection',50,52],['analysis',52,82]]);
+ m.analyzedSeconds=150;track(true);
+ assert.equal(m.archiveClock.end,opened+82000);
+ assert.deepEqual(spans(),[['connection',20,30],['connection',50,52]]);
+ assert.equal(recovery.locate(list()[0].id,get).streamId,b.broadcastId);
+});
 test('no links for unknown identities or untrusted timestamps',()=>{
  for(const meta of [{platform:'YouTube'},{broadcastId:'login'},{broadcastId:''},{broadcastId:null}])
   assert.equal(setup({meta}).track,undefined);

@@ -1933,7 +1933,7 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
      timeline=liveRetention.session(dir,base);
      if(!previous)Object.assign(monitor,{analysisGaps:[],missedSeconds:0,recoveredSeconds:0,analyzedSeconds:0});
      const sessionStartedAt=Date.now();
-     recordGaps=liveRecovery.session({monitor,meta,base,opened:sessionStartedAt,save});
+     recordGaps=liveRecovery.session({monitor,meta,base,opened:sessionStartedAt,save,gaps:timeline.gaps});
      let captureEnd=base,analyzedTo=base;
      delete monitor.lastSegmentAt;
      await ingest.capture(raw,dir,signal,6*3600,async(snapshot,start,end,final,historySeconds=0,parts,catchUp,handoff=false)=>{
@@ -1947,7 +1947,8 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
       else if(fast)historySeconds=require('./lib/interest').historyLimit(historySeconds,base+start,analyzedTo);
       const source={...meta,id,file,temporary:true,name:meta.title,created:new Date().toISOString(),
        liveWindow:{monitorId:monitor.id,captureId,historySeconds,catchUp:catchUp||handoff,recoveryId:recordGaps?.id,
-        ...(handoff?{handoff,recoveryFrom}:{}),estimatedStartedAt:sessionStartedAt+start*1000,start:base+start,end:base+end,first:base+start<1,final}};
+        ...(handoff?{handoff,recoveryFrom}:{}),estimatedStartedAt:sessionStartedAt+(timeline.sourceTime?.(start)??start)*1000,
+        start:base+start,end:base+end,first:base+start<1,final}};
       const audience=liveAudience.get(monitor.id);
       if(audience?.captureId===captureId)source.signals={hasChat:true,audience:audience.peaks
        .filter(peak=>peak.time>=base+start&&peak.time<base+end)

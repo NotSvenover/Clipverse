@@ -84,6 +84,30 @@ test('Coverage subtracts late history once, including overlap and failed scans',
  assert.equal(monitor.recoveredSeconds,40);
  assert.equal(monitor.analyzedSeconds,120);
 });
+test('repeated HLS lists do not duplicate source holes or join the retained sides',t=>{
+ const {load,dir,parts,source,names}=fixture(t),service=load(),timeline=service.session(dir,500);
+ const raw=parts(7).map(([name,a,b],i)=>{
+  const offset=i<2?0:i<5?10:12;
+  return [name,a+offset,b+offset];
+ });
+ const prefix=timeline.normalize(raw.slice(0,2));
+ timeline.pin(source('left',500,520),prefix);
+ const full=timeline.normalize(raw.slice());
+ timeline.append(full.slice(2));
+ timeline.pin(source('middle',520,540),full);
+ timeline.pin(source('right',550,570),full);
+ timeline.append(timeline.normalize(raw.slice()));
+ timeline.close();
+ assert.deepEqual(timeline.gaps,[{at:20,seconds:10},{at:50,seconds:2}]);
+ assert.equal(timeline.sourceTime(50),62);
+ assert.equal(service.summary('left',10).after,10);
+ assert.equal(service.summary('middle',10).before,10);
+ assert.equal(service.summary('middle',10).after,20);
+ assert.equal(service.summary('right',10).before,10);
+ assert.equal(names().length,7);
+ service.release('middle');
+ assert.equal(names().length,4);
+});
 
 async function mediaRows(dir,rows){
  const file=path.join(dir,rows[0][0]);
@@ -114,6 +138,20 @@ test('Real stream-copy expansion keeps source, shifts transcript and supports a 
  assert.equal(c.offset,0);
  assert.equal(get(c.sourceId,'source').media.duration,340);
  await assert.rejects(service.expand(c.sourceId,170),{status:409});
+});
+
+test('a hole inside a scan closes the short prefix without discarding the suffix or mixing history',async t=>{
+ const {dir,load,parts}=fixture(t),timeline=load().session(dir,0);
+ const rows=parts(7).map(([name,a,b],i)=>i<3?[name,a,b]:[name,a+10,b+10]);
+ await mediaRows(dir,rows);
+ const windows=[];
+ await capture({url:'http://127.0.0.1/fixture',protocol:'m3u8'},dir,new AbortController().signal,90,
+  async(file,start,end,final,history)=>{
+   windows.push([start,end,final,history,(await media.probe(file)).duration]);
+  },4,10,{timeline,retainSeconds:150,lookback:39,stride:4,recordingDeadline:AbortSignal.abort()});
+ timeline.close();
+ assert.deepEqual(timeline.gaps,[{at:30,seconds:10}]);
+ assert.deepEqual(windows,[[0,30,true,0,30],[30,70,true,0,40]]);
 });
 
 test('Deadline drains recent footage first and backfills skipped ranges on one lane',async t=>{

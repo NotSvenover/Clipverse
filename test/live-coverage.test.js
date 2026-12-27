@@ -135,6 +135,7 @@ test('individual session, shared card and history agree, including changes deliv
  x.refreshState();
  assert.match(x.text(),/4× onderbroken \(ca\. 6 min\)/);
  assert.match(x.text(),/Analyse 10 s achter/);
+ x.summary.names=['other'];
  x.summary.channels=[{monitorId:'m',name:'other',state:'live',shared:true,broadcastId:'1234'}];
  await x.refresh();
  assert.match(x.el('liveCount52').textContent,/2 gevolgd · 1 in opname/);
@@ -161,6 +162,7 @@ test('stale image is provisional, without an invented fourth gap or a reassuring
 
 test('a late alias summary cannot borrow footage or downtime from another broadcast',async()=>{
  const x=view();
+ x.summary.names=['other'];
  x.summary.channels=[{monitorId:'m',name:'other',state:'live',shared:true,broadcastId:'987',scans:9,lag:0}];
  await x.refresh();
  assert.match(x.text(0),/Gedeelde uitzending controleren/);

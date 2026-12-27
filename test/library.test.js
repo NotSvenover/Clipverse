@@ -22,8 +22,41 @@ function library(){
  };
  vm.runInNewContext(script,context);
  context.state={clips:[{id:'a',title:'Café',ready:true},{id:'b',title:'Finale',ready:true}],trash:[{id:'old'}]};
- return {...context,api:context.window.clipLibrary,listeners,requests,tick:()=>timer?.(),changed};
+ return {...context,context,api:context.window.clipLibrary,listeners,requests,tick:()=>timer?.(),changed};
 }
+test('Alleen een lege bibliotheek met beschikbare bronvideo’s biedt doorgaan aan',()=>{
+ const {$,api,state,context,window,listeners,requests}=library();
+ context.location={get hash(){return '#library'},set hash(value){assert.equal(value,'library')}};
+ context.renderCollections=api.render;
+ let empty,opened;
+ window.cvCollection={render(host,items,compact,notice){empty=notice}};
+ window.renderMine=options=>{opened=options};
+ state.clips=[];state.trash=[];
+ const video={id:'video',name:'Privétitel',media:{duration:23}};
+ const render=(options={})=>{api.open(options);return empty};
+ assert.match(render(),/Kies een video/);
+ for(const extra of [{mineHidden:true},{missing:true},{temporary:true},{liveWindow:true},{radar:true},
+  {trashedAt:'2026'},{media:null},{media:{duration:0}},{media:{duration:Infinity}}]){
+  state.sources=[{...video,...extra}];
+  assert.doesNotMatch(render(),/data-open-sources|Privétitel/);
+ }
+ state.sources.push(video);
+ assert.match(render(),/data-open-sources/);
+ assert.doesNotMatch(empty,/Privétitel/);
+ assert.match(render({view:'favorites'}),/geen favorieten/);
+ assert.match(render({view:'drafts'}),/Geen concepten/);
+ assert.match(render({view:'exports'}),/Geen actuele MP4/);
+ for(const selection of [{clipIds:[]},{sourceId:'video'},{jobId:'job'},{roundId:'round'}])
+  assert.match(render(selection),/Deze selectie/);
+ render();
+ $('#clipSearch').value='onbekend';api.render();
+ assert.match(empty,/Wis de filters/);
+ $('#clipSearch').value='';api.render();
+ listeners.click({target:{closest:selector=>selector==='#clips [data-open-sources]'}});
+ assert.equal(opened.trash,false);
+ assert.equal(opened.sourceId,undefined);
+ assert.deepEqual(requests,[]);
+});
 test('Herstel beperkt zich tot de laatste verplaatsing en slaat al herstelde clips over',async()=>{
  const {$,api,state,requests}=library(),undo=$('#showTrash').next;
  api.sync();assert.equal(undo.hidden,true);

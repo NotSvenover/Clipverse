@@ -35,6 +35,15 @@
  margin:22px 0;max-height:none;overflow:visible;min-width:0
 }
 #library #clips>p,#recentClips>p,#library .cvSources>p{grid-column:1/-1;margin:8px 0}
+#library #clips>.cvSourceStart{
+ grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;
+ padding:clamp(16px,2vw,24px);background:#17171f;border:1px solid var(--cv-line);border-radius:16px
+}
+#library .cvSourceStart h2{margin:0;font-size:21px}
+#library .cvSourceStart p{margin:4px 0 0;color:#d4d4e0}
+#library #clips .cvSourceStart button{min-height:44px}
+#library #collectionClips:has(.cvSourceStart) :is(#chooseAll,#downloadAll):disabled{display:none}
+@media(max-width:600px){#library .cvSourceStart button{width:100%}}
 :is(#library,#recentClips) .cvCard,#library .cvSources article{min-width:0;overflow-wrap:anywhere}
 :is(#library,#recentClips) .cvCard button.cvThumb{
  display:block;position:relative;overflow:hidden;width:100%;height:clamp(245px,36vh,460px);

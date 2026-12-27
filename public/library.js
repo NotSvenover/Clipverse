@@ -271,6 +271,20 @@
   if(!state||$('#home').hidden)return;
   window.cvCollection.render($('#recentClips'),state.clips.slice(0,4),true,'<p>Hier verschijnen je eerste clips en concepten.</p>');
  }
+ function emptyClips(search,filtered){
+  if(search||filtered&&!round.value)return '<p>Geen clips gevonden. Wis de filters of zoekopdracht.</p>';
+  if(round.value||scope.ids||scope.jobId||scope.sourceId)return '<p>Deze selectie bevat nog geen zichtbare clips.</p>';
+  if(view==='favorites')return '<p>Je hebt nog geen favorieten. Gebruik de ster bij een clip.</p>';
+  if(view==='drafts')return '<p>Geen concepten gevonden.</p>';
+  if(view==='exports')return '<p>Geen actuele MP4’s gevonden.</p>';
+  if(view==='clips'&&!state.clips.length&&state.sources?.some(s=>
+   s?.id&&!s.mineHidden&&!s.trashedAt&&!s.missing&&!s.temporary&&!s.liveWindow&&!s.radar&&
+   Number.isFinite(s.media?.duration)&&s.media.duration>0)){
+   return '<div class="cvSourceStart"><div><h2>Nog geen clips</h2><p>Kies een opgeslagen video om zelf een clip te maken.</p></div>'+
+    '<button type="button" class="primary" data-open-sources>Bekijk bronvideo’s <span aria-hidden="true">→</span></button></div>';
+  }
+  return '<p>Hier verschijnen je clips. Kies een video om te beginnen.</p>';
+ }
  function render(){
   if(!state)return;
   if(!isLibrary()){
@@ -299,8 +313,7 @@
    const index=clips.findIndex(c=>c.id===restoreFocus);
    if(index>=limit)limit=page*Math.ceil((index+1)/page);
   }
-  const empty=round.value||scope.ids||scope.jobId||scope.sourceId?'Deze selectie bevat nog geen zichtbare clips.':view==='favorites'?'Je hebt nog geen favorieten. Gebruik de ster bij een clip.':view==='drafts'?'Geen concepten gevonden.':view==='exports'?'Geen actuele MP4’s gevonden.':'Hier verschijnen je clips. Kies een video om te beginnen.';
-  window.cvCollection.render($('#clips'),clips.slice(0,limit),false,search||filtered&&!round.value?'<p>Geen clips gevonden. Wis de filters of zoekopdracht.</p>':'<p>'+empty+'</p>');
+  window.cvCollection.render($('#clips'),clips.slice(0,limit),false,clips.length?'':emptyClips(search,filtered));
   $('#moreClips').hidden=limit>=clips.length;
   counts(clips);
   if(restoreFocus){
@@ -434,6 +447,7 @@
  $('#bulkLabels').onclick=()=>edit(chosen().map(c=>c.id));
  $('#blindReview').onclick=()=>window.cvBlindReview.open(chosen());
  document.addEventListener('click',e=>{
+  if(e.target.closest('#clips [data-open-sources]'))return open({view:'sources'});
   if(e.target.dataset.labelId)edit([e.target.dataset.labelId]);
   const link=e.target.closest('a[href="#library"]');
   if(link&&!e.defaultPrevented&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){

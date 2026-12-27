@@ -133,6 +133,13 @@ def exercise(page, api, clip_id, words):
     page.wait_for_function("cvEditor.activeDraft().captionFit===true")
     flow.select_option('focus')
     page.wait_for_function("cvEditor.activeDraft().captionFlow==='focus'")
+    gate = page.locator('[data-setting="captionCheckText"]')
+    assert gate.is_visible() and gate.is_checked()
+    assert colors(1.2)[1] == 0
+    assert colors(.8)[1] > 100 and colors(1.6)[1] > 100
+    # Deliberately enable the original highlight on every measured timestamp.
+    gate.uncheck()
+    page.wait_for_function("cvEditor.activeDraft().captionCheckText===false")
     timeline = rendered()['preview']
     assert all(not e.get('reserve') for e in timeline), timeline
     times = [.4, .8, 1.2, 1.6]
@@ -179,6 +186,7 @@ def exercise(page, api, clip_id, words):
     page.reload(wait_until='networkidle')
     panel()
     assert flow.input_value() == 'focus'
+    assert not gate.is_checked()
     assert rendered()['preview']==timeline
     # Facecam placement uses the same scene resolution as preview and ASS.
     def open_style():
@@ -222,9 +230,14 @@ def exercise(page, api, clip_id, words):
     save()
     jump = page.locator('#checkWords')
     assert jump.inner_text() == 'Controleer 1 woord'
+    # The short audition can finish before the test runner regains the CPU.
+    # Require real decoded playback and the exact return position in that order.
+    page.evaluate("""() => {
+      window.auditionStarted = false
+      cvEditor.video.addEventListener('playing', () => { window.auditionStarted = true }, {once:true})
+    }""")
     jump.click()
-    page.wait_for_function('!cvEditor.video.paused')
-    page.wait_for_function('cvEditor.video.paused && Math.abs(cvEditor.video.currentTime - 1)<.02')
+    page.wait_for_function('window.auditionStarted && cvEditor.video.paused && Math.abs(cvEditor.video.currentTime - 1)<.02')
     assert row.locator('.checkText [data-field=text]').input_value() == 'red'
     assert row.locator('.checkText .cuePlay').inner_text() != 'Stop'
     row.locator('[data-confirm-spelling="2"]').click()

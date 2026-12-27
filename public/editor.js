@@ -336,7 +336,7 @@ studioPreset.onchange=()=>{
  if(activeDraft()&&preset)editDoc(doc=>cvTitles.preset(doc,{...preset.settings,preset:studioPreset.value}));
  paintStudioPreset();
 };
-const defaults={captionFlow:'reveal',captionFit:false,cutawayExtra:0,hideCutaway:false,titleTint:'claugh',titlePoster:false,fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
+const defaults={captionFlow:'reveal',captionFit:false,captionCheckText:false,cutawayExtra:0,hideCutaway:false,titleTint:'claugh',titlePoster:false,fitInset:true,titlePlacement:'bands',titleY:180,titleScale:1,gameY:.5,gameFocus:.5,gameZoom:1,gameTop:false,titleStyle:'classic',hideCaptions:false,eraseSubtitles:false,eraseY:72,eraseH:10,reducedMotion:false,accent:'DFCC4C',wordsPerGroup:5,cropX:.5,cropY:.5,zoom:1,blur:22,captionFont:'Arial',captionSize:76,captionOutline:7,captionBottom:0,safeInset:0,normalizeAudio:true,emphasis:false,denoise:false,hook:'',hookEnabled:true,hookAccent:'',safeZone:'tiktok',color:'FFFFFF',review:'pending'};
 Object.assign(defaults,cvTitles.defaults);
 defaults.captionX=0;
 const drafts=new Map(), browserSelection=new Set(), trashSelection=new Set();
@@ -614,6 +614,12 @@ function commit(next,previous,operation={}){
  current.doc=next;queueSave(current,operation);
  if(mode==='proof'||mode==='export')setMode('edit');
  paintEditor(false);
+ if(['captionStyle','captionFlow','captionCheckText'].some(k=>before[k]!==next[k])){
+  for(const detail of $('#captionList').querySelectorAll('details[open][data-cue-options]')){
+   const i=Number(detail.dataset.cueOptions);
+   if(next.captions[i])refreshCueControls(detail.closest('.cue'),next.captions[i],i);
+  }
+ }
 }
 async function restoreHistory(direction){
  const entry=current,other=direction==='undo'?'redo':'undo';
@@ -710,6 +716,7 @@ function paintEditor(rebuildCaptions=true){
  window.dispatchEvent(new Event('cv-editor-paint'));
  for(const el of settings){
   const key=el.dataset.setting,value=doc[key]??defaults[key];
+  if(key==='captionCheckText')el.closest('label').hidden=doc.captionStyle!=='claugh'||doc.captionFlow!=='focus';
   if(key==='captionFlow'||key==='captionFit')el.closest('label').hidden=doc.captionStyle!=='claugh';
   if(document.activeElement===el)continue;
   if(el.type==='checkbox')el.checked=value;
@@ -964,11 +971,14 @@ function wordControls(cue,i){
  return speaker+'<div class="studioPair">'+grouping+mark(cue,base)+'</div>'+words.map((word,j)=>{
   const attrs=base+' data-word="'+j+'"';
   const unsure=word.checkText===true;
-  const masked=unsure&&word.cutSound===true&&activeDraft()?.captionStyle==='claugh'&&activeDraft()?.captionFlow==='focus';
+  const focused=unsure&&activeDraft()?.captionStyle==='claugh'&&activeDraft()?.captionFlow==='focus';
+  const masked=focused&&word.cutSound===true;
+  const pending=focused&&!masked&&activeDraft()?.captionCheckText===true;
   return '<div class="cueWord'+(unsure?' checkText':'')+'"><div class="cueActions"><button type="button" class="cueTime" data-cue-seek="'+i+'" data-word="'+j+'">'+word.start.toFixed(2)+' s</button>'+cuePlay(i,j)+
     (unsure?'<button type="button" data-confirm-spelling="'+j+'" aria-label="'+(masked?'Toon het woord ':'Spelling klopt voor ')+esc(word.text)+'">'+(masked?'Toon woord':'Klopt zo')+'</button>':'')+
     (names?'<button type="button" data-add-name="'+j+'" aria-controls="nameGlossary" aria-label="Eigen naam bij woord '+(j+1)+' in zin '+(Number(i)+1)+'">Eigen naam</button>':'')+'</div>'+
     (masked?'<small data-cut-sound>Hier valt het geluid weg. Je ziet nu … in de video. Luister terug en verbeter het woord of kies Toon woord.</small>':'')+
+    (pending?'<small data-check-color>Dit woord blijft wit. Verbeter het of kies Klopt zo.</small>':'')+
     (cue.timing==='estimated'||word.estimated===true?'<span class="cueEstimate">Geschat</span>':'')+
     '<div class="studioPair"><label>Woord '+(j+1)+'<input type="text" maxlength="200"'+attrs+' data-field="text" value="'+esc(word.text)+'"></label>'+mark(word,attrs)+'</div>'+
     cueBounds(word,attrs)+(j?'<label class="cueBreak"><input type="checkbox"'+attrs+' data-field="breakBefore"'+(word.breakBefore===true?' checked':'')+'>Nieuwe groep vanaf hier</label>':'')+'</div>';
@@ -1474,7 +1484,7 @@ function editCue(event){
   if(item.checkText===true&&!next.words[word].checkText){
    row.querySelector('summary').innerHTML=cueSummary(next);
    control.closest('.cueWord').classList.remove('checkText');
-   control.closest('.cueWord').querySelector('[data-cut-sound]')?.remove();
+   control.closest('.cueWord').querySelector('[data-cut-sound],[data-check-color]')?.remove();
    row.querySelector('[data-confirm-spelling="'+word+'"]')?.remove();
   }
  }
@@ -1675,7 +1685,7 @@ function drawFrame(docOverride,clipOverride){
  window.cvLayers?.draw(ctx,doc,elapsed,relevant,Boolean(docOverride));
  if(!relevant)return;
  const {cutaway,soloCaptionY}=currentClip()??{};
- const key=JSON.stringify([soloCaptionY,doc.layers?.filter(l=>l.kind==='text'),doc.noteText,doc.noteAt,layout,doc.frameLayers,video.videoWidth,video.videoHeight,useFraming&&framingAsset.shared,doc.titlePlacement,doc.titleScale,doc.titleY,...titlePreviewSettings(doc),doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionX,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.captionFlow,doc.captionFit,doc.emphasis,doc.captionProfile,doc.reducedMotion,doc.captionOutline,doc.captionFont,cutaway?.id,doc.hideCutaway]);
+ const key=JSON.stringify([soloCaptionY,doc.layers?.filter(l=>l.kind==='text'),doc.noteText,doc.noteAt,layout,doc.frameLayers,video.videoWidth,video.videoHeight,useFraming&&framingAsset.shared,doc.titlePlacement,doc.titleScale,doc.titleY,...titlePreviewSettings(doc),doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionX,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.captionFlow,doc.captionFit,doc.captionCheckText,doc.emphasis,doc.captionProfile,doc.reducedMotion,doc.captionOutline,doc.captionFont,cutaway?.id,doc.hideCutaway]);
  if(key!==captionPreview.key){
   const first=segments[0],last=segments.at(-1),cut=segments.some((p,i)=>i&&p.start!==segments[i-1].end);
   const clip={...doc,editorial:{text:doc.noteText,at:doc.noteAt},layout,start:first.start,end:last.end,inputMedia:{width:video.videoWidth,height:video.videoHeight},shared:useFraming?framingAsset.shared:null};

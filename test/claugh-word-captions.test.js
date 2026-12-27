@@ -237,3 +237,56 @@ test('focus respects per-word emphasis, color and explicit phrase boundaries',()
  assert.equal(studioOptions({captionFlow:'other'},clip).captionFlow,'reveal');
  assert.equal(require('../lib/versions').snapshot({...clip,captionFlow:'focus'}).captionFlow,'focus');
 });
+
+test('Focus keeps a doubtful spelling white between measured words without moving its neighbours',()=>{
+ const row={...cue,timing:'aligned',speaker:'A',words:words.map((w,i)=>({...w,checkText:i===1}))};
+ const doc={...clip,...claughCaptions,captions:[row]};
+ const original=JSON.stringify(doc),{preview,warnings}=captionsFor(doc);
+ const at=(a,t)=>a.find(e=>e.from<=t&&t<e.to&&e.style==='Caption');
+ assert.equal(claughCaptions.captionCheckText,true);
+ assert.match(at(preview,.25).text,/1c&H\w+&\}TAKE/);
+ assert.equal(plain(at(preview,.75).text),'TAKE A CARD');
+ assert.doesNotMatch(at(preview,.75).text,/\\1c/);
+ assert.match(at(preview,1).text,/1c&H\w+&\}CARD/);
+ assert.ok(warnings.some(w=>w.includes('Twijfelwoorden')));
+ assert.equal(JSON.stringify(doc),original);
+ for(const changed of [editCaption(row,'checkText',false,1),editCaption(row,'text','my',1)]){
+  const next=captionsFor({...doc,captions:[changed]}).preview;
+  assert.match(at(next,.75).text,/1c&H\w+&\}(?:A|MY)/);
+  assert.equal(at(next,.25).to,at(preview,.25).to);
+  assert.match(at(next,.25).text,/1c&H\w+&\}TAKE/);
+  assert.equal(at(next,1).from,1);
+ }
+});
+
+test('Confidence control is opt-in for existing edits and independent of unresolved timing',()=>{
+ const row={...cue,words:words.map(w=>({...w,checkText:true}))};
+ const doc={...clip,captionFlow:'focus',captions:[row]};
+ delete doc.captionCheckText;
+ const colored=c=>captionsFor(c).preview.filter(x=>x.text.includes('\\1c')).length;
+ assert.equal(colored(doc),3);
+ assert.equal(colored({...doc,captionCheckText:true}),0);
+ const option=require('../lib/editor').studioOptions;
+ const stored=require('../lib/versions').snapshot({...doc,captionCheckText:true});
+ assert.equal(option({},stored).captionCheckText,true);
+ assert.equal(option({},doc).captionCheckText,false);
+ assert.equal(option({captionCheckText:false},stored).captionCheckText,false);
+ const estimated=editCaption({...row,timing:'estimated'},'checkText',false,0);
+ assert.equal(colored({...doc,captionCheckText:true,captions:[estimated]}),0);
+ assert.deepEqual(captionsFor({...doc,captionFlow:'reveal',captionCheckText:true}).preview,
+  captionsFor({...doc,captionFlow:'reveal',captionCheckText:false}).preview);
+});
+
+test('A rapid speaker change with overlapping cues does not carry a previous highlight into the reaction',()=>{
+ const first={...cue,speaker:'A'};
+ const reaction={start:1.21,end:2,speaker:'B',text:'No way',words:[
+  {text:'No',start:1.21,end:1.6,checkText:true},{text:'way',start:1.65,end:1.98}]};
+ const {preview,warnings}=captionsFor({...clip,...claughCaptions,captions:[first,reaction]});
+ assert.ok(warnings.some(w=>w.includes('Overlappende')));
+ const current=t=>preview.filter(e=>e.style==='Caption'&&e.from<=t&&t<e.to);
+ assert.equal(current(1.35).length,1);
+ assert.equal(plain(current(1.35)[0].text),'NO WAY');
+ assert.doesNotMatch(current(1.35)[0].text,/\\1c/);
+ assert.match(current(1.7)[0].text,/1c&H\w+&\}WAY/);
+ assert.ok(preview.every(e=>(e.text.match(/\\1c&H/g)||[]).length<=1));
+});

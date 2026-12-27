@@ -25,6 +25,9 @@ body[data-view=settings] main:has(#settings){max-width:1280px}
 #resourceForm #projectLimit{display:block;font-size:13px;margin-top:3px}
 #resourceForm .prefSave{position:sticky;bottom:0;padding:16px 0;display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:linear-gradient(transparent,#0d0e12 16%);z-index:2}
 #prefStatus{color:#abdcca;font-size:15px}
+#prefStatus[data-state=dirty],#prefStatus[data-state=busy]{color:var(--cv-focus)}
+#prefStatus[data-state=error]{color:#ffd39e}
+#resourceForm :is(input,summary,select){scroll-margin-block:125px}
 .cvMeters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .cvMeters article{display:grid;gap:3px;align-content:start;padding:17px 19px}
 .cvMeters :is(span,small,a){color:var(--cv-dim);font-size:14px}

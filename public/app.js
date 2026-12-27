@@ -10,8 +10,6 @@ function time(value){
  return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(part=>String(part).padStart(2,'0')).join(':');
 }
 const gib=bytes=>Number.isFinite(bytes)?(bytes/1024**3).toFixed(2)+' GiB':'—';
-let resourceFormReady=false;
-const resourceNumbers=['reserveGiB','maxStorageGiB','cpuThreads','channels','bufferMinutes','networkMbps'];
 function showNetworkBudget(net){
  if(!net)return;
  const mbps=n=>n.toLocaleString('nl-NL',{maximumFractionDigits:2})+' Mbps';
@@ -205,12 +203,6 @@ function applyStudioState(snapshot){
   $('#liveSummary').textContent=`Actieve monitors: ${current.length}${storage?' · '+gib(storage.freeBytes)+' vrij · '+gib(storage.writableBytes)+' beschikbaar voor verwerking':''}`;
   $('#hardware').textContent=`${state.hardware.threads} threads · ${state.hardware.ramGB.toFixed(1)} GB RAM · ${gib(state.storageBytes)} projectopslag${storage?' · '+gib(storage.freeBytes)+' vrij op schijf':''} · ${state.capabilities.urls?'Linkverwerking beschikbaar':'Installeer yt-dlp met npm run setup'}`;
   showNetworkBudget(state.network);
-  if(state.settings&&!resourceFormReady){
-   const fields=$('#resourceForm').elements;
-   fields.cpuThreads.max=state.hardware.threads;
-   for(const name of resourceNumbers)fields[name].value=state.settings[name]??(name==='networkMbps'?25:10);
-   fields.mode.value=state.settings.mode||'balanced';fields.skipBreaks.checked=state.settings.skipBreaks!==false;fields.gpu.checked=state.settings.gpu;resourceFormReady=true;
-  }
   renderCollections();
   if(typeof refreshBrowser==='function')refreshBrowser();
   if(typeof cinematicStudio!=='undefined')cinematicStudio.refresh();
@@ -433,15 +425,6 @@ document.addEventListener('click',async event=>{
 $('#downloadAll').onclick=()=>{
  try{window.clipLibrary.download(window.clipLibrary.downloadIds())}catch(problem){error(problem)}
 };
-$('#resourceForm').onsubmit=event=>submit(event,async()=>{
- const fields=event.target.elements;
- $('#prefStatus').textContent='';
- const values=Object.fromEntries(resourceNumbers.map(name=>[name,Number(fields[name].value)]));
- await api('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...values,mode:fields.mode.value,skipBreaks:fields.skipBreaks.checked,gpu:fields.gpu.checked})});
- resourceFormReady=false;
- $('#prefStatus').textContent='Opgeslagen';
-});
-$('#resourceForm').oninput=()=>{$('#prefStatus').textContent='Wijzigingen nog niet opgeslagen'};
 $('#queueRetry').onclick=async function(){
  this.disabled=true;
  try{await studioSync.retry();}catch(problem){error(problem);}finally{this.disabled=false;}

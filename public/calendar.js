@@ -1,15 +1,33 @@
 (()=>{
  const root=$('#calendar'), T=PlanTime;
- const tiktok='https://www.tiktok.com/tiktokstudio/content',youtube='https://studio.youtube.com/';
+ const tiktok='https://www.tiktok.com/tiktokstudio/content',youtube='https://studio.youtube.com/',meta='https://business.facebook.com/latest/posts/scheduled_posts';
  const labels={vidiq:'Gepland via vidIQ',uploaded:'Geüpload · tijd controleren',draft:'Concept · niet ingepland',studio:'Gepland in Studio',screenshot:'Gepland volgens screenshot',completed:'Verzonden',failed:'Mislukt',cancelled:'Geannuleerd'};
  const link=(url,label)=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+label+' ↗</a>';
- const studio=r=>r.platform==='TikTok'?tiktok:/^[\w-]{11}$/.test(r.videoId)?youtube+'video/'+r.videoId+'/edit':youtube;
+ const displayName=p=>p==='YouTube'?'YouTube Shorts':p==='Instagram'?'Instagram Reels':p;
+ function platformLink(r,detail=false){
+  if(r.platform==='Instagram')return link(meta,detail?'Open in Meta-planner':'Meta-planner');
+  if(r.platform==='TikTok')return link(tiktok,detail?'Open in Studio':'Studio');
+  if(r.platform==='YouTube')return link(/^[\w-]{11}$/.test(r.videoId)?youtube+'video/'+r.videoId+'/edit':youtube,detail?'Open in Studio':'Studio');
+  return '';
+ }
+ function status(r){
+  if(r.ambiguous)return 'Controleer de lokale koppeling';
+  const past=Date.parse(r.at)<=Date.now();
+  if(r.platform==='Instagram'){
+   if(r.status==='studio')return past?'Geplande tijd voorbij · controleer Meta':'Gepland in Meta';
+   if(r.status==='completed')return 'Publicatie bevestigd';
+   if(r.status==='vidiq')return 'Controleer de planning in Meta';
+  }
+  if(past&&['vidiq','studio','screenshot','uploaded'].includes(r.status))return 'Tijd verstreken · controle nodig';
+  return labels[r.status]||r.state||'Controle nodig';
+ }
  const local=r=>T.local(Date.parse(r.at));
+ const observed=at=>new Date(at).toLocaleString('nl-NL',{timeZone:T.zone,dateStyle:'medium',timeStyle:'short'});
  const C=window.cvCalendar;
  let from=C.localDate(Date.now()),snapshot,sequence=0;
  let data,filter='',day='',past=false,monthly=false,localRows=[];
  const modal=document.createElement('dialog');
- modal.onclose=()=>{if(!modal.open)modal.replaceChildren()};
+ modal.onclose=()=>{if(!modal.open){modal.querySelector('video')?.pause();modal.replaceChildren()}};
  modal.id='calendarEdit';document.body.append(modal);
  async function load(){
   const requestId=++sequence;
@@ -17,7 +35,7 @@
   try{
    const incoming=await api('/api/calendar');
    const own=await post('/api/publishing/planList',{}).then(({jobs,drafts})=>[
-    ...jobs.filter(j=>j.at&&Number.isFinite(+j.at)).map(j=>({jobId:j.id,at:new Date(+j.at).toISOString(),name:j.title||j.name,platform:j.platform,clip:j.clip,state:'Lokale taak · '+j.status})),
+    ...jobs.filter(j=>j.at&&Number.isFinite(+j.at)).map(j=>({jobId:j.id,at:new Date(+j.at).toISOString(),name:j.title||j.name,platform:j.platform,videoId:j.platform==='youtube'?j.remote:undefined,clip:j.clip,state:'Lokale taak · '+j.status})),
     ...drafts.flatMap(d=>{
      const times=T.options(d.d.local);
      if(!times.length)return [];
@@ -32,81 +50,91 @@
  function card(r){
   const c=r.edit?.changes;
   const close=snapshot.alerts.get(r);
-  const status=Date.parse(r.at)<=Date.now()&&['vidiq','studio','screenshot','uploaded'].includes(r.status)?'Tijd verstreken · controle nodig':labels[r.status]||r.state||'Controle nodig';
-  return '<article class="calCard" data-state="'+esc(r.status||'local')+'"><time>'+local(r).slice(11)+'</time>'+
-   (r.clip&&state?.clips?.some(clip=>clip.id===r.clip&&clip.export&&!clip.exportMissing)?'<img loading="lazy" alt="" src="/api/clips/'+encodeURIComponent(r.clip)+'/thumbnail">':'')+
-   '<div><small>'+esc(status)+'</small><strong>'+esc(r.name||'Lokale montage')+'</strong><p>'+esc(r.title||r.text)+'</p>'+
+  const actions=r.ambiguous||r.platform==='Instagram'&&!r.id?platformLink(r):
+   r.id?'<button data-cal-row="'+esc(r.id)+'">Bekijk details</button>'+platformLink(r):
+   r.jobId?'<button data-job-id="'+esc(r.jobId)+'">Bekijk lokale taak</button>':
+   r.draftId?'<button data-draft-id="'+esc(r.draftId)+'">Open lokaal concept</button>':'';
+  return '<article class="calCard" data-state="'+esc(r.status||'local')+'">'+
+   '<div class="calWhen"><time datetime="'+esc(r.at)+'">'+local(r).slice(11)+'</time><small>'+esc(status(r))+'</small></div>'+
+   '<div class="calDescription">'+
+   (!r.hasLocalCopy&&r.clip&&state?.clips?.some(clip=>clip.id===r.clip&&clip.export&&!clip.exportMissing&&!clip.trashedAt)?'<img loading="lazy" alt="" src="/api/clips/'+encodeURIComponent(r.clip)+'/thumbnail">':'')+
+   '<strong>'+esc(r.name||'Lokale montage')+'</strong>'+(r.title||r.text?'<p>'+esc(r.title||r.text)+'</p>':'')+
    (close?'<small class="calAlert">'+Math.round(close.minutes)+' min na de vorige TikTok · je richtlijn is 2½ uur</small>':'')+
-   (c?'<b>Voorstel · '+(c.action==='cancel'?'annuleren':local(c).replace('T',' '))+(r.edit.source!==data.checkedAt?' · opnieuw controleren':'')+'</b>':'')+
-   '<div class="actions">'+(r.id?'<button data-cal-row="'+esc(r.id)+'">Bekijk details</button>'+link(studio(r),'Studio'):
-    r.jobId?'<button data-job-id="'+esc(r.jobId)+'">Bekijk lokale taak</button>':
-    '<button data-draft-id="'+esc(r.draftId)+'">Open lokaal concept</button>')+'</div></div></article>';
+   (c?'<b>Voorstel · '+(c.action==='cancel'?'annuleren':local(c).replace('T',' '))+(r.edit.source!==data.checkedAt||!C.canPropose(r)?' · opnieuw controleren':'')+'</b>':'')+
+   '</div><div class="actions">'+actions+'</div></article>';
  }
  function render(){
   const today=C.localDate(Date.now());
-  snapshot=C.summarize([...data.rows,...(localRows||[]).map(r=>({...r,platform:r.platform==='youtube'?'YouTube':'TikTok'}))]);
-  const platforms=['TikTok','YouTube'].filter(p=>!filter||filter===p);
+  snapshot=C.summarize([...data.rows,...(localRows||[])]);
+  const platforms=C.platforms.filter(p=>!filter||filter===p);
   const items=snapshot.rows.filter(r=>platforms.includes(r.platform));
   const groups=Map.groupBy(items,r=>C.localDate(Date.parse(r.at)));
   const first=from.slice(0,7)+'-01',start=new Date(first+'T12:00Z');
   const days=[...groups.keys()].filter(d=>day?d===day:monthly?d.slice(0,7)===from.slice(0,7):past||d>=today);
   const date=(d,options)=>new Date(d+'T12:00Z').toLocaleDateString('nl-NL',{...options,timeZone:T.zone});
-  const stamp=data.checkedAt&&Number.isFinite(Date.parse(data.checkedAt))?'Laatst ingelezen op '+local({at:data.checkedAt}).replace('T',' '):'Nog geen planning ingelezen';
-  const displayName=p=>p==='YouTube'?'YouTube Shorts':p;
+  const stamp=data.checkedAt&&Number.isFinite(Date.parse(data.checkedAt))?'Laatst ingelezen op '+observed(data.checkedAt):'Nog geen planning ingelezen';
   const length=monthly?new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).getUTCDate():7;
   const strip=(monthly?'<span></span>'.repeat((start.getUTCDay()+6)%7):'')+Array.from({length},(_,i)=>{
    const d=C.plus(monthly?first:from,i),list=groups.get(d)||[];
-   return '<button data-date="'+d+'" aria-label="'+date(d,{weekday:'long',day:'numeric',month:'long'})+' · '+list.length+' items" aria-pressed="'+(d===day)+'" '+(d===today?'aria-current="date"':'')+'>'+
+   const present=platforms.filter(p=>list.some(row=>row.platform===p));
+   return '<button data-date="'+d+'" aria-label="'+date(d,{weekday:'long',day:'numeric',month:'long'})+' · '+list.length+(list.length===1?' item':' items')+(present.length?' · '+present.map(displayName).join(', '):'')+'" aria-pressed="'+(d===day)+'" '+(d===today?'aria-current="date"':'')+'>'+
     '<span>'+date(d,{weekday:'short'})+'</span><strong>'+date(d,{day:'numeric'})+'</strong>'+
-    '<small>'+platforms.map(p=>list.some(row=>row.platform===p)?'<i class="calDot '+p+'"></i>':'').join('')+'</small></button>';
+    '<small>'+present.map(p=>'<i class="calDot '+p+'"></i>').join('')+'</small></button>';
   }).join('');
   const pending=data.rows.filter(r=>r.edit?.changes).length;
-  root.innerHTML='<header><div><h1>Kalender</h1><p>'+esc(stamp)+' · Amsterdam</p></div><div class="actions">'+link(tiktok,'TikTok Studio')+link(youtube,'YouTube Studio')+
+  root.innerHTML='<header><div><h1>Kalender</h1><p>'+esc(stamp)+' · Amsterdam</p></div><div class="actions">'+link(tiktok,'TikTok Studio')+link(youtube,'YouTube Studio')+link(meta,'Meta-planner')+
    '<button data-local>Lokale taken en concepten</button></div></header>'+
    '<div class="calFilters"><div class="calTop"><button data-shift="-1" aria-label="Vorige '+(monthly?'maand':'zeven dagen')+'">‹</button><b>'+date(from,{month:'long',year:'numeric'})+'</b><button data-shift="1" aria-label="Volgende '+(monthly?'maand':'zeven dagen')+'">›</button>'+
    '<button data-month aria-pressed="'+monthly+'">Maand</button>'+
    '<input aria-label="Kies datum" type="date" value="'+day+'">'+
-   '<select aria-label="Platform">'+['','TikTok','YouTube'].map(p=>'<option value="'+p+'" '+(filter===p?'selected':'')+'>'+displayName(p||'Beide platforms')+'</option>').join('')+'</select></div>'+
-   '<div class="calWeek">'+strip+'</div><div class="calLegend"><span><i class="calDot TikTok"></i>TikTok</span><span><i class="calDot YouTube"></i>YouTube Shorts</span>'+
+   '<select aria-label="Platform">'+['',...C.platforms].map(p=>'<option value="'+p+'" '+(filter===p?'selected':'')+'>'+displayName(p||'Alle platforms')+'</option>').join('')+'</select></div>'+
+   '<div class="calWeek">'+strip+'</div><div class="calLegend">'+platforms.map(p=>'<span><i class="calDot '+p+'"></i>'+displayName(p)+'</span>').join('')+
    '<span class="calRange"><button data-cal-all aria-pressed="'+(!monthly&&!day&&!past)+'">Vanaf vandaag</button><button data-past aria-pressed="'+(!monthly&&!day&&past)+'">Alle dagen</button></span></div></div>'+
-   '<div class="calTools"><p>Wijzigingen blijven een lokaal voorstel. Controleer de actuele planning in Studio.</p><div class="actions"><button data-read>Herladen</button><button data-copy>'+(pending?'Kopieer '+pending+(pending===1?' voorstel':' voorstellen'):'Kopieer vraag om update')+'</button></div></div>'+
+   '<div class="calTools"><p>Voorstellen blijven lokaal. Controleer de planning in Studio of de Meta-planner.</p><div class="actions"><button data-read>Herladen</button><button data-copy>'+(pending?'Kopieer '+pending+(pending===1?' voorstel':' voorstellen'):'Kopieer vraag om update')+'</button></div></div>'+
    (!localRows?'<p>Lokale taken konden niet worden gelezen.</p>':'')+
    (snapshot.invalid?'<p role="status">'+snapshot.invalid+' items zonder geldige datum. Controleer de import.</p>':'')+
+   (snapshot.unsupported?'<p role="status">Niet alle items hebben een bekend platform. Controleer de import.</p>':'')+
    (days.map(d=>{
     const list=groups.get(d),count=snapshot.byDay.get(d);
-    return '<h2>'+(d===today?'Vandaag · ':'')+date(d,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'</h2><div class="calGrid">'+platforms.map(p=>{
+    return '<h2>'+(d===today?'Vandaag · ':'')+date(d,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'</h2><div class="calGrid">'+platforms.filter(p=>list.some(r=>r.platform===p)).map(p=>{
      const entries=list.filter(r=>r.platform===p),total=count[p];
-     const note=p==='TikTok'?'Ingepland volgens import · '+total.day+' overdag, '+total.night+' voor 06.00. Richtlijn 3–4 overdag.':'Eigen proefschema · '+(total.day+total.night)+' volgens import';
-     return '<section><h3><i class="calDot '+p+'"></i>'+displayName(p)+'</h3><p class="calMeta">'+note+'</p>'+(entries.map(card).join('')||'<p class="calEmpty">Geen items voor dit platform.</p>')+'</section>';
+     const note=(p==='YouTube'?'Shorts-proef':p==='Instagram'?'Meta':'Import')+' · '+total.day+' overdag'+(p==='TikTok'?' (richtlijn 3–4)':'')+', '+total.night+' vóór 06.00.';
+     return '<section data-platform="'+p+'"><h3><i class="calDot '+p+'"></i>'+displayName(p)+'</h3><p class="calMeta">'+note+'</p>'+entries.map(card).join('')+'</section>';
     }).join('')+'</div>';
-   }).join('')||'<div class="calEmpty"><h2>'+(day?date(day,{weekday:'long',day:'numeric',month:'long'}):'Geen items voor deze selectie')+'</h2><p>'+(day?'Geen items op deze dag. Kies een andere datum of bekijk alle dagen.':'Bekijk lokale taken en concepten of controleer de planning in Studio.')+'</p></div>');
+   }).join('')||'<div class="calEmpty"><h2>'+(day?date(day,{weekday:'long',day:'numeric',month:'long'}):'Geen items voor deze selectie')+'</h2><p>'+(day?'Geen items op deze dag. Kies een andere datum of bekijk alle dagen.':filter==='Instagram'?'Hier verschijnen handmatig bevestigde Reels uit de Meta-planner.':'Bekijk lokale taken en concepten of controleer de planning in Studio of de Meta-planner.')+'</p></div>');
   root.querySelectorAll('img').forEach(img=>{img.onerror=()=>{img.hidden=true};if(img.complete&&!img.naturalWidth)img.hidden=true});
   root.querySelector('input').onchange=e=>{day=e.target.value;if(day)from=day;past=false;render()};
-  root.querySelector('select').onchange=e=>{filter=e.target.value;render()};
+  root.querySelector('select').onchange=e=>{filter=e.target.value;render();root.querySelector('select').focus({preventScroll:true})};
  }
  function localVideo(r){
   const receipt=r.hasLocalCopy,clip=r.clip&&state?.clips?.find(c=>c.id===r.clip&&c.export&&!c.exportMissing&&!c.trashedAt);
-  if(!receipt&&!clip)return '<p>Geen lokale video beschikbaar. Bekijk de post in Studio.</p>';
+  if(!receipt&&!clip)return '<p>Geen lokale video beschikbaar.'+(r.platform==='Instagram'?'':' Bekijk de post in Studio.')+'</p>';
   const id=encodeURIComponent(receipt?r.id:r.clip);
   const props=receipt?'src="/api/calendar/'+id+'/preview"':'poster="/api/clips/'+id+'/thumbnail" src="/api/clips/'+id+'/last-export"';
   return '<div class="calViewer"><video aria-label="Lokale montage" controls playsinline preload="metadata" '+props+'></video><small data-asset>'+(
-    receipt?'Lokale kopie van deze upload':'Laatste lokale export. Deze kan afwijken van de upload.')+'</small></div>';
+    receipt?(r.platform==='Instagram'?'Lokale kopie van deze Reel':'Lokale kopie van deze upload'):'Laatste lokale export. Deze kan afwijken van de upload.')+'</small></div>';
  }
  function edit(r){
-  const yt=r.platform==='YouTube',changes=r.edit?.changes,v=changes?.action==='change'?changes:r;
+  const yt=r.platform==='YouTube',ig=r.platform==='Instagram',editable=C.canPropose(r);
+  const changes=r.edit?.changes,v=editable&&changes?.action==='change'?changes:r;
+  const destination=ig?'de Meta-planner':'Studio';
+  const privacy=r.privacy==='public'?'Openbaar':r.privacy==='private'?'Privé':'Niet vastgelegd';
+  const comments=typeof r.comments==='boolean'?(r.comments?'Toegestaan':'Uitgeschakeld'):'Niet vastgelegd';
   const input=(key,label,max)=>'<label>'+label+'<input name="'+key+'" maxlength="'+max+'" value="'+esc(v[key])+'"></label>';
-  modal.innerHTML='<form><div class="calHeading actions"><h2>'+esc(r.name)+'</h2><button type="button" data-close>Sluiten</button></div>'+
-   '<p>'+r.platform+' · '+local(r).replace('T',' ')+' · '+esc(labels[r.status])+'</p>'+
-   link(studio(r),'Open in Studio')+' <button type="button" data-text>Tekst kopiëren</button> '+localVideo(r)+
-   '<p>Een voorstel blijft in Clipverse. Wijzig de planning zelf in Studio.</p>'+
-   (r.partial?'<p>Niet alle velden zijn bekend. Controleer ontbrekende gegevens in Studio.</p>':'')+
-   '<label>Moment in Amsterdam<input name="local" type="datetime-local" required value="'+local(v)+'"></label><label hidden>Wintertijd<select name="offset"></select></label>'+
+  modal.innerHTML='<form><div class="calHeading actions"><h2>'+esc(r.name||displayName(r.platform))+'</h2><button type="button" data-close>Sluiten</button></div>'+
+   '<p>'+displayName(r.platform)+' · '+observed(r.at)+' (Amsterdam) · '+esc(status(r))+'</p>'+
+   '<div class="actions">'+platformLink(r,true)+'<button type="button" data-text>Tekst kopiëren</button></div>'+localVideo(r)+
+   (ig?'<dl class="calRecorded"><dt>Zichtbaarheid</dt><dd>'+privacy+'</dd><dt>Reacties</dt><dd>'+comments+'</dd>'+
+    (Number.isFinite(Date.parse(r.verifiedAt))?'<dt>Gecontroleerd</dt><dd>'+observed(r.verifiedAt)+'</dd>':'')+'</dl>':'')+
+   (r.partial&&(!ig||!editable)?'<p>Controleer ontbrekende gegevens in '+destination+'.</p>':'')+
+   (editable?'<p>Een voorstel blijft in Clipverse. Wijzig de planning zelf in '+destination+'.</p>'+
+    '<label>Moment in Amsterdam<input name="local" type="datetime-local" required value="'+local(v)+'"></label><label hidden>Wintertijd<select name="offset"></select></label>':'')+
    (yt?input('title','Titel',100)+input('tags','Zoektags, gescheiden door komma’s',500)+input('category','Categorie-ID',3):'')+
-   '<label>'+(yt?'Beschrijving':'Bijschrift en hashtags')+'<textarea name="text" rows="5" maxlength="'+(yt?5000:2200)+'">'+esc(v.text)+'</textarea></label>'+
-   '<label>Zichtbaarheid<select name="privacy"><option value="public">Openbaar</option><option value="private">Privé</option>'+(yt?'<option value="unlisted">Verborgen</option>':'')+'</select></label>'+
-   (yt?'':'<label><input type="checkbox" name="comments" '+(v.comments?'checked':'')+'> Reacties toestaan'+(v.comments===undefined?' · nog onbekend':'')+'</label>')+
-   '<label>Actie<select name="action"><option value="change">Aanpassen</option><option value="cancel">Annulering voorstellen</option></select></label>'+
-   '<div class="actions"><button class="primary">Voorstel opslaan</button>'+(changes?'<button type="button" data-reset>Voorstel verwijderen</button>':'')+'</div><p role="status"></p></form>';
+   '<label>'+(yt?'Beschrijving':'Bijschrift en hashtags')+'<textarea name="text" rows="5" maxlength="'+(yt?5000:2200)+'"'+(editable?'':' readonly')+(ig&&v.text==null?' placeholder="Niet vastgelegd"':'')+'>'+esc(v.text)+'</textarea></label>'+
+   (ig?'':'<label>Zichtbaarheid<select name="privacy"><option value="public">Openbaar</option><option value="private">Privé</option>'+(yt?'<option value="unlisted">Verborgen</option>':'')+'</select></label>')+
+   (yt||ig?'':'<label><input type="checkbox" name="comments" '+(v.comments?'checked':'')+'> Reacties toestaan'+(v.comments===undefined?' · nog onbekend':'')+'</label>')+
+   (editable?'<label>Actie<select name="action"><option value="change">Aanpassen</option><option value="cancel">Annulering voorstellen</option></select></label>':'')+
+   '<div class="actions">'+(editable?'<button class="primary">Voorstel opslaan</button>':'')+(changes?'<button type="button" data-reset>Voorstel verwijderen</button>':'')+'</div><p role="status"></p></form>';
   const f=modal.querySelector('form'),el=f.elements;
   const player=f.querySelector('video');
   if(player){
@@ -117,29 +145,36 @@
    player.addEventListener('error',()=>{
     player.remove();side.prepend(viewer);
     viewer.className='';
-    f.querySelector('[data-asset]').textContent='De lokale video ontbreekt of is gewijzigd. Bekijk de post in Studio.';
+    f.querySelector('[data-asset]').textContent='De lokale video ontbreekt of is gewijzigd. Controleer de post in '+destination+'.';
    },{once:true});
   }
-  el.privacy.value=v.privacy;el.action.value=changes?.action||'change';
+  if(el.privacy)el.privacy.value=v.privacy;
+  if(el.action)el.action.value=changes?.action||'change';
   function offsets(){
    const times=T.options(el.local.value);
    el.offset.parentElement.hidden=times.length!==2;
    el.offset.innerHTML=times.map((ms,i)=>'<option value="'+ms+'">'+(i?'UTC+1':'UTC+2')+'</option>').join('');
    if(times.includes(Date.parse(v.at)))el.offset.value=Date.parse(v.at);
   }
-  offsets();el.local.onchange=offsets;
-  modal.querySelector('[data-text]').onclick=async e=>{
-   const value=[el.title?.value,el.text.value,el.tags?.value].filter(Boolean).join('\n\n');
-   try{await navigator.clipboard.writeText(value);e.target.textContent='Gekopieerd'}catch{window.prompt('Kopieer deze tekst',value)}
+  if(el.local){offsets();el.local.onchange=offsets}
+  const copy=modal.querySelector('[data-text]');
+  const caption=()=>[el.title?.value,el.text.value,el.tags?.value].filter(Boolean).join('\n\n');
+  const updateCopy=()=>{copy.disabled=!caption().trim();copy.textContent='Tekst kopiëren'};
+  f.addEventListener('input',updateCopy);updateCopy();
+  copy.onclick=async()=>{
+   const value=caption();
+   try{await navigator.clipboard.writeText(value);copy.textContent='Gekopieerd'}catch{window.prompt('Kopieer deze tekst',value)}
   };
   modal.querySelector('[data-close]').onclick=()=>modal.close();
   async function save(action){
    try{
-    r.edit=await post('/api/calendar/edit',{...Object.fromEntries(new FormData(f)),comments:!!el.comments?.checked,action,id:r.id,version:r.edit?.version||0,checkedAt:data.checkedAt});
+    const body=Object.fromEntries(new FormData(f));
+    if(el.comments)body.comments=el.comments.checked;
+    r.edit=await post('/api/calendar/edit',{...body,action,id:r.id,version:r.edit?.version||0,checkedAt:data.checkedAt});
     modal.close();render();
    }catch(e){f.querySelector('[role=status]').textContent=e.message}
   }
-  f.onsubmit=e=>{e.preventDefault();save(el.action.value)};
+  f.onsubmit=e=>{e.preventDefault();if(editable)save(el.action.value)};
   if(changes)modal.querySelector('[data-reset]').onclick=()=>save('reset');
   modal.showModal();
  }
@@ -147,7 +182,7 @@
   const d=e.target.closest('button')?.dataset||{};
   if('copy' in d){
    const pending=data.rows.filter(r=>r.edit?.changes).map(r=>r.platform+' · '+r.name+' ('+r.id+')');
-   const message=pending.length?'Controleer mijn opgeslagen Clipverse-voorstellen en toon de wijzigingen voor akkoord. '+pending.join(' / '):'Ververs de Clipverse-kalender met mijn actuele TikTok- en YouTube-planning. Wijzig geen publicaties.';
+   const message=pending.length?'Controleer mijn opgeslagen Clipverse-voorstellen en toon de wijzigingen voor akkoord. '+pending.join(' / '):'Ververs de Clipverse-kalender met mijn actuele planning voor TikTok, YouTube Shorts en Instagram Reels. Wijzig geen publicaties.';
    Promise.resolve().then(()=>navigator.clipboard.writeText(message)).then(()=>{e.target.textContent='Gekopieerd · plak in Codex'},()=>{window.prompt('Kopieer naar Codex',message)});
   }
   if(d.calRow)edit(data.rows.find(r=>r.id===d.calRow));

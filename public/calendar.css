@@ -1,17 +1,20 @@
 #calendar header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 #calendar h1,#calendar h2,#calendar h3{margin:14px 0 8px}
-#calendar h2{font-size:21px;text-transform:capitalize;margin-top:32px}
+#calendar h2{font-size:21px;margin-top:32px}
+#calendar h2::first-letter{text-transform:uppercase}
 #calendar h3{font-size:15px;color:#c6bbff}
 #calendar input,#calendar select{width:auto}
 #calendar a,#calendarEdit a{color:#c6bbff;font-size:14px}
 #calendar p,#calendarEdit p{color:#bdbdd0;line-height:1.55}
-.calGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,410px),1fr));gap:20px}
-.calGrid>div{min-width:0}
-.calCard{display:flex;align-items:flex-start;gap:14px;padding:16px;margin-bottom:12px;border:1px solid #323244;background:#171721;border-radius:16px}
+.calGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,298px),1fr));gap:20px}
+.calCard{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:16px;margin-bottom:12px}
+.calWhen{display:flex;align-items:baseline;gap:12px}
+.calWhen small{line-height:1.55}
+.calDescription{display:flow-root}
 .calCard time{font-weight:700;font-variant-numeric:tabular-nums}
-.calCard img{width:72px;height:128px;border-radius:9px;object-fit:cover}
+.calCard img{float:right;margin-left:10px;border-radius:9px;object-fit:cover}
 .calCard>div{min-width:0;overflow-wrap:anywhere}
-.calCard small,.calCard strong,.calCard b{display:block;margin-bottom:6px}
+.calCard small,.calCard strong,.calCard b{display:block}
 .calCard small{color:#9fe6d6}
 .calCard b{color:#ffe1a3;font-size:13px}
 .calCard p{font-size:14px;margin:6px 0 10px}
@@ -20,14 +23,14 @@
 #calendarEdit label:not([hidden]){display:block;margin:12px 0}
 #calendarEdit textarea{width:100%;resize:vertical}
 #calendarEdit [role=status]{color:#ffb8ae}
-@media(max-width:600px){.calCard{flex-wrap:wrap}.calCard img{width:54px;height:96px}}
-.calCard[data-state=draft] small,.calCard[data-state=uploaded] small{color:#ffcf80}
+.calCard:is([data-state=draft],[data-state=uploaded],[data-state=local]) small{color:#ffcf80}
+.calCard[data-state=cancelled] small{color:#cac9d2}
 .calCard[data-state=failed] small{color:#ff9494}
 .calCard[data-state=vidiq] small{color:#c0b5ff}
 #calendarEdit form{display:block}
-#calendarEdit .actions{margin-top:12px}
+#calendarEdit .actions{margin-top:12px;flex-wrap:wrap;gap:8px 14px}
+#calendarEdit button[data-text]:disabled{cursor:default}
 #calendar .actions{flex-wrap:wrap}
-@media(min-width:1450px){.calCard{min-height:196px}}
 
 /* Amsterdam week navigation shares the read-only Studio snapshot. */
 #calendar header{margin:0 0 24px}
@@ -41,7 +44,8 @@
 #calendar .calTop input{margin-left:auto}
 #calendar .calTop [data-shift]{font-size:25px;padding:0;width:44px;height:44px}
 #calendar .calWeek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin:20px 0}
-#calendar .calWeek button{display:grid;justify-items:center;gap:0;line-height:1.35;padding:9px 5px 12px;color:var(--cv-dim);border-radius:13px;border:1px solid transparent;background:var(--cv-surface)}
+#calendar .calFilters button{margin:0}
+#calendar .calFilters .calWeek button{display:grid;justify-items:center;gap:0;line-height:1.35;padding:9px 5px 12px;color:var(--cv-dim);border-radius:13px;border:1px solid transparent;background:var(--cv-surface)}
 #calendar .calWeek button:is(:hover,[aria-pressed=true]){background:var(--cv-selected);border-color:#7c6ba6}
 #calendar .calWeek button[aria-current=date] strong{color:var(--cv-lilac)}
 #calendar .calWeek button[aria-pressed=true]{box-shadow:inset 0 -3px 0 var(--cv-lilac)}
@@ -50,6 +54,7 @@
 #calendar .calWeek small{display:flex;gap:4px;min-height:8px}
 #calendar .calDot{display:inline-block;width:8px;height:8px;border-radius:20px;background:#67d7c8}
 #calendar .calDot.YouTube{background:#ff948b}
+#calendar .calDot.Instagram{background:#d6a5ff}
 #calendar .calLegend{font-size:14px;color:var(--cv-dim);gap:16px}
 #calendar .calRange{margin-left:auto}
 #calendar .calRange button{padding:9px 14px;background:none;border:1px solid transparent;font-size:14px;color:var(--cv-dim)}
@@ -61,7 +66,10 @@
 #calendar .calGrid h3{display:flex;align-items:center;gap:10px;color:var(--cv-text);font-size:18px}
 #calendar .calMeta{font-size:14px;margin:0 0 15px}
 #calendar .calCard{background:var(--cv-layer);border:1px solid var(--cv-line);border-radius:14px;min-height:0}
-#calendar .calCard p{margin:5px 0 10px}
+#calendar .calCard p{margin:5px 0 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#calendar .calCard b,#calendar .calCard .calAlert{margin-top:8px}
+#calendar .calCard .actions{gap:4px 10px}
+#calendar .calCard .actions a{padding:7px 0}
 #calendar .calCard img{height:109px;width:62px}
 #calendar .calCard .calAlert{color:#ffdc94;font-size:14px;margin-bottom:12px}
 #calendar .calEmpty{text-align:center;border-radius:15px;border:1px dashed #494952;padding:30px 15px;margin-top:8px}
@@ -71,20 +79,24 @@
  #calendar .calTop input{margin-left:0}
  #calendar .calTop{justify-content:center;gap:9px}
  #calendar .calTop input,#calendar .calTop select{flex:1 1 43%;min-width:130px}
- #calendar .calWeek{gap:4px}
- #calendar .calWeek button{min-width:0;font-size:14px;padding-inline:0;border-radius:9px}
+ #calendar header{margin-bottom:14px;gap:8px}
+ #calendar header .actions{gap:8px 12px}
+ #calendar .calWeek{gap:4px;margin:12px 0}
+ #calendar .calFilters .calWeek button{min-width:0;font-size:14px;padding-inline:0;border-radius:9px}
+ #calendar .calWeek small{gap:2px}
+ #calendar .calWeek .calDot{height:6px;width:6px}
  #calendar .calRange{margin:0}
+ #calendar .calLegend{gap:10px}
  #calendar .calLegend span{gap:6px}
- #calendar .calCard{display:grid;grid-template-columns:1fr auto;gap:12px}
- #calendar .calCard img{grid-column:2;grid-row:1/3}
- #calendar .calCard>div{grid-column:1;grid-row:2}
  #calendar .calTools .actions{gap:6px}
- #calendar .calTools button{padding:7px 8px}
+ #calendar .calTools{margin:12px 0}
+ #calendar .calTools p{margin:0}
+ #calendar .calTools .actions button{padding:7px 8px}
+ #calendar h2{margin-top:20px}
 }
 @media(max-width:380px){
  #calendar .calFilters{padding:12px 9px}
  #calendar .calCard img{display:none}
- #calendar .calCard{grid-template-columns:minmax(0,1fr)}
  #calendar .calRange button{padding-inline:6px}
 }
 #calendarEdit .calHeading{margin:0 0 16px;justify-content:space-between}
@@ -92,6 +104,9 @@
 #calendarEdit :is(select,input,textarea,.calDetails){min-width:0;max-width:100%}
 #calendarEdit:has(.calViewer){width:min(980px,95vw);max-height:94dvh;padding:clamp(14px,2vw,24px)}
 #calendarEdit .calDetails{overflow-wrap:anywhere}
+#calendarEdit .calRecorded{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;font-size:14px;line-height:1.5}
+#calendarEdit .calRecorded dt{color:#bdbdd0}
+#calendarEdit .calRecorded dd{margin:0;overflow-wrap:anywhere}
 #calendarEdit .calDetails>p:first-child{margin-top:0;color:#e1d4ff;font-weight:600}
 #calendarEdit .calViewer{display:grid;align-content:start;justify-items:center;gap:12px;min-width:0;margin-bottom:16px}
 #calendarEdit .calViewer small{color:#c5c6db;text-align:center;line-height:1.4}

@@ -159,3 +159,73 @@ test('an internally edited story with a later closing beat retains every earlier
  assert.strictEqual(out.candidate.narrative.beats.at(-2),turn);
  assert.equal(out.candidate.narrative.beats.at(-1).end,out.candidate.end);
 });
+
+function turnFixture(){
+ const end=6,info={audio:true,fps:30,duration:12};
+ const last={start:5,end,quality:.94,timing:'aligned',text:'Good news.',language:'en',
+  words:[{text:'Good',start:5,end:5.35},{text:'news.',start:5.4,end}]};
+ const next={start:end,end:6.8,language:'en',quality:.96,timing:'duration',text:'Come here.',
+  words:[{text:'Come',start:6.1,end:6.28},{text:'here.',start:6.29,end:6.71}]};
+ const candidate={start:0,end,peak:3,narrative:{sequence:'reveal',nextTurn:end,beats:[{start:5,end,role:'closing'}]}};
+ const control={calls:0};
+ const match=async([cue])=>[{...cue,timing:'aligned',words:[last.words[0],{...last.words[1],end:6.04},
+  {text:'Come',start:control.onset??6.34,end:6.5},{text:'here.',start:6.52,end:6.78}]}];
+ const run=async(args,_,limit)=>{
+  control.calls++;
+  if(args.includes('gray')){
+   const data=Buffer.alloc(limit,30);
+   if(control.cut)data.fill(150,2*64*36);
+   return {data};
+  }
+  const time=Number(args[1]),duration=Number(args[args.indexOf('-t')+1]);
+  const audio=new Float32Array(Math.round(duration*16000)).fill(.015);
+  if(!control.noAttack)audio.fill(.15,Math.round((6.34-time)*16000));
+  if(control.noise)audio.fill(.1,Math.round((6.09-time)*16000),Math.round((6.12-time)*16000));
+  return {data:Buffer.from(audio.buffer)};
+ };
+ return {candidate,captions:[last],spoken:[structuredClone(last),next],source:{file:'test',media:info},control,run,match};
+}
+const {refineTurn}=require('../lib/story-ending');
+test('a pinned final sound can coast to a jointly verified pause before a different voice',async()=>{
+ const x=turnFixture(),before=structuredClone(x.candidate);
+ const {candidate,captions}=await refineTurn(x);
+ assert.deepEqual(x.candidate,before);
+ assert.equal(candidate.checkBeforeUse,true);
+ assert.equal(candidate.narrative.ending.reason,'speaker');
+ assert.equal(candidate.narrative.nextTurn,6.34);
+ assert.ok(candidate.end>=6.2&&candidate.end<=6.26);
+ assert.equal(candidate.narrative.beats.at(-1).end,candidate.end);
+ assert.equal(candidate.end*30,Math.round(candidate.end*30));
+ assert.equal(x.control.calls,2);
+ assert.equal(captions,x.captions);
+ assert.equal(captions[0].words.at(-1).end,6);
+});
+test('a conflicting attack, extra shot, poor clock, missing word or absent new voice preserves the original boundary',async()=>{
+ for(const patch of [{cut:true},{noAttack:true},{noise:true},{onset:6.17},{onset:6.48}]){
+  const x=turnFixture();Object.assign(x.control,patch);
+  const out=await refineTurn(x);
+  assert.equal(out.candidate,x.candidate,JSON.stringify(patch));
+ }
+ const x=turnFixture();x.match=async rows=>rows;
+ assert.equal((await refineTurn(x)).candidate,x.candidate);
+});
+test('manual cuts, ambiguous transcripts, chapter changes and privacy boundaries cannot request another decode',async()=>{
+ for(const patch of [x=>x.spoken[1].chapterStart=true,x=>x.spoken[1].words[0].checkText=true,
+  x=>x.spoken[0].text='Different.',x=>x.candidate.locks={timeline:true},x=>x.spoken[0].privacyReview=true,
+  x=>x.spoken[1].manual=true,x=>x.spoken[1].quality=.6,x=>x.source.liveWindow=true,
+  x=>x.candidate.segments=[{start:0,end:6}],x=>x.candidate.narrative.nextTurn=6.01,
+  x=>x.spoken.push({...x.spoken[1],start:6.01}),x=>x.captions[0].words[1].end=5.94]){
+  const x=turnFixture();patch(x);
+  assert.equal((await refineTurn(x)).candidate,x.candidate,String(patch));
+  assert.equal(x.control.calls,0,String(patch));
+ }
+});
+test('a failed last-word check is advisory but never swallows cancellation or a storage fault',async()=>{
+ for(const error of [Object.assign(Error('disk'),{code:'CLIPVERSE_STORAGE'}),Object.assign(Error('stop'),{name:'AbortError'})]){
+  await assert.rejects(refineTurn({...turnFixture(),run:async()=>{throw error}}),error);
+ }
+ const x=turnFixture(),warnings=[];
+ const out=await refineTurn({...x,run:async()=>{throw Error('tool')},warnings});
+ assert.equal(out.candidate,x.candidate);
+ assert.equal(warnings.length,1);
+});

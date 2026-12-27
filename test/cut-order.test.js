@@ -95,3 +95,24 @@ test('an absent, stale or non-contained alternative cannot replace the current e
  assert.equal(cut.shorter(doc),null);
  assert.equal(cut.shorter(null,alternative),null);
 });
+
+const {draftName}=require('../lib/short-captions');
+test('library labels follow the audible phrase inside a split cue and finish adjacent dialogue',()=>{
+ const rows=[{start:0,end:2,text:'Discarded Which colour',words:[
+  {text:'Discarded',start:0,end:.8},{text:'Which',start:1,end:1.4},{text:'colour',start:1.4,end:2}]},
+  {start:2,end:3,text:'is this?'},{start:4,end:5,text:'Other scene!'}];
+ const old=structuredClone(rows);
+ assert.equal(draftName(rows,{start:.9,end:4},'fallback'),'Which colour is this?');
+ assert.equal(draftName(rows,{start:.9,end:2},'fallback'),'Which colour');
+ assert.equal(draftName(rows,{segments:[{start:4,end:5},{start:.9,end:3}]},'fallback'),'Other scene!');
+ assert.deepEqual(rows,old);
+ rows[1].chapterStart=true;
+ assert.equal(draftName(rows,{start:.9,end:4},'fallback'),'Which colour');
+ rows[0].words[2].estimated=true;
+ assert.equal(draftName(rows,{start:.9,end:2},'fallback'),'fallback');
+});
+test('a hidden, removed or unmeasured partial cue cannot leak into a new draft label',()=>{
+ const rows=[{start:0,end:2,text:'Offscreen statement'},{start:2,end:3,text:'Withheld',privacyReview:true},
+  {start:4,end:5,text:'Another topic'}];
+ assert.equal(draftName(rows,{start:.3,end:3},'local label'),'local label');
+});

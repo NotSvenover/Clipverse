@@ -182,7 +182,7 @@ test('archive conflict refinement jumps to both local clocks but cannot unlock a
  const pending=go.onclick();await go.onclick();
  assert.equal(ui.actions.length,2);
  assert.equal(JSON.stringify(ui.actions[1]),JSON.stringify({path:'/api/radar/compare',payload:{id:'match',clipId:'clip',sourceId:'archive',diagnostic:true}}));
- ui.reply({diagnostic:{status:'review',archiveAt:140,liveAt:5.25,sourceAt:42.5,residual:-4.3,bounds:{live:{start:3},source:{start:40}}}});
+ ui.reply({diagnostic:{status:'review',archiveAt:140,liveAt:5.25,sourceAt:42.5,residual:-4.3,bounds:{live:{start:3},source:{start:40},archive:{start:137.5}}}});
  await pending;
  assert.equal(ui.focus(),'[data-rewind-review]');
  assert.match(ui.box.innerHTML,/4,30 s eerder/);
@@ -191,6 +191,7 @@ test('archive conflict refinement jumps to both local clocks but cannot unlock a
  assert.doesNotMatch(ui.box.innerHTML,/id="archiveCopy"/);
  ui.get('data-rewind-review').onclick();
  assert.deepEqual(ui.players.map(p=>p.currentTime),[3,40]);
+ assert.match(ui.get('data-archive-hint').innerHTML,/begint rond 00:02:1[78]/);
  ui.get('data-rewind-review').onclick();
  assert.deepEqual(ui.players.map(p=>p.currentTime),[5.25,42.5]);
  ui.players[1].paused=false;ui.players[0].onplay();

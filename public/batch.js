@@ -176,7 +176,7 @@
   const video=(name,id,from)=>'<div>'+name+' · '+decimal(from)+' s<video controls playsinline preload="metadata" aria-label="'+name+'" src="/api/sources/'+encodeURIComponent(id)+'/video#t='+Number(from)+'"></video></div>';
   const evidence=r.evidence.map(k=>({image:'beeld',sound:'geluid',dialogue:'gesprek'})[k]).join(', ');
   const hint=review?
-   '<p><b>Bekijk dit punt in beide opnames.</b> In de hele uitzending ligt het rond '+clock(extra.archiveAt)+'. '+
+   '<p data-archive-hint role="status"><b>Bekijk dit punt in beide opnames.</b> In de hele uitzending ligt het rond '+clock(extra.archiveAt)+'. '+
    (Math.abs(extra.residual)<.01?'Het tijdstip komt overeen met de opnameklok.':
     'Dat is '+decimal(Math.abs(extra.residual))+' s '+(extra.residual<0?'eerder':'later')+' dan de opnameklok aangaf.')+'</p>':
    extra?'<p>Ook bij extra controle is de plek onzeker. Vergelijk de opnames zelf.</p>':
@@ -194,11 +194,13 @@
   box.querySelector('[data-close-compare]').onclick=()=>{box.replaceChildren();box.hidden=true};
   if(review){
    const toggle=box.querySelector('[data-rewind-review]');
+   const note=box.querySelector('[data-archive-hint]'),focusText=note.innerHTML;
    let whole=false;
    toggle.onclick=()=>{
     whole=!whole;
     const times=whole?[extra.bounds.live.start,extra.bounds.source.start]:[at,other];
     players.forEach((v,i)=>{v.pause();v.currentTime=times[i];v.parentNode.firstChild.textContent=(i?'Archief':'Live')+' · '+decimal(times[i])+' s'});
+    note.innerHTML=whole?'<b>Je bekijkt de hele scène.</b> De scène begint rond '+clock(extra.bounds.archive.start)+' in de uitzending.':focusText;
     toggle.textContent=whole?'Terug naar de afwijking':'Bekijk de hele scène';
    };
   }

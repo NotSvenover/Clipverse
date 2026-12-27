@@ -390,7 +390,7 @@ function clearRecovery(entry){
 }
 function snapshot(item){
  return {noteAt:item.editorial?.at,noteText:item.editorial?.text,...Object.fromEntries(settings.map(el=>[el.dataset.setting,item[el.dataset.setting]??defaults[el.dataset.setting]])),captionStyle:item.captionStyle,captionProfile:item.captionProfile,
-  ...cvTitles.options(item,item),locks:structuredClone(item.locks??{}),
+  ...cvTitles.options(item,item),locks:structuredClone(item.locks??{}),checkedSpeech:structuredClone(item.checkedSpeech??[]),
   frameLayers:structuredClone(item.frameLayers??null),stageTrack:structuredClone(item.stageTrack??null),
   layers:structuredClone(item.layers??[]),sourceAudio:structuredClone(item.sourceAudio??null),
   cutawayStart:item.cutawayStart??null,cutawayLimit:item.cutawayLimit??null,hideGroupShot:item.hideGroupShot??false,
@@ -734,7 +734,7 @@ function paintEditor(rebuildCaptions=true){
  if(srcInfo())paintTimeline();
  if(rebuildCaptions)paintCaptions();
  else{
-  if(!gapJump.hidden||doc.captions.some(c=>c.gapAfter))paintGapChecks();
+  if(!gapJump.hidden||currentClip()?.narrative?.gaps?.length||doc.captions.some(c=>c.gapAfter))paintGapChecks();
   paintSpellingChecks();
  }
  status();drawFrame();
@@ -883,7 +883,7 @@ function paintGapChecks(){
  const doc=activeDraft(),list=$('#captionList');
  const jump=$('#captionGaps');
  if(!doc||!list||!jump)return;
- let count=0;
+ let count=paintStorySpeech(doc);
  doc.captions.forEach((cue,i)=>{
   if(!cue.gapAfter&&jump.hidden)return;
   const panel=list.children[i]?.querySelector('.cueGap');
@@ -891,23 +891,94 @@ function paintGapChecks(){
   const span=clipverseCaptions.speechGap(doc.captions,i,doc.segments);
   panel.hidden=!span;
   if(!span)return;
-  panel.querySelector('small').textContent='Bron '+span.start.toFixed(2)+' – '+span.end.toFixed(2)+' s';
+  panel.querySelector('small').textContent=displaySpan(span);
   count++;
  });
  jump.hidden=!count;
  jump.textContent=count===1?'Mogelijk ontbreekt een zin · Bekijk':count+' stukjes om te beluisteren';
 }
-function gapControls(i){
+function gapControls(i,source=false){
  return '<div class="cueGap" data-gap="'+i+'" hidden><strong>Hoor je hier nog iets?</strong><small></small>'+
   '<div><button type="button" data-check-gap="play">Luister</button>'+
   '<button type="button" data-check-gap="skip">Klopt zo</button></div>'+
+  (source?'<small class="gapLock">Ontgrendel de ondertiteling bij Versies om dit te wijzigen.</small>'+
+   '<details><summary>Alleen een deel kiezen</summary><div class="gapBounds">'+
+   '<label>Begin in s<input type="number" step="any"></label><label>Einde in s<input type="number" step="any"></label></div></details>':'')+
   '<label>Ontbrekende tekst<input type="text" maxlength="240" placeholder="Wat hoor je?"></label>'+
   '<button type="button" data-check-gap="add">Zin invoegen</button></div>';
 }
 const gapJump=document.createElement('button');
 gapJump.id='captionGaps';gapJump.type='button';gapJump.hidden=true;
 $('#captionList').before(gapJump);
-gapJump.onclick=()=>$('#captionList .cueGap:not([hidden]) [data-check-gap="play"]')?.focus();
+const storySpeech=document.createElement('div');
+storySpeech.id='storySpeech';
+storySpeech.hidden=true;
+$('#captionList').before(storySpeech);
+function storyQueue(doc){
+ const clip=currentClip();
+ if(!srcInfo()?.audio||doc.hideCaptions||!clip?.narrative?.gaps?.length)return [];
+ return clipverseCaptions.missingSpeech(doc.captions,clip.narrative.gaps,doc.segments,doc.checkedSpeech);
+}
+function displaySpan(gap){
+ return 'Bron '+gap.start.toFixed(2)+' – '+gap.end.toFixed(2)+' s';
+}
+function paintStorySpeech(doc){
+ const queue=storyQueue(doc),locked=!!doc.locks?.captions;
+ const key=JSON.stringify([current?.id,queue,locked]);
+ if(storySpeech.dataset.state===key)return queue.length;
+ storySpeech.dataset.state=key;
+ storySpeech.hidden=!queue.length;
+ if(listening?.button&&storySpeech.contains(listening.button))cancelListen();
+ storySpeech.innerHTML=queue.map((gap,i)=>gapControls(i,true)).join('');
+ [...storySpeech.children].forEach((panel,i)=>{
+  const gap=queue[i];
+  panel.hidden=false;
+  panel.dataset.start=String(gap.start);
+  panel.dataset.end=String(gap.end);
+  panel.querySelector('small').textContent=displaySpan(gap);
+  panel.querySelector('[data-check-gap="play"]').setAttribute('aria-label','Beluister '+displaySpan(gap));
+  const bounds=panel.querySelectorAll('input[type=number]');
+  for(const [j,field] of [...bounds].entries()){
+   field.value=(j?gap.end:gap.start).toFixed(3);
+   field.defaultValue=field.value;
+  }
+  for(const field of panel.querySelectorAll('input,button:not([data-check-gap="play"])'))field.disabled=locked;
+  panel.querySelector('.gapLock').hidden=!locked;
+ });
+ return queue.length;
+}
+storySpeech.addEventListener('input',event=>event.target.setCustomValidity(''));
+storySpeech.addEventListener('click',event=>{
+ const action=event.target.dataset.checkGap;
+ if(!action)return;
+ const panel=event.target.closest('.cueGap');
+ const doc=activeDraft(),offer=storyQueue(doc)[Number(panel.dataset.gap)];
+ if(!offer||offer.start!==Number(panel.dataset.start)||offer.end!==Number(panel.dataset.end)){
+  paintGapChecks();return;
+ }
+ const [a,b]=panel.querySelectorAll('input[type=number]');
+ const invalid=(field,message)=>{field.setCustomValidity(message);field.reportValidity();field.setCustomValidity('')};
+ const start=a.value===a.defaultValue?offer.start:a.valueAsNumber;
+ const end=b.value===b.defaultValue?offer.end:b.valueAsNumber;
+ if(!(start>=offer.start&&start<offer.end))return invalid(a,'Kies een begintijd in dit stukje.');
+ if(!(end-start>=.1&&end<=offer.end))return invalid(b,'Kies een eindtijd in dit stukje, minimaal 0,1 s na het begin.');
+ if(action==='play'){listenToCaption({start,end},event.target);return}
+ if(doc.locks?.captions)return;
+ const text=panel.querySelector('input[type=text]');
+ if(action==='add'&&!text.value.trim())return invalid(text,'Vul eerst de ontbrekende woorden in.');
+ const next=clipverseCaptions.reviewSpeech(doc,currentClip().narrative.gaps,offer,action==='skip'?null:text.value,{start,end});
+ if(!next)return invalid(text,'Er passen maximaal 500 zinnen in een clip.');
+ editDoc(d=>{
+  if(next.captions)d.captions=next.captions;
+  else d.checkedSpeech=next.checkedSpeech;
+ });
+ paintCaptions();
+ if(next.captions){
+  seek(start);
+  $('#captionList textarea[data-cue="'+next.index+'"]')?.focus();
+ }else (storySpeech.querySelector('[data-check-gap="play"]')||(!gapJump.hidden?gapJump:$('#addCaption'))).focus();
+});
+gapJump.onclick=()=>$('#storySpeech [data-check-gap="play"],#captionList .cueGap:not([hidden]) [data-check-gap="play"]')?.focus();
 const spellingJump=document.createElement('button');
 spellingJump.id='checkWords';spellingJump.type='button';spellingJump.hidden=true;
 $('#captionList').before(spellingJump);

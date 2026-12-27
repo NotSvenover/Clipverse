@@ -2202,6 +2202,12 @@ app.patch('/api/clips/:id',(req,res)=>{
   review:choice('review',['approved','rejected','pending'],'pending'),captionStyle:choice('captionStyle',['claugh','minimal','bold'],'bold'),
   denoise:typeof input.denoise==='boolean'?input.denoise:c.denoise===true,
   locks:require('./lib/versions').locksOf(input.locks??c.locks)};
+ if(input.checkedSpeech!==undefined){
+  const checked=require('./lib/short-captions').checkedAudio(input.checkedSpeech,c.narrative?.gaps);
+  if(!checked)return res.status(400).json({error:'Onbekend luisterfragment. Open de huidige montage opnieuw.'});
+  if(checked.length)next.checkedSpeech=checked;
+  else delete next.checkedSpeech;
+ }
  const moved=require('./lib/versions').clockChanged(c,next);
  const protectedTrack=require('./public/versions').trackRestriction(c,input.stageTrack===null?{...next,stageTrack:null}:next,c,moved);
  if(protectedTrack)return res.status(409).json({error:protectedTrack});

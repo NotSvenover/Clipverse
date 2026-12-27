@@ -1,3 +1,7 @@
+#edit #storySpeech:not([hidden]){display:grid;min-width:0;gap:12px;margin:6px 0}
+#edit #storySpeech .gapBounds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#edit #storySpeech .cueGap button{min-height:44px}
+#edit #storySpeech .cueGap summary{cursor:pointer;padding:9px 0}
 #edit #captionList .cue {grid-template-columns:minmax(0,1fr) auto}
 #edit #captionList [data-cue-options] {grid-column:1/-1;min-width:0}
 #edit #captionList .cueFields {display:grid;gap:10px;min-width:0}

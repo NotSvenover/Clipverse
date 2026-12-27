@@ -405,7 +405,7 @@ test('monitor releases the live reservation, checks available capacity and reuse
   const controller=new AbortController(),broadcasts=new Map();
   let calls=0,probes=0;
   const statuses=[];
-  const context={resources:{...resources,network},AbortSignal,settings:config,workSettings:()=>config,
+  const context={resources:{...resources,network},activeLiveRecords:new Map(),restartReason:Symbol("restart"),AbortSignal,settings:config,workSettings:()=>config,
    disk:{check(){}},all:()=>[],monitorStatus:(m,status,detail)=>statuses.push([status,detail]),broadcasts,
    save(key,state){assert.doesNotMatch(JSON.stringify(state),/private-sentinel/)},rolling:'rolling',fsp:{mkdtemp:async()=>''},path,crypto:require('node:crypto'),
    liveRetention:{session:()=>({close(){}})},retention:{target:150},
@@ -414,6 +414,8 @@ test('monitor releases the live reservation, checks available capacity and reuse
     inspect:async()=>{probes++;return {meta,raw:{tbr:6000}}},
     async capture(raw,dir,signal,seconds,fn,size,step,controls){
      calls++;assert.equal(network.snapshot().captures,1);
+     assert.equal(controls.restartReason,context.restartReason);
+     assert.equal(context.activeLiveRecords.get(monitor.id),monitor);
      controls.received(7500000,10);
      assert.equal(controls.recovery().hold,scenario==='fresh'?'analysis':null);
      if(scenario==='lost')throw Error('Connection reset');
@@ -428,6 +430,7 @@ test('monitor releases the live reservation, checks available capacity and reuse
   assert.equal(calls,scenario==='no-room'?0:1);
   assert.equal(statuses.at(-1)[0],scenario==='no-room'?'waiting':scenario==='lost'?'failed':'stopped');
   assert.equal(broadcasts.size,0);
+  assert.equal(context.activeLiveRecords.size,0,'released the record on every stop or failure path');
   assert.equal(network.snapshot().captures,0);
   assert.equal(network.snapshot().receivedBytes,calls*7500000);
  }

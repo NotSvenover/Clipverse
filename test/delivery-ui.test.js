@@ -157,3 +157,12 @@ test('A failed check offers a retry and a closed dialog cannot reveal on a late 
  assert.equal(x.dialog.open,false);
  assert.equal(x.requests.some(r=>r.kind==='reveal'),false);
 });
+
+test('nonempty small downloads never appear as an empty file in the result dialog',async()=>{
+ for(const [size,label] of [[17,'17 B'],[1024,'1 kB'],[16896,'16,5 kB'],[1048576,'1 MB'],[undefined,'Grootte onbekend']]){
+  const x=await setup();
+  x.ready();x.current.size=size;
+  await x.open();
+  assert.ok(x.find('File.mp4 · '+label),label);
+ }
+});

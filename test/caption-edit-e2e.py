@@ -25,10 +25,10 @@ setTimeout(()=>process.exit(1),150000).unref();
 """
 
 
-def fixture(api):
+def fixture(api, pattern='color=black:s=320x180:r=10:d=6'):
     source = OUT / 'input.mp4'
     subprocess.run([str(ROOT / 'data/tools/ffmpeg.exe'), '-loglevel', 'error',
-                    '-f', 'lavfi', '-i', 'color=black:s=320x180:r=10:d=6',
+                    '-f', 'lavfi', '-i', pattern,
                     '-f', 'lavfi', '-i', 'anullsrc=r=16000:cl=mono:d=6', '-c:a', 'aac',
                     '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast',
                     '-movflags', '+faststart', str(source)], check=True, creationflags=FLAGS, timeout=15)

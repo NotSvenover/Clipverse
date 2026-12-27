@@ -18,6 +18,12 @@
   return label;
  }
  const route=(id,action)=>'/api/delivery/'+encodeURIComponent(id)+'/'+action;
+ function fileSize(bytes){
+  if(!Number.isFinite(bytes)||bytes<0)return 'Grootte onbekend';
+  if(bytes<1024)return bytes+' B';
+  const unit=bytes<1048576?'kB':'MB';
+  return (bytes/(unit==='kB'?1024:1048576)).toLocaleString('nl-NL',{maximumFractionDigits:1})+' '+unit;
+ }
  function downloadUrl(clip){
   const receipt=clip.receipt||(clip.export?.delivery?.clipId===clip.id&&clip.export.delivery.token);
   const artifact=clip.export?clip.export.artifact??'':clip.artifact;
@@ -126,7 +132,7 @@
   actions.append(edit);
   if(info.path){
    const filename=info.external==='verified'?info.filename:'Download · '+info.name;
-   contents.append(el('strong',info.location),el('span',filename+' · '+(info.size/1048576).toLocaleString('nl-NL',{maximumFractionDigits:1})+' MB'));
+   contents.append(el('strong',info.location),el('span',filename+' · '+fileSize(info.size)));
    if(info.canReveal)actions.append(button(info.external==='verified'||info.external==='off'?'Toon in map':'Toon lokale MP4',()=>reveal(task)));
    const download=el('a','Download MP4');
    download.href=downloadUrl(info);download.download='';

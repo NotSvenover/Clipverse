@@ -295,6 +295,9 @@ h1,h2{letter-spacing:-.028em}
 #publishDialog .planSplit{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:24px;align-items:start}
 #publishDialog .planSplit>div:first-child{position:sticky;top:0;max-height:82vh;overflow:auto}
 #publishDialog #planNote{display:block;position:sticky;top:0;color:#ffce86;background:#151923;z-index:2}
+#publishDialog .planCover:not(:empty){display:grid;gap:8px;justify-items:center;margin:10px 0;padding:12px;border:1px solid #49445f;border-radius:12px;color:#e3defd;background:#10101c;scroll-margin-block:48px 12px}
+#publishDialog .planCover canvas{width:auto;height:auto;max-width:100%;max-height:min(36dvh,310px);border-radius:8px;object-fit:contain}
+#publishDialog [data-action=frame],#publishDialog [data-action=cover]{min-height:44px}
 #publishDialog article,.planGrid>div,.planField{border:1px solid #394057;border-radius:12px;padding:12px;margin:6px 0}
 #publishDialog article img{border-radius:6px}
 #publishDialog button{margin:4px;font-size:13px;white-space:normal;max-width:100%}

@@ -105,6 +105,7 @@ function edit(){
  fields(['language','hook','caption','hashtags'])+field(x,'privacy',{private:'Alleen ik',friends:'Vrienden',public:'Iedereen'})+fields(['interactions'])+
  '<p>TikTok ontvangt alleen de MP4. Open de inboxmelding in TikTok, controleer de video en plaats die daar zelf. Kopieer desgewenst de tekst. Kies in TikTok de cover, zichtbaarheid, doelgroep, reacties, Duet, Stitch en verklaringen over commerciële of AI-inhoud. Een gekozen tijd plant uitsluitend de inboxlevering of een lokale herinnering.</p>')+
  field(x,'cover')+button('frame','Bekijk omslag')+(g?button('cover','Omslag downloaden'):'')+
+ '<div class="planCover" role="status" aria-live="polite"></div>'+
  '<p>'+(g?'Pas de gedownloade omslag na verwerking toe in YouTube Studio, als je kanaal aangepaste miniaturen ondersteunt.':'Gebruik het omslagvoorstel als referentie bij het kiezen in TikTok.')+'</p>'+
  button('regen','Nieuwe tekst voor ongewijzigde velden')+(u?button('pref',g?'YouTube-voorkeuren bewaren':'TikTok-voorkeuren bewaren'):'')+
  '</form>'+button('save','Concept opslaan')+button('review','Dit item controleren')+'<div id="planReview"></div></div></div>';
@@ -118,6 +119,7 @@ function edit(){
  $('#planForm').oninput=e=>{
   const k=e.target.name;if(!k)return;
   invalidate();d[k]=e.target.value;x.locks[k]=true;
+  if(k==='cover')box.querySelector('.planCover').replaceChildren();
   box.querySelector('[data-origin="'+k+'"]').textContent='Zelf aangepast';
   if(k==='local'){d.offset='';$('#offsets').innerHTML=field(x,'offset',offsets(d))}
   if(k==='route'&&d.route==='reminder'){d.account='';$('#planForm [name=account]').selectedIndex=0}
@@ -223,28 +225,55 @@ box.onclick=async e=>{
   }
   if(a==='copy'){await navigator.clipboard.writeText($('#copyPreview').textContent);note('Tekst gekopieerd.')}
   if(a==='frame'||a==='cover'){
-   const at=Number(x.d.cover),video=box.querySelector('video');
-   if(x.d.cover===''||!Number.isFinite(at)||at<0||at>=x.media.duration)throw Error('Kies een omslagpunt binnen de clip.');
-   if(!video.videoWidth)throw Error('Wacht tot de videovoorvertoning geladen is.');
-   video.pause();
-   if(a==='frame'){video.currentTime=at;return}
-   if(a==='cover'){
-    if(video.seeking||Math.abs(video.currentTime-at)>.001){
+   const at=Number(x.d.cover),video=box.querySelector('video'),target=box.querySelector('.planCover');
+   const label=document.createElement('span');
+   const stillCurrent=()=>current===x&&box.open&&target.contains(label)&&box.contains(target)&&box.contains(video);
+   target.replaceChildren(label);
+   try{
+    if(!String(x.d.cover??'').trim()||!Number.isFinite(at)||at<0||at>=x.media.duration)throw Error('Kies een tijd binnen de clip.');
+    label.textContent='Omslag laden…';
+    video.pause();
+    if(video.seeking||video.readyState<2||Math.abs(video.currentTime-at)>.001){
      await new Promise((resolve,reject)=>{
-      const signal=AbortSignal.timeout(5000);
-      video.addEventListener('seeked',resolve,{once:true,signal});
-      signal.addEventListener('abort',()=>reject(Error('Omslagbeeld kon niet worden geladen.')), {once:true});
+      const watch=new AbortController();
+      const finish=err=>{
+       clearTimeout(timer);
+       watch.abort();
+       if(err)reject(err);else resolve();
+      };
+      const failed=()=>finish(Error('Omslag niet geladen. Probeer het opnieuw.'));
+      const timer=setTimeout(failed,5000);
+      const ready=()=>{if(!video.seeking&&video.readyState>=2)finish()};
+      video.addEventListener('seeked',ready,{signal:watch.signal});
+      video.addEventListener('loadeddata',ready,{signal:watch.signal});
+      video.addEventListener('error',failed,{signal:watch.signal});
       video.currentTime=at;
+      ready();
      });
     }
-    if(current!==x||!box.contains(video))return;
+    if(!stillCurrent())return;
+    if(!video.videoWidth||Math.abs(video.currentTime-at)>.001)throw Error('Het beeld is veranderd. Kies de omslag opnieuw.');
     const canvas=document.createElement('canvas');
     canvas.width=video.videoWidth;canvas.height=video.videoHeight;
     canvas.getContext('2d').drawImage(video,0,0);
-    const link=document.createElement('a');
-    link.download='clipverse-omslag.jpg';link.href=canvas.toDataURL('image/jpeg',.9);
-    link.click();
+    const text='Omslag voor '+names[x.p]+' op '+at.toLocaleString('nl-NL',{maximumFractionDigits:3})+' s';
+    label.textContent=text;
+    canvas.setAttribute('role','img');
+    canvas.setAttribute('aria-label',text);
+    target.append(canvas);
+    if(a==='frame')target.scrollIntoView({block:'nearest'});
+    else{
+     const link=document.createElement('a');
+     link.download='clipverse-omslag.jpg';link.href=canvas.toDataURL('image/jpeg',.9);
+     link.click();
+    }
+   }catch(error){
+    if(stillCurrent()){
+     label.textContent=error.message;
+     target.scrollIntoView({block:'nearest'});
+    }
    }
+   return;
   }
   if(a==='pref'){
    await send('planPref',{...body(x),account:x.accounts[x.p].profile.id});note('Voorkeuren bewaard voor nieuwe voorstellen.');

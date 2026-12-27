@@ -339,9 +339,7 @@ function sourceFiles(source){
  return {events:path.join(captionCache,key+'.en.json3'),hits:path.join(captionCache,key+'.laugh-v1.json')};
 }
 function localLines(source){
- const rows=all('transcript').filter(t=>t.sourceId===source.id);
- const id=rows.at(-1)?.jobId;
- return rows.filter(t=>t.jobId===id).flatMap(t=>t.segments).sort((a,b)=>a.start-b.start);
+ return require('./lib/local-transcript').reader(db,get)(source);
 }
 function comedyPicks(source,events,hits,existing,batch=false,ranking,mixed=false){
  const model=evidence.selector(all);
@@ -2283,7 +2281,7 @@ app.post('/api/platform-batch',async(req,res)=>{
  const sources=all('source');
  const available=req.body?.unusedOnly===true?require('./lib/platform-edit').unusedSources(sources,existing):sources;
  const entries=available.sort(newest).filter(s=>!s.temporary&&!s.trashedAt&&s.media?.duration&&s.creator&&!/^summit1g$/i.test(s.creator.trim())&&s.file&&fs.existsSync(s.file));
- const lines=all('transcript');
+ const local=require('./lib/local-transcript').reader(db,get);
  const pairs=require('./lib/platform-edit').select(entries.map(source=>{
   if(source.url){
    const key=ingest.captionKey(source.url);
@@ -2295,8 +2293,7 @@ app.post('/api/platform-batch',async(req,res)=>{
     }catch{/* Fall back to the local transcript. */}
    }
   }
-  const matches=lines.filter(t=>t.sourceId===source.id);
-  const rows=source.transcript?.length?source.transcript:matches.filter(t=>t.jobId===matches.at(-1)?.jobId).flatMap(t=>t.segments).sort((a,b)=>a.start-b.start);
+  const rows=source.transcript?.length?source.transcript:local(source);
   return {source,rows};
  }),existing);
  await require('./lib/platform-edit').prepare(pairs,AbortSignal.timeout(120000));

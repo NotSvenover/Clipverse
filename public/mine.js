@@ -24,7 +24,61 @@
  const page=16;
  let limit=page,scope={};
  const normalize=v=>v.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
- function sourceCard(s,count){
+ // Only inspect jobs once for the current page. A caption-based selection,
+ // an import or a render can finish without advancing a local scan.
+ function analyses(page){
+  const rows=new Map();
+  for(const {source:s} of page){
+   if(s.id&&!s.liveWindow&&!s.radar&&!s.missing&&!s.mineHidden&&!s.temporary&&
+      Number.isFinite(s.media?.duration)&&s.media.duration>0)rows.set(s.id,{source:s});
+  }
+  if(!rows.size)return rows;
+  const newer=(job,previous)=>!previous||(job.updated||job.created||'')>(previous.updated||previous.created||'');
+  for(const job of state.jobs||[]){
+   const row=rows.get(job.sourceId);
+   if(!row)continue;
+   if(['running','queued','paused'].includes(job.status))row.busy=true;
+   if(job.prepareOnly||job.archiveVersion||!['url','analyze'].includes(job.type))continue;
+   const s=row.source,total=s.media.duration;
+   if(job.analysisSource&&s.sha256&&job.analysisSource!==s.id+':'+s.sha256)continue;
+   if(job.comedyBatch){
+    if(newer(job,row.selection))row.selection=job;
+    continue;
+   }
+   if(job.totalAnalysisSeconds!=null&&job.totalAnalysisSeconds!==total)continue;
+   const end=job.analysisSeconds;
+   if(end==null&&job.totalAnalysisSeconds==null)continue;
+   if(end!=null&&(!Number.isFinite(end)||end<0||end>total))continue;
+   if(job.checkpoint&&job.checkpoint.offset!==end)continue;
+   if(end===total&&job.status==='done')row.complete=true;
+   if(newer(job,row.scan))row.scan=job;
+  }
+  return rows;
+ }
+ function analysisInfo(row){
+  const job=row?.scan||row?.selection;
+  if(!job)return '';
+  const status=({done:'afgerond',failed:'mislukt',cancelled:'geannuleerd',interrupted:'onderbroken',
+   running:'bezig',queued:'in de wacht',paused:'gepauzeerd'})[job.status]||'onbekend';
+  if(!row.scan)return '<p>Momentselectie '+esc(status)+'. Lokale analyse onbekend.</p>';
+  const total=row.source.media.duration,end=job.analysisSeconds,point=job.checkpoint;
+  if(end===total&&job.status==='done')return '<p>Lokale analyse afgerond.</p>';
+  const label=row.complete?'Eerdere analyse afgerond. Heranalyse ':'Lokale analyse ';
+  const saved=end>0?'Voortgang · '+time(end)+' van '+time(total)+'.':'Geen voortgang opgeslagen.';
+  // The last cue may extend past the resume point because windows overlap.
+  // It is neither the amount of speech nor proof of a complete transcript.
+  const valid=Number.isSafeInteger(point?.transcriptCount)&&point.transcriptCount>=0&&
+   Number.isFinite(point.transcriptEnd)&&point.transcriptEnd>=0&&point.transcriptEnd<=total+.001;
+  const last=valid&&point.transcriptCount&&point.transcriptEnd>0?
+   '<br>Laatste transcriptregel eindigt op '+time(point.transcriptEnd)+'.'+(point.transcriptEnd>end?' De blokken overlappen.':''):'';
+  // Same 150 s stride as analyze and the recovery validator. Keep the
+  // existing queue lock and retry route instead of starting another job.
+  const resume=valid&&end>0&&end<total&&end%150===0&&!row.complete&&!row.busy&&
+   job.id&&job.retryAvailable!==false&&['cancelled','failed'].includes(job.status);
+  const button=resume?'<button type="button" data-task="'+esc(job.id)+'" data-retry="'+esc(job.id)+'">Analyse hervatten vanaf '+time(end)+'</button>':'';
+  return '<p>'+label+(job.status==='done'?'gedeeltelijk':esc(status))+'.<br>'+saved+last+'</p>'+button;
+ }
+ function sourceCard(s,count,history){
   const id=esc(s.mineId||s.id),at=when(s.savedAt||s.created);
   const visible=s.mineHidden?'<button data-hide-source="'+id+'" data-restore-source>Terugzetten</button>':'<button data-hide-source="'+id+'">Naar prullenbak</button>';
   const type=s.media?(s.missing?'Bron ontbreekt':s.watermarkParent?'Watermerkkopie':'Lokaal beschikbaar'):'Alleen link';
@@ -36,7 +90,7 @@
   const clips=count?'<button data-project-clips="'+id+'">'+count+' '+(count===1?'clip':'clips')+' bekijken</button>':'';
   const preview=!s.media?'<button data-linkpreview="'+id+'">Link bekijken</button>':s.missing?
     '<button data-replace="'+id+'">'+(s.sha256?'Bestand zoeken':'Apart importeren')+'</button>':'<button data-watchsource="'+id+'">Afspelen</button>';
-  return '<article>'+image+meta+'<div class="actions">'+preview+clips+'</div>'+
+  return '<article>'+image+meta+analysisInfo(history)+'<div class="actions">'+preview+clips+'</div>'+
     (s.media&&!s.missing?'<div class="actions">'+directButtons(s.id)+'</div>':'')+
     '<details data-key="'+id+'"><summary>Meer opties</summary>'+
     '<p>Toestemming · '+(s.authorization==='user-confirmed'||s.authorized===true?'Bevestigd door gebruiker':'Niet vastgelegd')+'</p>'+
@@ -74,7 +128,8 @@
   $('#moreSources').hidden=entries.length<=limit;
   $('#clearSources').hidden=!(query||filter||sort!=='new'||[...document.querySelectorAll('#projectFilters select,#projectFilters input')].some(e=>e.value&&e.value!=='new'));
   const empty=!all.length?'Voeg een video of link toe om te beginnen.':'Geen bronnen gevonden. Controleer je filters of kijk in de prullenbak.';
-  update('#mineList',entries.slice(0,limit).map(({source:s})=>sourceCard(s,counts.get(s.id))).join('')||'<p>'+empty+'</p>');
+  const visible=entries.slice(0,limit),history=analyses(visible);
+  update('#mineList',visible.map(({source:s})=>sourceCard(s,counts.get(s.id),history.get(s.id))).join('')||'<p>'+empty+'</p>');
  };
  $('#mineSearch').oninput=$('#mineSort').onchange=$('#mineAvailability').onchange=()=>{limit=page;window.renderMine()};
  $('#moreSources').onclick=()=>{limit+=page;window.renderMine()};

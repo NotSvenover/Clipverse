@@ -3,7 +3,10 @@
  const endpoint='/api/state';
  const active=job=>['queued','running'].includes(job.status);
  const output=job=>['export','preview','watermark','cinematic','montage'].includes(job.type);
- const seconds=(end,start)=>Math.max(0,Math.floor((end-Date.parse(start))/1000));
+ const seconds=(end,start)=>{
+  const from=Number.isFinite(start)?start:Date.parse(start);
+  return Number.isFinite(from)&&Number.isFinite(end)&&end>=from?Math.floor((end-from)/1000):null;
+ };
  const routes=new Set(('state jobs clips sources monitors settings live-five live-review downloads urls radar cancel order retry export preview analyze draft generate inspect recognize stop start feedback five favorite restore trash rename duplicate mine visibility cinematic watermark hardware reference check discovery import comedy-batch').split(' '));
  function safeRoute(url){
   if(typeof url!=='string'||!url.startsWith('/api/'))return 'overig';
@@ -106,37 +109,55 @@
  function bucket(job){
   if(job.status==='failed'||job.status==='interrupted')return 'failed';
   if(!active(job))return 'finished';
-  if(job.pauseRequested&&job.waitingForWorker)return 'paused';
+  if(job.waitingForWorker?job.pauseRequested:job.stage==='Opslagpauze')return 'paused';
   return job.waitingForWorker||job.status==='queued'?'waiting':'running';
  }
- function progress(job){
+ function progress(job,now=Date.now()){
   if(!active(job))return {};
   const measured=Number.isFinite;
+  const clock=job.analysisClock;
   if(job.stage==='Video ophalen'&&measured(job.downloadProgress)){
    return {percent:job.downloadProgress,label:'van dit downloaddeel'};
   }
   if(job.stage==='Video-editor'&&job.highlights>0){
    const count=job.clipIds?.length||0;
-   const eta=count>0&&count<job.highlights&&measured(job.renderStarted)&&job.renderEtaSeconds>0?job.renderEtaSeconds:null;
+   let eta=count>0&&count<job.highlights&&measured(job.renderStarted)&&job.renderEtaSeconds>0?job.renderEtaSeconds:null;
+   if(clock&&eta){
+    const elapsed=seconds(now,job.renderStarted);
+    // The server's rate is cumulative from the first render. Prior
+    // confirmed clips after a restart do not share this clock.
+    const projected=Math.ceil(eta*job.highlights/(job.highlights-count));
+    eta=clock.resumed||elapsed===null||elapsed>=projected?null:projected-elapsed;
+   }
    return {percent:count/job.highlights*100,label:'van de clips gemaakt',eta,estimate:'renderen'};
   }
   if(['Beeld en audio','Highlightselectie','Transcriptanalist','Transcriptie'].includes(job.stage)&&measured(job.analysisPercent)){
-   const eta=job.checkpoint?.blocks>0&&job.checkpoint.workMs>0&&job.analysisPercent>0&&job.analysisPercent<100&&job.analysisEtaSeconds>0?
+   let eta=job.checkpoint?.blocks>0&&job.checkpoint.workMs>0&&job.analysisPercent>0&&job.analysisPercent<100&&job.analysisEtaSeconds>0?
     job.analysisEtaSeconds:null;
-   return {percent:job.analysisPercent,label:'van de bron',eta,estimate:'analyse zonder wachttijd'};
+   if(clock){
+    const used=seconds(now,clock.blockStartedAt);
+    eta=eta&&used!==null&&eta>used?eta-used:null;
+   }
+   const partial=job.checkpoint?.offset<job.totalAnalysisSeconds;
+   const percent=partial?Math.min(99,job.analysisPercent):job.analysisPercent;
+   return {percent,label:'van de analyse opgeslagen',eta,estimate:'analyse, zonder wachten en montage'};
   }
   return measured(job.progress)?{percent:job.progress,label:'van deze stap'}:{};
  }
  function timing(job,now=Date.now()){
   const phase=bucket(job);
   const event=job.events?.at(-1);
+  const boundary=job.analysisClock?.blockStartedAt??job.analysisClock?.startedAt;
   let start=job.events?.length-1;
-  while(start>0&&job.events[start-1].stage===job.stage)start--;
+  while(start>0&&job.events[start-1].stage===job.stage&&
+   !(Date.parse(job.events[start-1].time)<boundary))start--;
   const saved=job.updated||event?.time||job.started||job.created;
-  const last=seconds(now,job.readPosition?.at>Date.parse(saved)?new Date(job.readPosition.at).toISOString():saved);
+  const last=seconds(now,job.readPosition?.at>Date.parse(saved)?job.readPosition.at:saved);
+  const storage=phase==='paused'&&!job.waitingForWorker;
   return {
-   elapsed:seconds(active(job)?now:Date.parse(job.updated),job.started||job.created),
-   waiting:['waiting','paused'].includes(phase)?seconds(now,job.queuedAt||(!job.started&&job.created)):null,
+   elapsed:seconds(active(job)?now:Date.parse(job.updated),job.analysisClock?.startedAt??job.started??job.created),
+   waiting:storage?seconds(now,event?.time):phase==='paused'?seconds(now,job.pausedAt):
+    phase==='waiting'?seconds(now,job.queuedAt||(!job.started&&job.created)):null,
    stage:phase==='running'&&event?.stage===job.stage&&event?seconds(now,job.events[start].time):null,
    last,quiet:phase==='running'&&last>=300
   };
@@ -151,21 +172,33 @@
   groups.waiting.sort((a,b)=>(a.queuePosition??Infinity)-(b.queuePosition??Infinity));
   return groups;
  }
- function metrics(job,time,now){
-  const {percent,eta,estimate,label:text}=progress(job);
+ function metrics(job,time,now,stale){
+  const {percent,eta,estimate,label:text}=progress(job,now);
   const {elapsed,waiting,stage,last,quiet}=timing(job,now);
+  const phase=bucket(job),clock=job.analysisClock;
   const info=[],notes=[];
-  if(job.stage&&job.stage!=='Wachtrij')info.push(job.stage);
+  if(phase==='running'&&job.stage&&job.stage!=='Wachtrij')info.push(job.stage);
+  if(clock?.block&&clock.blocks>1){
+   const next=clock.block+(phase!=='running'&&!Number.isFinite(clock.blockStartedAt)?1:0);
+   if(next<=clock.blocks)info.push('Blok '+next+' van '+clock.blocks);
+  }
   const position=job.readPosition;
-  if(bucket(job)==='running'&&Number.isFinite(position?.seconds)&&position.total>0){
+  if(phase==='running'&&Number.isFinite(position?.seconds)&&position.total>0){
    const label=job.stage==='Transcriptie'?'Spraak':'Beeld';
    info.push(label+' tot '+time(position.seconds)+' van '+time(position.total));
   }
-  if(Number.isFinite(waiting))info.push(time(waiting)+' in de wacht');
+  if(Number.isFinite(waiting))info.push(time(waiting)+(phase==='paused'?' gepauzeerd':' in de wacht'));
   if(Number.isFinite(stage))info.push(time(stage)+' in deze stap');
-  if(Number.isFinite(elapsed)&&job.started)info.push(time(elapsed)+' verstreken');
-  if(Number.isFinite(percent))info.push(Math.max(0,Math.min(100,Math.round(percent)))+'% '+text);
-  if(bucket(job)==='running'&&!quiet&&Number.isFinite(eta)&&eta>0)notes.push('Laatste schatting · nog circa '+time(eta)+' voor '+estimate);
+  if(clock?.block&&Number.isFinite(clock.workMs)){
+   const current=phase==='running'&&Number.isFinite(clock.blockStartedAt)?Math.max(0,now-clock.blockStartedAt):0;
+   info.push(time(Math.floor((clock.workMs+current)/1000))+' gewerkt');
+  }else if(Number.isFinite(elapsed)&&job.started)info.push(time(elapsed)+' sinds start');
+  if(phase!=='running'&&job.checkpoint?.offset>0)info.push('Opgeslagen tot '+time(job.checkpoint.offset));
+  if(phase==='running'&&Number.isFinite(percent))info.push(Math.max(0,Math.min(100,Math.round(percent)))+'% '+text);
+  if(phase==='running'&&!stale&&!quiet&&!job.pauseRequested&&Number.isFinite(eta)&&eta>0){
+   const rounded=clock?Math.ceil(eta/10)*10:eta;
+   notes.push('Laatste schatting · nog circa '+time(rounded)+' voor '+estimate);
+  }
   if(quiet)notes.push('Al '+time(last)+' geen nieuwe voortgang gemeld. Controleer de stappen.');
   return {percent,info,notes};
  }
@@ -175,12 +208,12 @@
  const terminal={done:'Gereed',failed:'Mislukt',cancelled:'Geannuleerd',interrupted:'Onderbroken',stopped:'Gestopt'};
  function label(job){
   if(!active(job))return terminal[job.status]||job.status||'Onbekend';
-  if(bucket(job)==='paused')return 'Gepauzeerd';
+  if(bucket(job)==='paused')return job.waitingForWorker?'Gepauzeerd':'Wacht op opslagruimte';
   if(job.pauseRequested)return 'Pauze na dit blok';
   if(bucket(job)==='waiting')return job.queuePosition?'Plek '+job.queuePosition:'In de wacht';
   return 'Bezig';
  }
- function card(job,{esc,time,when,sources,clips,exported,cancelling},now){
+ function card(job,{esc,time,when,sources,clips,exported,cancelling,stale},now){
   const id=esc(job.id),phase=bucket(job);
   const items=(job.clipIds||[]).map(key=>clips.get(key)).filter(Boolean);
   const source=sources.get(items.length===1&&items[0].sourceId||job.sourceId);
@@ -188,14 +221,16 @@
   const live=job.window;
   const span=Number.isFinite(live?.start)&&live.end>live.start?' · vanaf opname '+time(live.start)+' – '+time(live.end):'';
   const heading=(kindName[job.type]||'Taak')+span;
-  const {percent,info,notes}=active(job)?metrics(job,time,now):{info:[],notes:[]};
+  const {percent,info,notes}=active(job)?metrics(job,time,now,stale||cancelling?.has(job.id)):{info:[],notes:[]};
   const actions=[],details=[];
   const btn=(data,key,title,more='')=>'<button type="button" data-'+data+'="'+esc(key)+'"'+more+'>'+esc(title)+'</button>';
   if(active(job)&&cancelling?.has(job.id)){
    actions.push(btn('cancel',job.id,'Annulering aangevraagd…',' disabled'));
   }else if(active(job)){
-   if(job.type==='analyze'){
-    actions.push(btn('job',job.id,job.pauseRequested?(job.waitingForWorker?'Hervatten':'Pauze intrekken'):'Pauze na dit blok',
+   const lastBlock=job.analysisClock?.block?job.analysisClock.block===job.analysisClock.blocks:job.stage==='Video-editor';
+   if(job.type==='analyze'&&(job.waitingForWorker||phase!=='paused'&&!lastBlock)){
+    const ready=phase==='waiting'||job.analysisClock&&!job.analysisClock.block;
+    actions.push(btn('job',job.id,job.pauseRequested?(job.waitingForWorker?'Hervatten':'Pauze intrekken'):ready?'Pauzeren':'Pauze na dit blok',
      ' data-order="'+(job.pauseRequested?'resume':'pause')+'"'));
     if(!job.pauseRequested)details.push(btn('job',job.id,'Volgend blok vooraan',' data-order="first"'),btn('job',job.id,'Achteraan',' data-order="last"'));
    }
@@ -203,13 +238,23 @@
   }else{
    const {elapsed}=timing(job,now);
    if(job.updated||job.created)info.push(when(job.updated||job.created));
-   if(Number.isFinite(elapsed)&&job.started)info.push(time(elapsed)+' verstreken');
+   if(Number.isFinite(elapsed)&&job.started)info.push(time(elapsed)+(job.analysisClock?' voor deze poging':' verstreken'));
    if(source?.missing){
     notes.push(source.sha256?'Bron ontbreekt. Kies het oorspronkelijke bestand.':'Bron ontbreekt. Zonder controlegegevens kun je alleen apart importeren.');
     actions.push(btn('replace',source.id,source.sha256?'Bron koppelen':'Apart importeren'));
    }else if(['failed','cancelled'].includes(job.status)&&job.type&&!['export','preview','montage'].includes(job.type)){
-    if(job.retryAvailable===false)notes.push('Bron niet beschikbaar. Controleer het bestand.');
-    else actions.push(btn('retry',job.id,job.checkpoint?.offset>0?'Hervatten vanaf laatste blok':'Opnieuw proberen'));
+    const offset=job.checkpoint?.offset;
+    const changed=job.analysisSource&&source?.sha256&&job.analysisSource!==source.id+':'+source.sha256;
+    if(job.retryBlocked==='busy')notes.push('Er loopt al een taak voor deze bron.');
+    else if(job.retryBlocked==='checkpoint'||changed){
+     notes.push('Hervatten kan niet met dit opslagpunt. Controleer de bron.');
+     if(source)actions.push(btn('analyze',source.id,'Bron bekijken'));
+    }else if(job.retryAvailable===false)notes.push('Bron niet beschikbaar. Controleer het bestand.');
+    else{
+     const title=offset>0&&offset<job.totalAnalysisSeconds?'Hervatten vanaf '+time(offset):
+      offset>0&&!job.totalAnalysisSeconds?'Hervatten vanaf laatste blok':'Opnieuw proberen';
+     actions.push(btn('retry',job.id,title));
+    }
    }
    if(job.status==='done'&&!output(job)&&!job.prepareOnly&&!job.clipIds?.length){
     info.push(job.type==='live'?'Geen nieuwe clip in dit tijdvak':'Geen nieuw moment gevonden');
@@ -249,6 +294,9 @@
    for(const pause of job.breaks)details.push('<p>'+time(pause.start)+' – '+time(pause.end)+' · '+esc(pause.reason)+' · '+(pause.confirmed?'Uitgesloten':'Controleer')+'</p>');
   }
   if(active(job)&&job.updated)details.push('<p>Laatste voortgang · '+esc(when(job.updated))+'</p>');
+  if(job.retryBlocked!=='checkpoint'&&job.checkpoint?.offset>0&&job.checkpoint.offset<=job.totalAnalysisSeconds){
+   details.push('<p>Opgeslagen tot '+time(job.checkpoint.offset)+' van '+time(job.totalAnalysisSeconds)+'</p>');
+  }
   if(job.historyCount)details.push('<div data-history="'+id+'" data-count="'+Number(job.historyCount)+'" aria-live="polite"></div>');
   for(const event of job.events||[]){
    const local=event.time&&new Date(event.time).toLocaleTimeString('nl-NL');
@@ -321,7 +369,7 @@
    for(const node of document.querySelectorAll('.cvTask[data-task]')){
     const job=context.pending.get(node.dataset.task);
     if(!job)continue;
-    const {info,notes}=metrics(job,time,now);
+    const {info,notes}=metrics(job,time,now,stale||cancelling.has(job.id));
     const line=node.querySelector('.cvTaskMetrics'),note=node.querySelector('.cvTaskNote');
     // A hidden row may still be the finished snapshot of a retried task.
     if(!line||!note)continue;
@@ -416,6 +464,7 @@
    if(!snapshot.problem&&!stale)return;
    clearInterval(ageTimer);
    stale=snapshot.problem?snapshot:null;
+   context.stale=Boolean(stale);
    noticeBox.hidden=!stale;controls(document);
    if(!stale)return;
    function age(){

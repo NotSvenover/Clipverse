@@ -28,6 +28,7 @@ function fixture(t){
  const save=(kind,r)=>db.prepare('INSERT OR REPLACE INTO records VALUES (?,?,?)').run(r.id,kind,JSON.stringify(r));
  const drop=(kind,id)=>db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind,id);
  const context=vm.createContext({DATA,db,get,save,all,drop,rolling,crypto,path,fs,fsp:fs.promises,
+  analysisClock:require('../lib/analysis-clock'),
   liveRecovery,retention,monitorResume,AbortController,AbortSignal,activeAnalysis:new Map(),
   controllers:new Map(),monitors:new Map(),liveAudience:new Map(),broadcasts:new Map(),
   liveFive:{exclude(){}},app:{post(_,handler){context.stop=handler}},
@@ -72,6 +73,7 @@ test('a transient storage failure keeps the registered handoff available to the 
  await context.processLiveJob(job,source,new AbortController().signal);
  const failed=get(job.id,'job');
  assert.equal(failed.status,'failed');
+ assert.equal(failed.analysisClock.workMs,0,'storage rejection happens before any analysis block');
  assert.equal(failed.errorCode,'CLIPVERSE_STORAGE');
  assert.ok(get(failed.sourceId,'source'),'retry needs a registered source');
  assert.equal(fs.readFileSync(source.file,'utf8'),source.id);

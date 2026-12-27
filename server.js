@@ -2120,6 +2120,17 @@ app.post('/api/monitors/:id/stop',(req,res)=>{
 });
 
 app.get('/story-title.js',(_,res)=>res.sendFile(path.join(ROOT,'lib','story-title.js')));
+app.get('/api/clips/:id/name-evidence',(req,res)=>{
+ res.set('Cache-Control','no-store');
+ const clip=get(req.params.id,'clip');
+ if(!clip||clip.trashedAt)return res.sendStatus(404);
+ const review=require('./lib/name-review');
+ if(!review.needsEvidence(clip))return res.json({});
+ const job=get(clip.analysisJobId,'job');
+ if(!job||job.id!==clip.analysisJobId||job.sourceId!==clip.sourceId||job.sensitive||job.privacyReview||
+    job.checkpoint?.transcriptCount>25000)return res.json({});
+ res.json(review.sourceEvidence(clip,get(clip.sourceId,'source'),localLines)??{});
+});
 app.post('/api/clips/:id/opening',(req,res)=>{
  const c=get(req.params.id,'clip');
  if(!c||c.trashedAt)return res.sendStatus(404);

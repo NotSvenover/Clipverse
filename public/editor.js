@@ -540,6 +540,7 @@ function studioOpen(id){
   }
  };
  video.onloadedmetadata=()=>{video.playbackRate=(entry.doc.speed??1)*(+$('#previewSpeed').value||1);if(mode==='edit'||mode==='source')seek(entry.doc.segments[0].start)};
+ void loadNameEvidence(entry);
  $('#timelineZoom').value='context';
  windowStart=0;
  setMode(clip.captionProfile==='dynamic'&&clip.export?.revision===clip.revision&&!current.dirty?'export':'edit',entry.doc.segments[0].start);paintEditor();refreshBrowser();location.hash='edit';
@@ -921,12 +922,27 @@ $('#captionList').before(nameBox);
 const nameListen=nameBox.querySelector('.nameListen');
 const nameNext=nameBox.querySelector('.nameNext');
 const nameUse=nameBox.querySelector('.nameUse');
-let nameOffer;
+let nameOffer,nameEvidence,nameRequest;
 function nameContext(){
  const clip=currentClip();
- if(!clip)return;
+ if(!clip||clip.sensitive||clip.privacyReview||current.conflict)return;
  const recording=source(clip.sourceId);
- if(recording)return {sourceId:clip.sourceId,clipId:clip.id,source:recording,glossary:[]};
+ if(recording)return {sourceId:clip.sourceId,clipId:clip.id,source:recording,glossary:[],
+  analysisJobId:clip.analysisJobId,modelEvidence:nameEvidence};
+}
+async function loadNameEvidence(entry){
+ // Never cache source names in a draft or attach them to a saved clip.
+ nameEvidence=undefined;
+ const request=nameRequest={},ctx=nameContext();
+ if(!ctx?.analysisJobId||ctx.source.sensitive||ctx.source.privacyReview||
+    !window.clipverseNameReview?.needsEvidence(activeDraft()))return;
+ try{
+  const data=await api('/api/clips/'+encodeURIComponent(entry.id)+'/name-evidence');
+  if(request!==nameRequest||current!==entry||data?.clipId!==entry.id||data.sourceId!==ctx.sourceId||
+     data.analysisJobId!==ctx.analysisJobId)return;
+  nameEvidence=data;
+  paintNameChecks();
+ }catch{/* Title and creator review still work without a retained transcript. */}
 }
 function paintNameChecks(advance=false){
  const ctx=nameContext();
@@ -941,11 +957,12 @@ function paintNameChecks(advance=false){
  const next=list[i];
  if(next.stamp!==nameOffer?.stamp&&listening?.button===nameListen)cancelListen();
  nameOffer=next;
- nameBox.querySelector('.nameNote').textContent='Klopt deze naam?'+(list.length>1?' · '+(i+1)+' van '+list.length:'');
+ nameBox.querySelector('.nameNote').textContent=(next.join?'Hoor je hier één naam?':'Klopt deze naam?')+(list.length>1?' · '+(i+1)+' van '+list.length:'');
  nameBox.querySelector('strong').textContent=next.from+' → '+next.to;
  nameBox.querySelector('.nameOrigin').textContent=next.evidence+(next.retime?' · Woordgrens geschat':'');
  if(listening?.button!==nameListen)nameListen.setAttribute('aria-label','Luister naar '+next.from);
- nameUse.setAttribute('aria-label','Neem '+next.to+' over');
+ nameUse.textContent=next.join?'Voeg samen':'Neem over';
+ nameUse.setAttribute('aria-label',next.join?'Voeg samen tot '+next.to:'Neem '+next.to+' over');
  nameNext.hidden=list.length<2;
 }
 nameNext.onclick=()=>paintNameChecks(true);
@@ -2023,6 +2040,7 @@ function refreshBrowser(){
  $('#studioPublish').hidden=!clip||!exported(clip);
  if(current&&!clip){
   video.pause();rendered.pause();waveRequest?.controller.abort();waveRequest=null;current=null;$('#shortFromDraft').hidden=true;$('#studioSettings').disabled=true;$('#studioTitle').textContent='Kies een clip om te beginnen';
+  nameRequest=nameEvidence=undefined;paintNameChecks();
   delete video.dataset.loadId;video.removeAttribute('src');video.load();rendered.removeAttribute('src');rendered.load();ctx.clearRect(0,0,540,960);
   for(const id of ['rulerTrack','filmTrack','segmentTrack','subtitleTrack','markerTrack'])update('#'+id,'');
   $('#sourceBounds').textContent='';$('#captionList').replaceChildren();gapJump.hidden=true;$('#waveTrack').getContext('2d').clearRect(0,0,960,44);

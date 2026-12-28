@@ -229,3 +229,51 @@ test('a failed last-word check is advisory but never swallows cancellation or a 
  assert.equal(out.candidate,x.candidate);
  assert.equal(warnings.length,1);
 });
+
+function decisionFixture(){
+ const x=turnFixture(),{narrative:n}=x.candidate;
+ delete n.sequence;
+ n.beats.unshift({role:'decision',start:2,end:3});
+ const {match,run,control}=x;
+ x.match=async(cues,pcm,from,signal,single,inspect)=>{
+  const out=await match(cues);
+  const alphabet="....|ETAONIHSRDLUMWCFGYPBVK'XJQZ",scores=new Float32Array(150*32);
+  for(let i=0;i<150;i++)scores[i*32]=9;
+  for(const [i,symbol] of [[17,'|'],[20,'N'],[29,'E'],[40,'W'],[51,control.other?'T':'S'],[57,'|'],[67,'C'],[70,'O'],[73,'M'],[76,'E'],[78,'|']]){
+   scores[i*32+alphabet.indexOf(symbol)]=24;
+  }
+  out[0].words[1].end=out[0].words[2].start;
+  if(!control.noPath)inspect(cues[0],out[0].words,scores,5,alphabet);
+  return out;
+ };
+ x.run=async(...args)=>{
+  const {data}=await run(...args);
+  if(args[0].includes('gray')){
+   if(!control.still)data.fill(145,(control.early?5:9)*64*36,control.flash?10*64*36:data.length);
+  }else{
+   const samples=new Float32Array(data.buffer,data.byteOffset,data.length/4),origin=Number(args[0][1]);
+   if(!control.silent)samples.fill(.2,Math.round((5.95-origin)*16000),Math.round(((control.flat?6.28:6.11)-origin)*16000));
+  }
+  return {data};
+ };
+ return x;
+}
+test('a trailing syllable in a decision can finish up to the first changed frame, without the next voice',async()=>{
+ const x=decisionFixture(),before=structuredClone(x.captions);
+ const {candidate,captions}=await refineTurn(x);
+ assert.equal(candidate.narrative.ending.reason,'syllable');
+ assert.ok(Math.abs(candidate.end-(6+5/30))<1e-6);
+ assert.equal(captions.at(-1).words.at(-1).end,candidate.end);
+ assert.equal(captions.at(-1).text,'Good news.');
+ assert.deepEqual(x.captions,before);
+ assert.equal(x.candidate.end,6);
+});
+test('a camera flash, wrong word, missing valley or unverified next speaker never authorizes extra frames',async()=>{
+ for(const patch of [{flash:true},{early:true},{still:true},{silent:true},{flat:true},{other:true},
+    {noPath:true},{noAttack:true},{onset:6.14},{onset:6.48}]){
+  const x=decisionFixture();Object.assign(x.control,patch);
+  const out=await refineTurn(x);
+  assert.equal(out.candidate,x.candidate,JSON.stringify(patch));
+  assert.equal(out.captions,x.captions);
+ }
+});

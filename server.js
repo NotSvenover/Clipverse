@@ -1037,17 +1037,28 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
    }else{
    let captions=cleanCues(candidate.captions);
    if(options.asr&&source.media.audio&&(realtime||!captions.length||captions.length<candidate.captions.length)){
-    event(job,'Transcriptie','Spraak in geselecteerd fragment opnieuw controleren.');
+    const retryPlan=require('./lib/caption-retry');
+    const gap=!live&&!realtime&&retryPlan.isolated(candidate,captions);
+    const window=gap||candidate;
+    event(job,'Transcriptie',gap?'Alleen de herhaalde woorden opnieuw beluisteren.':'Spraak in geselecteerd fragment opnieuw controleren.');
     try{
-     const {data}=await media.run(['-ss',String(candidate.start),'-i',source.file,'-t',String(candidate.end-candidate.start),
+     const {data}=await media.run(['-ss',String(window.start),'-i',source.file,'-t',String(window.end-window.start),
       '-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
      const {samples,levels}=media.audioFeatures(data);
      if(levels.some(level=>level>.001)){
-      const retry=await transcribe(samples,job,options.language,clipWarnings,false,signal);
-      const shift=cue=>({...cue,start:cue.start+candidate.start,end:cue.end+candidate.start});
-      const revised=cleanCues(retry,samples,source.creator).filter(cue=>!sparseSegment(cue)).map(cue=>({...shift(cue),words:cue.words?.map(shift)}));
-      if(revised.length)captions=revised;
-     }
+      const retry=await transcribe(samples,job,gap?'en':options.language,clipWarnings,false,signal);
+      if(gap){
+       const checked=await retryPlan.repair(gap,captions,samples,retry,signal);
+       trace.mark(candidate,'selected',checked===captions?'repetition_unresolved':'repetition_confirmed','speech');
+       clipWarnings.push(checked===captions?'Herhaling niet bevestigd. Controleer het ontbrekende stukje tekst.':
+        'Snelle herhaling ingekort per hoorbare groep. Controleer het aantal woorden.');
+       captions=checked;
+      }else{
+       const shift=cue=>({...cue,start:cue.start+candidate.start,end:cue.end+candidate.start});
+       const revised=cleanCues(retry,samples,source.creator).filter(cue=>!sparseSegment(cue)).map(cue=>({...shift(cue),words:cue.words?.map(shift)}));
+       if(revised.length)captions=revised;
+      }
+     }else if(gap)clipWarnings.push('Herhaling zonder duidelijke spraak. Controleer dit stuk in de editor.');
     }catch(error){
      signal?.throwIfAborted();
      if(error.code==='CLIPVERSE_STORAGE')throw error;
@@ -1099,7 +1110,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
      const ending=require('./lib/story-ending');
      if(candidate.narrative.narrated)candidate=require('./lib/reported-story').withNext(candidate,spoken,job.breaks);
      const inspect=candidate.narrative.narrated&&Number.isFinite(candidate.narrative.nextCueStart)?ending.refine:
-      candidate.narrative.sequence&&Number.isFinite(candidate.narrative.nextTurn)?ending.refineTurn:null;
+      Number.isFinite(candidate.narrative.nextTurn)?ending.refineTurn:null;
      if(inspect){
       const result=await inspect({candidate,captions,source,spoken,signal,warnings:clipWarnings});
       if(result.candidate!==candidate&&!conflict(job,result.candidate)&&

@@ -37,7 +37,7 @@ const weekKey=p=>p==='tiktok'?'cv-week-tiktok':'cv-week';
 const weekPlan=p=>JSON.parse(localStorage.getItem(weekKey(p))||'null')||{days:[1,2,3,4,5,6,0],times:p==='tiktok'?T.tiktok.times:['19:00']};
 function ttSlots(ids,days,times,locked=[]){
  const selected=new Set(ids);
- const other=drafts.filter(r=>r.p==='tiktok'&&!selected.has(r.clip)&&r.d.mode==='later').map(r=>r.d.local);
+ const other=drafts.filter(r=>r.p==='tiktok'&&!selected.has(r.clip)&&r.d.local).map(r=>r.d.local);
  const reserved=[...new Set([...tiktokTimes,...other.concat(locked).flatMap(T.options)])];
  return T.slots(ids,days,times,[],Date.now(),reserved);
 }

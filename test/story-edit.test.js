@@ -3,7 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {build,copyOf}=require('../lib/story-edit');
 const {durationOf,studioOptions}=require('../lib/editor');
-const {montageCaptions}=require('../lib/short-captions');
+const {montageCaptions,contextBox,captionsFor,safeZone}=require('../lib/short-captions');
 const {rebaseClip}=require('../lib/retained-clock');
 const {suggestion}=require('../lib/tiktok-review');
 const line=(start,text)=>({start,end:start+2,text,words:[{text,start:start+.1,end:start+1.86}]});
@@ -75,4 +75,38 @@ test('Duplicate gift starts at the new turn, not the unrelated voice or its cens
  assert.equal(edit.start,165.9);assert.equal(edit.captions[0].text,'You do have a pair of these,');
  assert.equal(edit.storyEdit.extra,true);
  assert.equal(build(c,rows,{...opts,blocked:r=>r.start<170}).storyEdit.extra,false);
+});
+
+test('Story headlines use the screen centre on both sides of the cut, in the editor and export',()=>{
+ const edit=build(scene(),[],opts);
+ assert.deepEqual(edit.layers.map(r=>r.text),['A 4XL JERSEY?','WALL ART']);
+ for(const safeZoneName of ['tiktok','shorts','reels']){
+  const clip={...edit,safeZone:safeZoneName,safeInset:18};
+  const zone=safeZone(clip);
+  const {preview,ass}=captionsFor(clip);
+  const titles=preview.filter(row=>row.style==='Explanation');
+  assert.equal(titles.length,2);
+  for(const [i,row] of edit.layers.entries()){
+   assert.ok(row.headline&&row.enabled&&!row.label);
+   const b=contextBox(row,clip);
+   assert.equal(b.lines.length,1);
+   assert.equal(b.x+b.w/2,540);
+   assert.ok(b.x>=zone.left&&b.x+b.w<=1080-zone.right);
+   assert.ok(b.size>=75);
+   assert.equal(b.lines[0].color,'FFFFFF');
+   assert.match(titles[i].text,/\\pos\(540,/);
+  }
+  const lines=ass.split('\n').filter(l=>l.startsWith('Dialogue:')&&l.includes(',Explanation,'));
+  assert.ok(lines.length>2);
+  for(const l of lines)assert.match(l,/\\(?:pos\(540,|move\(540,[\d.]+,540,)/);
+ }
+});
+test('Editing a headline keeps its width stable, respects manual positioning and preserves old layers',()=>{
+ const clip=build(scene(),[],opts),row=clip.layers[0];
+ const box=fields=>contextBox({...row,...fields},clip);
+ assert.equal(box({x:.499}).w,box({x:.5}).w);
+ assert.equal(box({x:.42,text:'4XL'}).lines[0].x,454);
+ assert.equal(box({text:'MORE WORDS THAN FIT ON SCREEN'}).lines[0].x,540);
+ assert.deepEqual(box({headline:false}),box({headline:undefined}));
+ assert.throws(()=>studioOptions({layers:[{...row,headline:'true'}]},clip));
 });

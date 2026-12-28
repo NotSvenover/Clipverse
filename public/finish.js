@@ -11,11 +11,13 @@
   if(document.hidden||document.querySelector('#settings').hidden)return;
   const meter=document.querySelector('#measuredUsage');
   try{
-   const r=await fetch('/api/hardware'),v=await r.json();
+   const r=await fetch('/api/hardware',{cache:'no-store',signal:AbortSignal.timeout(7000)});
+   if(!r.ok)throw Error('Hardwaremeting niet beschikbaar.');
+   const v=await r.json();
    meter.textContent='CPU '+(v.cpu??'—')+'% · '+(v.name?v.name+' '+(v.load??'—')+'% · VRAM '+(v.used??'—')+' / '+(v.total??'—')+' MiB':'GPU-meting niet beschikbaar');
   }catch{meter.textContent='Hardwaremeting niet beschikbaar.'}
  }
- setInterval(usage,5000);usage();
+ window.clipQueue.pollVisible(usage,5000,{visible:()=>!document.querySelector('#settings').hidden});
  const e=window.cvEditor,root=document.createElement('div');
  if(!e)return;
  const by=id=>root.querySelector('#'+id);

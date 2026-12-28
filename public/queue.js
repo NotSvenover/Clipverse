@@ -106,6 +106,39 @@
   return {background,refresh:()=>run(true),retry:()=>pending||run(true)};
  }
 
+ // Read-only panels use a delay after completion, never a second request
+ // while the first is outstanding. Writes can request one fresh snapshot.
+ function pollVisible(read,ms,{visible,page=document,host=window}={}){
+  let pending,timer,trailing,stopped=false;
+  const enabled=()=>!stopped&&!page.hidden&&(!visible||visible());
+  function cancelTimer(){host.clearTimeout(timer);timer=undefined}
+  function refresh(force=false){
+   cancelTimer();
+   if(!enabled())return Promise.resolve();
+   if(pending){
+    if(!force)return pending;
+    if(!trailing)trailing=pending.catch(()=>{}).then(()=>{trailing=null;return refresh()});
+    return trailing;
+   }
+   pending=Promise.resolve().then(()=>enabled()?read():undefined).finally(()=>{
+    pending=null;
+    if(!trailing&&enabled())timer=host.setTimeout(background,ms);
+   });
+   return pending;
+  }
+  function background(){refresh().catch(()=>{})}
+  page.addEventListener('visibilitychange',background);
+  host.addEventListener('online',background);
+  if(visible)host.addEventListener('hashchange',background);
+  background();
+  return {afterWrite:()=>refresh(true),stop(){
+   stopped=true;cancelTimer();
+   page.removeEventListener('visibilitychange',background);
+   host.removeEventListener('online',background);
+   host.removeEventListener('hashchange',background);
+  }};
+ }
+
  function bucket(job){
   if(job.status==='failed'||job.status==='interrupted')return 'failed';
   if(!active(job))return 'finished';
@@ -518,7 +551,7 @@
   window.addEventListener('hashchange',draw);
   return {accept,draw,tick,jobCard,notice,lock,cancelRequested,openTask};
  }
- const queue={view,request,synchronizer,readState,delay,timing,progress,group,card,bucket,diagnostic};
+ const queue={view,request,pollVisible,synchronizer,readState,delay,timing,progress,group,card,bucket,diagnostic};
  if(typeof module!=='undefined'&&module.exports)module.exports=queue;
  else window.clipQueue=queue;
 })();

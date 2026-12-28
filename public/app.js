@@ -85,11 +85,14 @@ function go(){
  if(target.id==='create'&&!$('#prepare').hidden)$('#prepare').scrollIntoView?.({block:'start'});
  else document.documentElement.scrollTop=0;
 }
+let pageVersion;
 async function checkStudio(){
  try{
-  const r=await fetch('/api/studio-version',{cache:'no-store'});
+  const r=await fetch('/api/studio-version',{cache:'no-store',signal:AbortSignal.timeout(10000)});
   if(!r.ok&&r.status!==404)return;
-  const outdated=r.status===404||!(await r.json()).current;
+  const status=r.status===404?{}:await r.json();
+  const outdated=!status.current;
+  pageVersion??=status.version;
   const notice=$('#versionNotice');
   if(outdated&&$('#restartNow').disabled){notice.hidden=true;return}
   if(outdated){
@@ -98,11 +101,24 @@ async function checkStudio(){
    link.onclick=e=>{const b=$('#restartNow');if(b){e.preventDefault();b.click();}};
    notice.replaceChildren('Er staat een update klaar. ',link,'.');
   }
+  else if(pageVersion&&status.version&&pageVersion!==status.version){
+   if(notice.querySelector('[data-refresh-studio]'))return;
+   const refresh=document.createElement('button');
+   refresh.type='button';refresh.dataset.refreshStudio='';refresh.textContent='Nieuwe versie openen';
+   refresh.onclick=async()=>{
+    refresh.disabled=true;
+    try{await window.saveBeforeRestart?.();location.reload()}
+    catch(problem){refresh.disabled=false;error(problem)}
+   };
+   notice.replaceChildren('Update actief. Bewaar eerst je wijzigingen. ',refresh);
+   notice.hidden=false;
+   return;
+  }
   else if(!notice.hidden){notice.textContent='Update actief. Ververs deze pagina zodra je wijzigingen zijn opgeslagen.';return}
   notice.hidden=!outdated;
  }catch{}
 }
-checkStudio();setInterval(checkStudio,60000);
+window.clipQueue.pollVisible(checkStudio,60000);
 window.addEventListener('hashchange',go);go();
 const thumbnail=item=>safeUrl(item.thumbnail)||(item.localThumbnail?'/api/sources/'+item.id+'/thumbnail':'');
 function image(url){return url?'<img loading="lazy" src="'+url+'" alt="" referrerpolicy="no-referrer">':'<div class="imagePlaceholder" aria-hidden="true">▸</div>';}

@@ -110,9 +110,25 @@ app.get('/title-reference.js',(_,res)=>{
 app.get('/studio-captions.js',(req,res)=>res.sendFile(path.join(ROOT,'lib','short-captions.js')));
 app.get('/name-review.js',(req,res)=>res.sendFile(path.join(ROOT,'lib','name-review.js')));
 app.get('/api/short-presets',(req,res)=>res.json(presets));
-const studioVersion=()=>[__filename,...fs.readdirSync(path.join(ROOT,'lib')).filter(n=>n.endsWith('.js')).map(n=>path.join(ROOT,'lib',n))].map(f=>fs.statSync(f).mtimeMs).join('-');
+// Compare UI files as well as the service. No project, media or user files
+// belong in the version signature sent to the desktop.
+function studioVersion(){
+ const files=[__filename];
+ for(const dir of ['lib','public','public/motion']){
+  const base=path.join(ROOT,dir);
+  for(const name of fs.readdirSync(base).sort()){
+   if(/\.(js|html|css)$/i.test(name))files.push(path.join(base,name));
+  }
+ }
+ const signature=crypto.createHash('sha256');
+ for(const file of files){
+  const stat=fs.statSync(file);
+  signature.update(JSON.stringify([path.relative(ROOT,file),stat.size,stat.mtimeMs]));
+ }
+ return signature.digest('hex');
+}
 const loadedVersion=studioVersion();
-app.get('/api/studio-version',(req,res)=>res.json({current:loadedVersion===studioVersion()}));
+app.get('/api/studio-version',(req,res)=>res.set('Cache-Control','no-store').json({current:loadedVersion===studioVersion(),version:loadedVersion}));
 app.get('/favicon.ico',(req,res)=>res.status(204).end());
 for(const page of ['home','create','live','batch','projects','mine','library','insights','calendar','edit','cinematic','watermark','templates','queue','settings']){
  app.get('/'+page,(req,res)=>res.redirect('/#'+page));

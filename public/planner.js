@@ -174,12 +174,12 @@ window.openLocalPlan=({jobId,draftId,clip,platform}={})=>{
  return (draftId?open(clip,platform,draftId):list(jobId)).catch(e=>note(e.message));
 };
 async function alerts(){
- const rows=await send('planAlerts');
+ const rows=await post('/api/publishing/planAlerts',{},AbortSignal.timeout(10000));
  const btn=$('#planAlert');btn.hidden=!rows.length;
  btn.textContent=rows.length+' herinnering(en) · '+rows.map(j=>names[j.platform]+' '+j.title).join(', ');
  btn.onclick=()=>window.openLocalPlan();
 }
-if(typeof setInterval==='function'){setInterval(()=>alerts().catch(()=>{}),15000);alerts().catch(()=>{})}
+const reminders=window.clipQueue?.pollVisible?.(alerts,15000);
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-publish]');
  if(b){e.preventDefault();window.openPublication(b.dataset.publish)}
@@ -198,7 +198,7 @@ box.onclick=async e=>{
   if(a==='open'||a.startsWith('open-')){
    await open(arg,j?.platform||a.slice(5));return;
   }
-  if(a==='seen'){await send('planSeen',{jobId:j.id});await list();await alerts();return}
+  if(a==='seen'){await send('planSeen',{jobId:j.id});await list();await (reminders?reminders.afterWrite():alerts());return}
   if(a==='check'){await send('planCheck',{jobId:j.id});await list();return}
   if(a==='cancel'||a==='move'){
    if(a==='move'&&!j.waiting){

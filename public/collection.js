@@ -92,7 +92,7 @@
   const label=context?name+' · Bron '+esc(context):name;
   const creator=src?.creator||src?.owner,platform=src?.originPlatform||src?.platform||'Lokaal';
   const kind=playable(clip),available=kind!=='source'||(src&&!src.missing);
-  const issue=clip.exportMissing?'MP4 ontbreekt':!src||src.missing?'Bron ontbreekt':clip.breakReview||clip.checkBeforeUse&&'Controleer dit moment'||ready&&clip.export.needsReview&&'Controleer de export';
+  const issue=clip.exportMissing?'MP4 ontbreekt':!src||src.missing?'Bron ontbreekt':clip.breakReview||clip.checkBeforeUse&&(ready&&reviewNote(clip)||'Controleer dit moment')||ready&&clip.export.needsReview&&'Controleer de export';
   const poster=ready&&clip.export.thumbnail?esc(url(clip,'thumbnail')):src?.localThumbnail?'/api/sources/'+esc(src.id)+'/thumbnail':safeUrl(src?.thumbnail);
   const image=ready&&poster?'<video playsinline preload="none" poster="'+poster+'" src="'+esc(url(clip,'video'))+'" aria-hidden="true"></video>':
     poster?'<img loading="lazy" referrerpolicy="no-referrer" alt="" src="'+poster+'">':'';
@@ -264,6 +264,30 @@
    if(session===playback)session.status.textContent='Kijk in Mijn clips of je favoriet is bewaard.';
   }finally{button.disabled=!!session.changed}
  }
+ // Only seek against the actual exported interval. A split, a new revision
+ // or an inserted shot can make the original source clock ambiguous.
+ function reviewMarks(clip){
+  const exp=clip.export,part=exp?.sourceSegments?.[0],beats=clip.narrative?.beats;
+  if(!clip.narrative?.episode||!Array.isArray(beats)||exp?.revision!==clip.revision||
+    exp?.sourceSegments?.length!==1||clip.cutaway||clip.segments?.length||clip.inserts?.length||
+    !(exp.speed>0&&Number.isFinite(exp.speed))||part?.start!==clip.start||part?.end!==clip.end||
+    !(Math.abs((clip.end-clip.start)/exp.speed-exp.media?.duration)<.12))return [];
+  const turn=beats.find(b=>b.role==='turn'),reply=beats.find(b=>b.role==='response');
+  if(!(turn?.start>clip.start&&turn.end>turn.start&&turn.end<=reply?.start&&reply.end>reply.start&&reply.end<=clip.end))return [];
+  const cue=t=>Math.max(0,(t-clip.start)/exp.speed-.7);
+  const mid=cue(turn.start),end=cue(reply.start);
+  const marks=[['Begin',0]];
+  if(mid>1&&end-mid>2)marks.push(['Keerpunt',mid]);
+  if(end>1)marks.push(['Reactie',end]);
+  return marks.length>1?marks:[];
+ }
+ function reviewNote(clip){
+  if(!clip.narrative?.episode)return '';
+  const risks=clip.export?.warnings||[];
+  if(risks.some(s=>/afgesneden facecam|cameraranden/i.test(s)))return 'Controleer de uitsnede van de camera';
+  if(risks.some(s=>/spraakeinde/i.test(s)))return 'Beluister het einde van de laatste zin';
+  return clip.narrative.warnings?.[0]||'Controleer de reactie';
+ }
  function reviewActions(clip,src){
   const id=esc(clip.id),receipt=receiptFor(clip),file=receipt?.desktop==='verified'&&receipt.filename;
   const ref=fileReference(clip);
@@ -278,6 +302,7 @@
     <button data-reveal="${id}"${ref}>Toon in map</button>${file?'<span>Opgeslagen als <bdi>'+esc(file)+'</bdi></span>':''}
    </div>
    <details class="reviewMore"><summary>Meer opties</summary>
+    ${reviewMarks(clip).map(([label,at])=>'<button data-review-seek="'+at+'">'+label+'</button>').join('')}
     <button data-delivery="${id}"${ref}>Bestandslocatie</button>
     <button data-library-check="${id}">Export controleren</button>
    </details>
@@ -299,6 +324,13 @@
   const session=playback={video,status,clip:clip.id,series};
   if(ready){
    session.expected={revision:clip.revision,artifact:clip.export.artifact??'',receipt:receiptFor(clip)?.token};
+   for(const button of dialog.querySelectorAll('[data-review-seek]')){
+    button.onclick=()=>{
+     if(playback!==session)return;
+     video.currentTime=Number(button.dataset.reviewSeek);
+     video.play().catch(()=>{if(playback===session)status.textContent='Druk op afspelen om de video te starten.'});
+    };
+   }
    void prepareDownload(session,clip);
   }
   const index=series.findIndex(item=>item.id===clip.id);
@@ -356,5 +388,5 @@
   if(d.collectionSource)window.clipLibrary.open({view:'sources',sourceId:d.collectionSource});
   if(d.originClip)window.clipLibrary.open({clipIds:[d.originClip]});
  });
- window.cvCollection={render,playable,duration,recording};
+ window.cvCollection={render,playable,duration,recording,reviewMarks,reviewNote};
 })();

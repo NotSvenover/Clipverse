@@ -158,3 +158,15 @@ test('proofs and previews are revision specific, with speed-adjusted durations',
  c.export={revision:3,media:{duration:8.2}};assert.equal(playable(c),'video');assert.equal(duration(c),'0:08');
  c.exportMissing=true;assert.equal(playable(c),'proof');
 });
+test('review markers follow export time and disappear for ambiguous timelines',()=>{
+ const ctx={window:{addEventListener(){}},$:()=>({}),document:{body:{append(){}},addEventListener(){}}};
+ vm.runInNewContext(script('collection'),ctx);
+ const {reviewMarks,reviewNote}=ctx.window.cvCollection;
+ const c={revision:1,start:100,end:120,narrative:{episode:'correction',beats:[{role:'turn',start:108,end:110},{role:'response',start:117,end:119}]},
+  export:{sourceSegments:[{start:100,end:120}],revision:1,speed:2,media:{duration:10},warnings:['Wisselende of afgesneden facecam rond 0.00 s.']}};
+ assert.equal(JSON.stringify(reviewMarks(c)),JSON.stringify([['Begin',0],['Keerpunt',3.3],['Reactie',7.8]]));
+ assert.match(reviewNote(c),/camera/);
+ for(const change of [{revision:2},{cutaway:{}},{segments:[{}]},{start:99},{export:null},{narrative:null}]){
+  assert.equal(reviewMarks({...c,...change}).length,0);
+ }
+});

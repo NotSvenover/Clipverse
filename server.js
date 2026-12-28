@@ -1408,7 +1408,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
    }
    if(applyClaugh)Object.assign(latest,{titleTint:'claugh',revision});
    latest.export={...meta,file:video,thumbnail,titleTint:clip.titleStyle==='vault'?clip.titleTint??'claugh':undefined};
-   if(latest.radar||latest.preset==='viral-streamer')latest.checkBeforeUse=!!latest.narrative?.narrated||!!latest.narrative?.sequence||latest.sensitive||(!latest.hook&&latest.hookEnabled!==false)||latest.uncertainCamera||latest.uncertainSpeech||radar.review(meta);
+   if(latest.radar||latest.preset==='viral-streamer')latest.checkBeforeUse=!!latest.narrative?.episode||!!latest.narrative?.narrated||!!latest.narrative?.sequence||latest.sensitive||(!latest.hook&&latest.hookEnabled!==false)||latest.uncertainCamera||latest.uncertainSpeech||radar.review(meta);
    if(journalFirstExport){
     save('clip',analysisRecovery.journal({...latest,export:null},stage,latest.export,latest.checkBeforeUse));
     if(!fs.lstatSync(dir).isDirectory()||[captions,thumbnail,video].some(name=>fs.existsSync(path.join(dir,name))))

@@ -31,7 +31,8 @@ const clipUrl=(clip,asset)=>'/api/clips/'+clip.id+'/'+asset+(['thumbnail','downl
 const exported=clip=>!!clip.export&&!clip.exportMissing&&clip.export.revision===clip.revision;
 function options(){
  const range=$('#duration').value,moments=$('#momentChoice').value;
- return {platform:$('#cvTarget').value,storyMix:moments==='mixed',humorOnly:moments==='funny',
+ const bedId=$('#preset').value==='viral-streamer'&&$('#cvBed')?.value;
+ return {...(bedId?{bedId,bedCleared:true}:{}),platform:$('#cvTarget').value,storyMix:moments==='mixed',humorOnly:moments==='funny',
   reducedMotion:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false,
   selection:$('#selection').value,threshold:+$('#threshold').value,range,
   duration:+(range==='custom'?$('#customClipSeconds').value:range)||30,
@@ -453,6 +454,24 @@ $('#queueRetry').onclick=async function(){
 };
 window.addEventListener('DOMContentLoaded',()=>{
  studioSync.background();
+ const bed=$('#cvBed'),key='claugh.localMusic.v1';
+ if(bed){
+  bed.onchange=()=>{try{localStorage.setItem(key,bed.value);}catch{}};
+  const refreshTracks=async()=>{
+   try{
+    const tracks=await api('/api/cinematic/music');
+    let choice=bed.value;
+    try{choice=localStorage.getItem(key)??choice;}catch{}
+    bed.options.length=1;
+    for(const track of tracks)if(!track.trashedAt&&track.duration>=5)
+     bed.add(new Option(track.name+' ('+Math.floor(track.duration)+' s)',track.id));
+    bed.value=choice;
+    if(bed.selectedIndex<0)bed.selectedIndex=0;
+   }catch{$('#cvBedHint').textContent='Muzieklijst niet geladen. Je kunt zonder muziek starten.';}
+  };
+  refreshTracks();
+  $('#intakeOptions').addEventListener('toggle',event=>{if(event.target.open)refreshTracks();});
+ }
  window.addEventListener('online',studioSync.background);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)studioSync.background();});
 },{once:true});

@@ -265,7 +265,8 @@ function optionsFor(body={}){
  const limits={...Object.fromEntries(Array.from({length:30},(_,i)=>[i+1,i+1])),all:Infinity,auto:5};
  const range=['story','compact','auto','10-15','15-30','30-60','60-90','90-180'].includes(body.range)?body.range:'';
  const duration=range==='story'?60:range==='compact'?45:range==='auto'?60:range?Number(range.split('-')[1]):Math.min(180,Math.max(5,Number(body.duration)||30));
- return {fastLive:body.fastLive===true,storyMix:body.storyMix===true&&body.humorOnly!==true,humorOnly:body.humorOnly===true,asr:body.asr!==false,reducedMotion:body.reducedMotion===true,language:['nl','en'].includes(body.language)?body.language:'auto',
+ return {...(body.bedCleared===true&&typeof body.bedId==='string'&&/^[a-zA-Z0-9_-]{1,96}$/.test(body.bedId)?{bedId:body.bedId,bedCleared:true}:{}),
+   fastLive:body.fastLive===true,storyMix:body.storyMix===true&&body.humorOnly!==true,humorOnly:body.humorOnly===true,asr:body.asr!==false,reducedMotion:body.reducedMotion===true,language:['nl','en'].includes(body.language)?body.language:'auto',
    duration,range,platform:['tiktok','youtube'].includes(body.platform)?body.platform:undefined,threshold:Math.min(100,Math.max(0,Number(body.threshold)||0)),
    selection:Object.hasOwn(limits,body.selection)?body.selection:'auto',style:body.style==='minimal'?'minimal':'bold',preset:['context','speaker','auto','gaming','podcast','talking','reaction','funny','clean','original','high-energy','viral-streamer'].includes(body.preset)?body.preset:'auto', limits};
 }
@@ -1273,6 +1274,13 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
      clip=story;
      event(job,'Verhaalmontage',clip.storyEdit.reason+(clip.storyEdit.extra?' Extra bronbeeld gebruikt.':''));
     }
+    const automatic=await require('./lib/automatic-layers').apply(clip,{
+     private:source.temporary||source.privacyReview||job.sensitive||job.privacyReview,
+     bedId:options.bedCleared?options.bedId:undefined
+    },{get,save,DATA,disk});
+    signal.throwIfAborted();
+    if(automatic.art)event(job,'Vergelijking','Twee illustraties toegevoegd bij de gesproken vergelijking.');
+    if(automatic.bed)event(job,'Muziek','Muzieklaag toegevoegd met automatisch zachter geluid bij spraak.');
    }
    save('clip',clip);
    trace.mark(candidate,'rendering','render_started','render',{clipId:clip.id,warnings:clip.warnings?.length});

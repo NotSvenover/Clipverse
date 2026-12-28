@@ -54,6 +54,48 @@
  }
  const graphic={side,reasons,ready,shelf,pixels:comparisonPixels};
  const inputCount=layers=>layers.filter(r=>r.enabled&&(r.seek!==undefined||r.kind==='comparison')).length;
+ // Use source speech on the finished clock, independent of subtitle visibility.
+ // Bridge breaths so the song doesn't pump between words. Bound the number
+ // of ramps for long edits and the Windows encoder command line.
+ const attack=.12,tailSeconds=.42,depth=.75;
+ function voiceWindows(doc,total,hasAudio,source=doc.sourceAudio){
+  if(!hasAudio||source?.mute||source?.volume===0)return [];
+  const offset=source?.offset||0,speed=doc.speed||1;
+  if(Math.abs(offset)>=total)return [];
+  const windows=[];
+  let elapsed=0;
+  for(const part of doc.segments?.length?doc.segments:[doc]){
+   for(const cue of doc.captions||[]){
+    if(cue.music||cue.silence||cue.end<=part.start||cue.start>=part.end)continue;
+    const a=offset+(elapsed+Math.max(cue.start,part.start)-part.start)/speed;
+    const b=offset+(elapsed+Math.min(cue.end,part.end)-part.start)/speed;
+    if(b>a&&b>0&&a<total)windows.push([round(Math.max(0,a)),round(Math.min(total,b))]);
+   }
+   elapsed+=part.end-part.start;
+  }
+  // An untranscribed recording may still contain speech. Prefer a low bed.
+  if(!windows.length)return [[Math.max(0,offset),total+Math.min(0,offset)]];
+  const merged=[];
+  for(const pair of windows.sort((a,b)=>a[0]-b[0])){
+   const last=merged.at(-1);
+   if(last&&pair[0]-last[1]<=attack+tailSeconds+.12)last[1]=Math.max(last[1],pair[1]);
+   else merged.push(pair);
+  }
+  while(merged.length>32){
+   let i=1;
+   for(let j=2;j<merged.length;j++)if(merged[j][0]-merged[j-1][1]<merged[i][0]-merged[i-1][1])i=j;
+   merged[i-1][1]=merged[i][1];merged.splice(i,1);
+  }
+  return merged;
+ }
+ function voiceGain(windows,t){
+  for(const [a,b] of windows){
+   if(t<a-attack)break;
+   if(t<b+tailSeconds)return 1-depth*clamp(Math.min(1+(t-a)/attack,1+(b-t)/tailSeconds),0,1);
+  }
+  return 1;
+ }
+ const ducking={attack,release:tailSeconds,depth,windows:voiceWindows,gain:voiceGain};
  function span(row,total){
   const duration=round(clamp(total-row.at,0,row.duration));
   return {...row,duration,fadeIn:Math.min(duration,row.fadeIn||0),fadeOut:Math.min(duration,row.fadeOut||0)};
@@ -103,7 +145,7 @@
   return result;
  }
  if(typeof module!=='undefined'&&module.exports){
-  module.exports={limits,speeds,sourceTime,sourceLength,box,previewBox,span,gain,opacity,bars,graphic,inputCount};
+  module.exports={limits,speeds,sourceTime,sourceLength,box,previewBox,span,gain,opacity,bars,graphic,inputCount,ducking};
   return;
  }
  const editor=window.cvEditor;
@@ -351,6 +393,7 @@
   }else if(styles[kind])row.style=Object.keys(styles[kind])[0];
   else{
    const sound=kind==='sound';
+   if(sound)row.duck=old?.duck??true;
    Object.assign(row,{mute:old?.mute??!sound,volume:old?.volume??(sound?.35:1),fadeIn:old?.fadeIn??0,fadeOut:old?.fadeOut??0,seek:0});
    if(!sound)Object.assign(row,{size:old?.size??.6,x:old?.x??.5,y:old?.y??.5});
    if(kind==='replay'){
@@ -661,6 +704,7 @@
    if(row&&row.kind!=='sound'&&assetFor(row)?.audio===false)node('small','Dit bestand heeft geen geluid.',fields);
    else{
     toggle(fields,'mute','Geluid uit');
+    if(row?.kind==='sound')toggle(fields,'duck','Automatisch zachter bij spraak');
     number(fields,'volume','Volume',0,1,true);
    }
    const fades=pair();
@@ -962,6 +1006,7 @@
   if(!comparison){hits=[];outline.hidden=true;}
   if(!comparison&&trial&&(trial.doc!==editor.activeDraft()||listenPanel.host.hidden))endTrial(false);
   const original=preview&&!preview.id?{...editingRow(doc,null),...preview.changes}:doc.sourceAudio;
+  let speech;
   if(!comparison&&relevant&&original&&editor.srcInfo()?.audio){
    const shift=original.offset||0,from=Math.max(0,shift);
    const sourceTrack=span({...original,at:from,duration:Math.max(0,total-Math.abs(shift))},total);
@@ -1013,7 +1058,8 @@
    const alpha=gain(row,elapsed);
    used.add(row.id);
    const quiet=comparison||(trial?!sound||!chosen:row.mute);
-   const p=play(row.id,path,sound?'audio':'video',sourceTime(row,t),clamp(rate*rateOf(row),.0625,16),quiet?0:scale*row.volume*alpha,!comparison&&t>=0,comparison,
+   const focus=sound&&row.duck&&!quiet?voiceGain(speech??=voiceWindows(doc,total,editor.srcInfo()?.audio,original),elapsed):1;
+   const p=play(row.id,path,sound?'audio':'video',sourceTime(row,t),clamp(rate*rateOf(row),.0625,16),quiet?0:scale*row.volume*alpha*focus,!comparison&&t>=0,comparison,
     row.kind==='insert'?videoAsset(row.assetId):null);
    if(t<0||sound||p.readyState<2||!p.videoWidth)continue;
    let crop;

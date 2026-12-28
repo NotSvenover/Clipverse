@@ -972,6 +972,13 @@ async function illustratedStory(clip,source,job,signal,previous,remaining){
     remaining.some(c=>c.selectionId!==clip.selectionId&&breaks.overlap(c,part)))return;
  return result;
 }
+function storyVersion(clip,source,job,spoken,privacyChecks){
+ if(source.liveWindow||source.temporary||source.privacyReview||job?.sensitive||job?.privacyReview||
+    !Array.isArray(spoken)||clip.preset!=='viral-streamer')return null;
+ const blocked=part=>!!(conflict(job||{},part)||source.breaks?.some(r=>r.confirmed&&breaks.overlap(r,part))||
+  privacy.privacyRisk(spoken,part,privacyChecks));
+ return require('./lib/story-edit').build(clip,spoken,{duration:source.media.duration,blocked});
+}
 async function renderHighlights(candidates,job,source,options,signal,warnings,limit,realtime=false,spoken=source.transcript){
  const trace=require('./lib/selection-trace').tracker(job);
  candidates=candidates.map(p=>p.selectionId?p:trace.propose(p));
@@ -1257,6 +1264,13 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     if(frame){
      clip.frameLayers=frame;
      event(job,'Beeldindeling','Staand beeld vergroot. Je kunt de uitsnede per shot aanpassen.');
+    }
+   }
+   if(!live&&clip.preset==='viral-streamer'){
+    const story=storyVersion(clip,source,job,spoken,privacyChecks);
+    if(story){
+     clip=story;
+     event(job,'Verhaalmontage',clip.storyEdit.reason+(clip.storyEdit.extra?' Extra bronbeeld gebruikt.':''));
     }
    }
    save('clip',clip);
@@ -2537,6 +2551,28 @@ app.post('/api/clips/:id/rename',(req,res)=>{
  if(!c||c.trashedAt)return res.sendStatus(404);
  if(!title||title.length>120)return res.status(400).json({error:'Gebruik een titel van 1–120 tekens.'});
  c.protected=true;c.title=title;save('clip',c);res.json(c);
+});
+app.post('/api/clips/:id/story-copy',(req,res)=>{
+ const original=get(req.params.id,'clip');
+ if(!original||original.trashedAt)return res.sendStatus(404);
+ if(original.revision!==req.body?.revision||original.storyEdit||original.analysisPending)
+  return res.status(409).json({error:'De clip is gewijzigd of nog bezig. Open hem opnieuw.'});
+ const source=get(original.sourceId,'source');
+ if(!source||source.trashedAt||!source.file||!fs.existsSync(source.file))return res.status(404).json({error:'De bron ontbreekt.'});
+ const existing=all('clip').find(c=>c.storyEdit&&c.recutOf===original.id&&c.parentRevision===original.revision&&!c.trashedAt);
+ if(existing)return res.status(409).json({error:'De verhaalversie staat al in Mijn clips.'});
+ const story=storyVersion({...original,protected:false},source,get(original.analysisJobId||'','job'),source.transcript);
+ if(!story)return res.status(422).json({error:'Geen betrouwbare extra context gevonden. De clip blijft behouden. Kies een ander moment of voeg zelf een vergelijking toe.'});
+ const copy=require('./lib/story-edit').copyOf(story,original,crypto.randomUUID());
+ save('clip',copy);
+ const job=newJob({type:'export',sourceId:source.id,clipIds:[copy.id]});
+ schedule(job,async signal=>{
+  job.status='running';job.started=new Date().toISOString();
+  event(job,'Verhaalmontage',copy.storyEdit.reason);
+  const ok=await exportClip(copy,source,signal);
+  job.status=ok?'done':'cancelled';event(job,ok?'Gereed':'Geannuleerd',ok?'Verhaalversie in Mijn clips.':'De montage is gewijzigd.',100);
+ });
+ res.status(202).json({id:copy.id,jobId:job.id});
 });
 app.post('/api/clips/:id/recut',(req,res)=>{
  const original=get(req.params.id,'clip');

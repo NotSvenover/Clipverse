@@ -2665,6 +2665,12 @@ document.addEventListener('click',async event=>{
  let action;
  if(data.trash)action=()=>trashClips([data.trash]);
  if(data.restore)action=()=>post('/api/clips/restore',{ids:[data.restore]});
+ if(data.storyCopy)action=async()=>{
+  const entry=drafts.get(data.storyCopy);
+  if(entry&&(entry.dirty||entry.pending))throw Error('Sla de wijzigingen eerst op en open de clip opnieuw.');
+  await post('/api/clips/'+data.storyCopy+'/story-copy',{revision:Number(data.revision)});
+  location.hash='queue';
+ };
  if(data.recut)action=async()=>{
   const entry=drafts.get(data.recut);
   if(entry&&(entry.dirty||entry.pending)&&!await saveDraft(entry))throw Error('Sla de montage eerst op.');

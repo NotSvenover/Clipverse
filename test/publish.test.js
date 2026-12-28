@@ -110,10 +110,21 @@ test('Goedkeuring, gewijzigde export, herstart, dubbele verzending en gedeelteli
  assert.match((await send('prepare',{key:(await send('preview')).key})).error,/TikTok-inbox vereist/);
  width=1080;
  async function prepare(){return (await send('prepare',{key:(await send('preview')).key})).ticket}
+ const gate=require('../lib/tiktok-review');
+ function review(id){
+  const c=get(id,'clip');
+  save('preflight',{id:'pf-'+id,clipId:id,platform:'tiktok',revision:c.revision,created:new Date().toISOString(),
+   hash:require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex'),
+   tiktokBinding:gate.binding(c,undefined,[],''),items:['feed','rights','contribution','disclosure','overlay'].map(id=>({id,state:'checked',basis:'own',platformCheck:'unavailable',note:'fixture'}))});
+ }
+ assert.match((await send('prepare',{key:(await send('preview')).key})).error,/Controleer eerst/);
+ review('video');
  let ticket=await prepare();
  assert.equal(uploads,0);assert.ok((await send('confirm',{ticket,d:{...d,privacy:'public'},confirm:true})).error);
  ticket=await prepare();fs.writeFileSync(file,'modified');
  assert.ok((await send('confirm',{ticket,confirm:true})).error);assert.equal(uploads,0);
+ assert.match((await send('prepare',{key:(await send('preview')).key})).error,/gewijzigd/);
+ review('video');
  ticket=await prepare();await send('confirm',{ticket,confirm:true});
  assert.ok((await send('confirm',{ticket,confirm:true})).error);
  // Confirmation acknowledges a queued transfer. Wait for both fake
@@ -131,6 +142,7 @@ test('Goedkeuring, gewijzigde export, herstart, dubbele verzending en gedeelteli
  assert.ok((await send('confirm',{ticket:await prepare(),confirm:true})).error);assert.equal(uploads,2);
  save('clip',{...clip,id:'copy'});
  const key=(await send('preview',{id:'copy'})).key;
+ review('copy');
  const copied=await send('prepare',{id:'copy',key});
  assert.match((await send('confirm',{id:'copy',ticket:copied.ticket,confirm:true})).error,/Al aangeboden/);
  assert.equal(uploads,2);

@@ -18,6 +18,7 @@ const publishedAt='2026-03-19T13:15:00Z',id='old',file='clip-c-1.mp4';
 const text='then the mailman arrived at the front of the store';
 const db={source:[{id:'s',creator:'Artist'}],preflight:[],evidence:[],post5:[],clip:[
  {id:'c',revision:1,sourceId:'s',start:2,end:40,title:'New scene',captions:[{start:10,end:22,text}],
+  storyEdit:{reason:'Check the comparison',cuts:1},layers:[{id:'story-a',enabled:true,kind:'text',at:0,duration:3},{id:'story-b',enabled:true,kind:'text',at:11,duration:2}],
   export:{file,revision:1,sourceSegments:[{start:2,end:40}]}},
  {id,revision:1,sourceId:'s',start:10,end:23,title:'Older project - never display',captions:[{start:10,end:22,text}],
   export:{revision:1,media:{duration:13},sourceSegments:[{start:10,end:23}]}}
@@ -111,6 +112,13 @@ def run():
                 for current in ('previous','linked','unknown'):
                     page.evaluate("()=>window.cvPreflight.open('c')")
                     page.wait_for_function("document.querySelector('.cv-preflight video')?.readyState >= 1")
+                    assert 'TikTok wacht' in dialog.inner_text()
+                    detail = dialog.locator('summary:visible').filter(has_text='Eigen bijdrage').first
+                    detail.click()
+                    basis = dialog.locator('.pf-basis:visible')
+                    assert basis.input_value() == 'unknown'
+                    assert dialog.get_by_role('button',name='Neem voorbeeld en tijdvak over').is_visible()
+                    detail.click()
                     summary = dialog.locator('summary:visible').filter(has_text='Kanaal vergelijken')
                     summary.click()
                     panel = summary.locator('..')

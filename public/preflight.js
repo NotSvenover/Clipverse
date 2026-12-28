@@ -328,6 +328,13 @@
     content.append(panel);
     const label=id=>report.checks.find(q=>q.id===id)?.label||id;
     const alert=el('div',null,'pf-alerts');
+    const hold=el('p',null,'pf-guidance');
+    const describeHold=message=>{hold.textContent=message?'TikTok wacht · '+message:'Lokale controle afgerond. TikTok beslist zelf over aanbevelingen.'};
+    if(report.tiktokReview){
+     describeHold(report.tiktokReview.message);
+     hold.setAttribute('role','status');
+     panel.append(hold);
+    }
     for(const text of report.alerts)alert.append(el('p',text));
     if(report.draft)alert.append(el('p','Opgeslagen concept · '+report.draft));
     const markers=new Set(data.cutMarkers||[]),covered=new Set(data.coveredMarkers||[]);
@@ -415,12 +422,41 @@
       return field;
      });
      const originality=q.id==='contribution'&&report.originality?originalityField(block,report.originality,value?.originality):null;
+     let basis,platformCheck;
+     if(q.id==='feed'&&report.tiktokReview){
+      platformCheck=el('select',null,'pf-platform-check');
+      for(const [key,name] of Object.entries(report.tiktokReview.platformChecks))platformCheck.append(new Option(name,key));
+      platformCheck.value=value?.platformCheck||'unknown';
+      block.append(labelled('Content Check Lite in TikTok Studio',platformCheck),el('p','Alleen voor deze versie. Een waarschuwing pauzeert de verzending. Clipverse leest deze uitslag niet automatisch.'));
+     }
+     if(q.id==='contribution'&&report.tiktokReview){
+      const {choices,suggestion}=report.tiktokReview;
+      basis=el('select',null,'pf-basis');
+      for(const [key,name] of Object.entries(choices))basis.append(new Option(name,key));
+      basis.value=value?.basis||'unknown';
+      block.append(labelled('Wat voegt deze versie toe?',basis));
+      block.append(el('p','Bij eigen uitleg of een vergelijking markeer je ook het tijdvak. Ondertitels, effecten en extra knips alleen tellen niet als uitleg.'));
+      if(suggestion){
+       block.append(el('p',suggestion.note),seek(suggestion.start),
+        button('Neem voorbeeld en tijdvak over',()=>{
+         if(note.value.trim()&&note.value!==suggestion.note){
+          message.textContent='Je eigen toelichting blijft bewaard. Maak die eerst leeg om het voorbeeld over te nemen.';return;
+         }
+         basis.value='comparison';note.value=suggestion.note;
+         pair[0].value=String(Math.min(info.duration,suggestion.start));
+         pair[1].value=String(Math.min(info.duration,suggestion.end));
+         state.value='unknown';changed();
+        }));
+      }
+     }
      const yt=platform==='youtube'&&report.youtubeReview&&['rights','shorts'].includes(q.id);
      if(!originality&&!(yt&&q.id==='rights'))block.append(el('p',q.hint));
      const youtube=yt?youtubeFields(block,report.youtubeReview,q.id,value):null;
      let legacy=!!originality&&value?.state==='checked'&&value.originality===undefined||!!youtube?.legacy;
      function summary(){
       let kind=legacy?'Eerdere notitie zonder keuze':originality&&originality.value!=='unknown'?report.originality[originality.value].label:'';
+      if(basis&&basis.value!=='unknown')kind=report.tiktokReview.choices[basis.value];
+      if(platformCheck&&platformCheck.value!=='unknown')kind=report.tiktokReview.platformChecks[platformCheck.value];
       if(youtube&&!legacy){
        const item=youtube.read();
        if(item.youtubeClaim&&item.youtubeClaim!=='unknown')kind=youtubeSummary(report.youtubeReview,item);
@@ -448,6 +484,8 @@
      sections.append(block);
      fields.push({state,block,note,disclosure,originality,youtube,read:()=>({id:q.id,state:state.value,note:note.value,
       start:pair[0].valueAsNumber,end:pair[1].valueAsNumber,...(disclosure?{disclosure:disclosure()}:{}),
+      ...(basis?{basis:basis.value}:{}),
+      ...(platformCheck?{platformCheck:platformCheck.value}:{}),
       ...(youtube&&!legacy?youtube.read():{}),
       ...(originality&&!legacy?{originality:originality.value}:{})})});
     }
@@ -492,6 +530,7 @@
      try{
       const row=await request({platform,key:report.key,previousId:report.current?.id??null,items:fields.map(f=>f.read())});
       report.current=row;
+      if(report.tiktokReview)describeHold(row.tiktokHold);
       report.history.unshift(row);
       dirty.delete(platform);
       update();showHistory();

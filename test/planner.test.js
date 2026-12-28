@@ -1,4 +1,4 @@
-﻿const test=require('node:test'),assert=require('node:assert/strict');
+const test=require('node:test'),assert=require('node:assert/strict');
 const Time=require('../public/plan-time');
 const {createPlanner,manage,suggest,validate,reconcile}=require('../lib/planner');
 const {metadata,status,transfer}=require('../lib/publish');
@@ -59,7 +59,7 @@ function fixture(){
  const get=(id,k)=>structuredClone(db.get(k+id));
  const all=k=>[...db].filter(([key])=>key.startsWith(k)).map(([,r])=>structuredClone(r));
  const c={id:'video',revision:1,export:{file:'test.mp4',media,revision:1}};save('clip',c);
- const deps={save,get,all,metadata,status,active:new Map(),account:{info:async()=>({granted:[manage]}),check:async()=>({profile:{id:'a',name:'Maker'},token:'mock'})},
+ const deps={checkTikTok(){},save,get,all,metadata,status,active:new Map(),account:{info:async()=>({granted:[manage]}),check:async()=>({profile:{id:'a',name:'Maker'},token:'mock'})},
  file:async()=>({key:'key',c,info:media,bytes:Buffer.alloc(10),hash:'hash'}),run:j=>sent.push(j)};
  function start(){return createPlanner(deps)}
  const planner=start();
@@ -104,6 +104,23 @@ test('Gelijktijdige controles versturen een inboxopdracht hoogstens eenmaal',asy
  clock+=200;
  await Promise.all([f.planner.tick(),f.planner.tick()]);await f.start().tick();
  assert.equal(f.sent.length,1);
+});
+test('TikTok rechecks the reviewed export before confirmation and again at delivery',async t=>{
+ t.mock.method(Date,'now',()=>clock);
+ let clock=Date.parse('2027-01-10T18:00Z'),hold=false;
+ const f=fixture();
+ f.deps.checkTikTok=()=>{if(hold)throw Object.assign(Error('hold'),{safe:'Nieuwe waarschuwing'})};
+ const planner=f.start(),b={id:'video',p:'tiktok',d:draft(),key:'key',version:0,locks:{}};
+ Object.assign(b,await planner.action('planSave',b));
+ const check=await planner.action('planReview',b);
+ hold=true;
+ await assert.rejects(planner.action('planConfirm',{...b,...check,confirm:true}),/hold/);
+ assert.equal(f.all('submission').length,0);
+ hold=false;
+ await planner.action('planConfirm',{...b,...await planner.action('planReview',b),confirm:true});
+ const j=f.all('submission')[0];j.at=clock+100;f.save('submission',j);
+ clock+=200;hold=true;await planner.tick();
+ assert.equal(f.sent.length,0);assert.match(f.all('submission')[0].status,/Nieuwe waarschuwing/);
 });
 test('Na een onderbroken controlelus vereist een gemist inboxmoment nieuwe goedkeuring',async t=>{
  t.mock.method(Date,'now',()=>clock);
@@ -161,8 +178,11 @@ for(const edit of [false,true])test(edit?'Herstelde concepttekst geeft een gewij
  fs.mkdirSync(path.join(DATA,'exports'),{recursive:true});
  fs.writeFileSync(path.join(DATA,'exports','test.mp4'),'fixture');
  const f=fixture(),steps=[];
+ f.save('clip',{...f.get('video','clip'),start:0,end:20,captions:[],sourceId:'src'});
+ f.save('source',{id:'src',name:'Test',platform:'Local'});
  let remote,youtubeDraft;
  app.use(express.json());
+ require('../lib/preflight').register(app,{...f.deps,DATA,media:{probe:async()=>({...media,audio:true})},overlay:{inspect:async()=>[]}});
  register(app,{...f.deps,port:0,DATA,probe:async()=>media,
   call:async(url,o)=>{
    if(url.includes('uploadType')){
@@ -197,6 +217,16 @@ for(const edit of [false,true])test(edit?'Herstelde concepttekst geeft een gewij
   const b={key,p,version:0,d:{...draft(),mode:p==='youtube'?'later':'now'}};
   Object.assign(b,await send('planSave',b));
   if(p==='youtube')youtubeDraft=b;
+  else{
+   await assert.rejects(send('planReview',b),/Controleer eerst/);
+   const endpoint=origin+'/api/preflight/video';
+   const report=(await (await fetch(endpoint)).json()).reports.tiktok;
+   const items=report.checks.map(q=>({id:q.id,state:'checked',note:'Test',start:null,end:null,
+    ...(q.id==='feed'?{platformCheck:'unavailable'}:{}),...(q.id==='contribution'?{basis:'own'}:{}),...(q.id==='disclosure'?{disclosure:{music:'no',media:'no',label:'no'}}:{})}));
+   const verify=await fetch(endpoint,{method:'POST',headers:{origin,'Content-Type':'application/json'},
+    body:JSON.stringify({platform:p,key:report.key,previousId:null,items})});
+   const saved=await verify.json();assert.ok(verify.ok,saved.error);assert.equal(saved.tiktokHold,'');
+  }
   const {ticket}=await send('planReview',b);
   assert.equal((await send('planSave',b)).version,b.version);
   await send('planConfirm',{...b,ticket,confirm:true});

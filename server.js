@@ -397,13 +397,20 @@ async function repairSpeech(job,source,clip,signal,warnings){
   // Check a separate transcription without trimming the recorded reaction.
   const model=await loadTranscriber(job);
   const {chunks}=await speechPass(model,samples,{language:'en',task:'transcribe',return_timestamps:true,no_repeat_ngram_size:3,num_beams:3},signal);
+  let verified;
   if(clip.reviewVersion===4){
-   return await require('./lib/caption-repair').checkSpeech(clip,chunks,samples,signal,async()=>{
+   verified=await require('./lib/caption-repair').checkSpeech(clip,chunks,samples,signal,async()=>{
     const extra=await media.run(['-ss',String(clip.start-.43),'-i',source.file,'-t',String(clip.end-clip.start+.61),'-vn','-ar','16000','-ac','1','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
     return (await speechPass(model,media.audioFeatures(extra.data).samples,{language:'en',task:'transcribe',return_timestamps:true,no_repeat_ngram_size:3,num_beams:3},signal)).chunks;
    });
+  }else{
+   verified=await require('./lib/caption-repair').repair(clip.captions,chunks,samples,clip.start,signal);
   }
-  return await require('./lib/caption-repair').repair(clip.captions,chunks,samples,clip.start,signal);
+  // The source comparison must succeed first. Synchronising a saved edit
+  // is a separate operation and must never regenerate its transcript.
+  if(!verified||!job||clip.segments?.length||clip.locks?.captions||clip.captionFlow!=='focus'||
+   clip.sensitive||clip.privacyReview||clip.translated)return verified;
+  return require('./lib/selected-speech').recover(verified,samples,clip.start,signal);
  }catch(error){
   signal.throwIfAborted();
   if(error.code==='CLIPVERSE_STORAGE')throw error;
@@ -906,7 +913,9 @@ async function syncWords(captions,source,start,end,signal,warnings,refine,candid
    require('./lib/speech-names').match(rows,source.title,samples,at,abort,alignment.alignAutomaticStory)
    :automatic?alignment.alignAutomatic:undefined;
   const timed=await onset.clock({captions,start,origin,samples:media.audioFeatures(data).samples,signal,align});
-  const result=automatic?require('./lib/quiet-fragments').mark(timed.rows,timed.samples,timed.start):timed.rows;
+  const measured=automatic&&!candidate.fastLive&&!candidate.monitorId&&!candidate.sensitive&&!candidate.privacyReview?
+   await require('./lib/selected-speech').recover(timed.rows,timed.samples,timed.start,signal):timed.rows;
+  const result=automatic?require('./lib/quiet-fragments').mark(measured,timed.samples,timed.start):timed.rows;
   if(result.some(c=>c.sourceSpelling))warnings.push('Naam gespeld volgens de brontitel en op spraak getimed. Controleer de spelling.');
   if(result.some(c=>c.spokenRepeat))warnings.push('Een herhaalde zin is herkend in de audio. Controleer de extra ondertitel.');
   if(result.some(c=>c.timing==='estimated'||c.words?.some(w=>w.estimated)))warnings.push('Niet alle woorden konden aan de audio worden gekoppeld. Controleer de geschatte tijden.');

@@ -108,6 +108,24 @@ test('a map with a changing HUD may keep an existing split but cannot create a n
  assert.equal(measured(map,false),undefined);
 });
 
+test('a short lean can still use the measured corner of a fixed map with active HUD',async t=>{
+ const map=fixture();
+ for(const [i,{motion,faces}] of map.samples.entries()){
+  motion.fill(0,4);
+  motion[14]=.06;
+  faces[0].y=i>=frames-2?.85:.82;
+ }
+ t.mock.method(faces,'track',async (...args)=>{
+  args[9](map.samples,map.data,width,height);
+  return map.samples;
+ });
+ const frame=await framingFor('local',{width:1280,height:720},auto);
+ assert.equal(frame.layout,'camera');
+ assert.deepEqual(frame.camera,measured(map,false).camera);
+ map.data.fill(0);
+ assert.equal((await framingFor('local',{width:1280,height:720},auto)).layout,'blur');
+});
+
 test('camera recovery is disabled for manual edits, privacy checks and protected layouts',()=>{
  assert.equal(canMeasure(auto,ratio),true);
  for(const change of [

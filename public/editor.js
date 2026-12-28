@@ -2542,7 +2542,7 @@ document.addEventListener('keydown',event=>{
  const key=event.key.toLowerCase(),modifier=event.ctrlKey||event.metaKey;
  const action=modifier&&key==='z'?()=>restoreHistory(event.shiftKey?'redo':'undo'):
  modifier&&key==='y'?()=>restoreHistory('redo'):modifier?null:
- key===' '&&!event.target.closest('button')?togglePlayback:key==='arrowleft'?()=>step(-1):key==='arrowright'?()=>step(1):
+ key===' '&&!event.target.closest('button,summary,a[href]')?togglePlayback:key==='arrowleft'?()=>step(-1):key==='arrowright'?()=>step(1):
  key==='s'?splitEdit:key==='delete'?removeEdit:null;
  if(action){event.preventDefault();action();}
 });

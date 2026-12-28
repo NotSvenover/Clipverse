@@ -76,6 +76,18 @@
   panel.setAttribute('role','group');panel.setAttribute('aria-label',text);
   settings.append(panel);panels.set(key,panel);
  }
+ // Keep all buttons tabbable. Arrow navigation must not step the video.
+ tabs.addEventListener('keydown',event=>{
+  if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+  const buttons=[...tabs.children],i=buttons.indexOf(event.target);
+  if(i<0)return;
+  const index={Home:0,End:buttons.length-1,ArrowLeft:i-1,ArrowUp:i-1,ArrowRight:i+1,ArrowDown:i+1}[event.key];
+  if(!Number.isInteger(index))return;
+  event.preventDefault();
+  const button=buttons[(index+buttons.length)%buttons.length];
+  select(button.dataset.tool);
+  button.focus();
+ });
  function group(key,...rows){
   const panel=panels.get(key);
   for(const row of rows){

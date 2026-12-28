@@ -49,7 +49,7 @@ function trackRestriction(before,next,source=before,clockChanged=false){
   return 'Deze wijziging wist de beschermde volgpunten. Ontgrendel eerst de camera bij Versies.';
 }
 const elements={all:'Hele montage',title:'Titel',captions:'Ondertiteling',camera:'Camera',gameplay:'Gameplay',
- layout:'Beeldindeling',timeline:'Tijdlijn',audio:'Geluid',inserts:'Tussenbeelden en effecten',output:'Uitvoer'};
+ layout:'Beeldindeling',timeline:'Tijdlijn',audio:'Geluid',inserts:'Tussenbeelden en effecten',output:'Uitvoer',review:'Beoordeling'};
 if(typeof module==='object'){module.exports={groups,elements,isProtected,trackRestriction,switchesFrame};return}
 const editor=window.cvEditor,history=window.cvVersionEditor;
 const kinds={automatic:'Eerste automatische montage',original:'Eerste montage',legacy:'Oudste beschikbare montage',
@@ -93,7 +93,7 @@ document.body.append(dialog);
 const by=id=>dialog.querySelector('#version'+id);
 const choice=by('Choice'),part=by('Part'),name=by('Name'),seek=by('Seek'),message=by('Message');
 for(const [key,label] of Object.entries(elements))part.add(new Option(label,key));
-let entry,page,preview,serial=0;
+let entry,page,preview,returnFocus,serial=0;
 const url=()=>'/api/clips/'+entry.id+'/versions';
 const active=()=>dialog.open&&entry===history.entry();
 const locked=()=>Boolean(entry?.doc?.locks?.[part.value]);
@@ -106,12 +106,24 @@ function status(current){
 window.cvVersions={status,isProtected,trackRestriction};
 status(history.entry());
 function busy(value){
+ // Disabling a focused control moves focus to the document in WebView2.
+ // Keep it across chained loads, but respect Tab to Close and Escape.
+ if(value&&dialog.contains(document.activeElement)&&document.activeElement!==by('Close'))
+  returnFocus=document.activeElement;
+ dialog.setAttribute('aria-busy',String(value));
  for(const field of dialog.querySelectorAll('button:not(#versionClose),select,input'))field.disabled=value;
- if(!value)by('Restore').disabled=!canRestore();
+ if(!value){
+  by('Restore').disabled=!canRestore();
+  if(returnFocus&&active()&&document.activeElement===document.body){
+   const target=returnFocus.disabled||returnFocus.hidden?part:returnFocus;
+   target.focus({preventScroll:true});
+  }
+  returnFocus=null;
+ }
 }
 function controls(){
  const key=part.value,lock=by('Lock'),regenerate=by('Regenerate');
- lock.hidden=key==='all';
+ lock.hidden=key==='all'||key==='review';
  lock.textContent=locked()?'Ontgrendelen':'Beschermen';
  lock.setAttribute('aria-pressed',String(locked()));
  lock.title='Bescherm tegen automatische aanpassingen. Handmatig bewerken blijft mogelijk.';
@@ -119,7 +131,7 @@ function controls(){
  regenerate.textContent=key==='title'?'Titeladvies bekijken':'Ondertiteling vernieuwen';
  regenerate.disabled=locked();
  const names=Object.keys(elements).filter(k=>entry.doc.locks?.[k]).map(k=>elements[k]);
- by('Locks').textContent=names.length?'Beschermd tegen automatisch aanpassen · '+names.join(', '):
+ by('Locks').textContent=key==='review'?'Alleen jouw keuze bij Review verandert. De beelden en het geluid blijven gelijk.':names.length?'Beschermd tegen automatisch aanpassen · '+names.join(', '):
   'Kies een onderdeel om het te beschermen tegen automatisch aanpassen.';
  by('Restore').textContent=key==='all'?'Hele versie herstellen':'Alleen '+elements[key].toLowerCase()+' herstellen';
 }
@@ -137,6 +149,7 @@ function choices(keep){
  name.value=page.versions.find(row=>row.revision===page.revision)?.label||'';
 }
 function summary(doc){
+ if(part.value==='review')return 'Review · '+({approved:'Goedgekeurd',rejected:'Afgewezen'}[doc.review]||'Nog beoordelen');
  const seconds=doc.segments.reduce((sum,p)=>sum+p.end-p.start,0)/(doc.speed||1);
  const title=doc.hookEnabled&&doc.hook?'“'+doc.hook+'”':'Zonder titel';
  return seconds.toFixed(2).replace('.',',')+' s · '+doc.captions.length+(doc.captions.length===1?' tekstregel':' tekstregels')+' · '+title;
@@ -259,5 +272,5 @@ for(const event of ['seeked','loadeddata'])editor.video.addEventListener(event,f
 window.addEventListener('cv-layer-frame',frame);
 by('Close').onclick=()=>dialog.close();
 dialog.addEventListener('keydown',event=>event.stopPropagation());
-dialog.addEventListener('close',()=>{serial++;preview=null});
+dialog.addEventListener('close',()=>{serial++;preview=returnFocus=null});
 })();

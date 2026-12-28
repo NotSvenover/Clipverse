@@ -91,7 +91,7 @@ test('the version dialog still compares a restricted change and only sends a per
  const nodes={},writes=[];
  const field=id=>nodes[id]??={value:'',add(){},setAttribute(){},addEventListener(){},
   getContext:()=>({clearRect(){},fillText(){}}),replaceChildren(option){this.value=option?.value||''}};
- const dialog={querySelector:id=>field(id.slice(8)),querySelectorAll:()=>Object.values(nodes),
+ const dialog={contains:node=>Object.values(nodes).includes(node),querySelector:id=>field(id.slice(8)),querySelectorAll:()=>Object.values(nodes),
   setAttribute(){},addEventListener(){},showModal(){this.open=true},close(){this.open=false}};
  const button=field('Open'),entry={id:'one',revision:3,doc:{...tracked,captions:[],segments:[{start:1,end:3}]}};
  const document={body:{append(){}},getElementById:()=>({after(){}}),createElement:type=>type==='button'?button:dialog};

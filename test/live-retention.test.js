@@ -31,8 +31,28 @@ function fixture(t){
   fs.writeFileSync(path.join(dir,file),'sample');
   return [file,10*i,10*(i+1)];
  });
- return {dir,load,get,source,parts,names};
+ return {dir,load,get,source,parts,names,save,DATA};
 }
+
+test('only closed, unused live files inside the application can leave the bin',t=>{
+ const {load,dir,parts,source,save,DATA}=fixture(t),service=load();
+ const a=source('one',20,30);
+ a.liveWindow.monitorId='channel';
+ a.file=path.join(DATA,'uploads','one.mp4');
+ const monitor=state=>save('monitor',{id:'channel',status:'stopped',enabled:false,...state});
+ const eligible=()=>service.canDiscard(a);
+ assert.equal(eligible(),false);
+ monitor({enabled:true});assert.equal(eligible(),false);
+ monitor({status:'reconnecting'});assert.equal(eligible(),false);
+ monitor({});assert.equal(eligible(),true);
+ for(const change of [{temporary:true},{protected:true},{favorite:true},{file:path.join(dir,'one.mp4')}]){
+  assert.equal(service.canDiscard({...a,...change}),false);
+ }
+ const timeline=service.session(dir,0);
+ timeline.pin(a,parts(5));assert.equal(eligible(),false);
+ timeline.close();assert.equal(eligible(),true);
+ save('live-review',{id:'keep',sourceId:a.id});assert.equal(eligible(),false);
+});
 
 test('Delayed detection, overlap, restart and cleanup preserve other live owners',t=>{
  const {load,dir,parts,source,names}=fixture(t);

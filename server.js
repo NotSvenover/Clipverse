@@ -2628,7 +2628,12 @@ app.post('/api/mine/purge',(req,res)=>{
  const projects=source?all('clip'):[],children=projects.filter(c=>c.sourceId===id);
  if(JSON.stringify(expected)!==JSON.stringify(children.map(c=>c.id+'@'+c.revision).sort()))
   return res.status(409).json({error:'Montages gewijzigd. Vernieuw de pagina.'});
- if(source&&(source.liveWindow||source.temporary||proxies.has(id)||all('job').some(j=>j.sourceId===id&&['running','queued','waiting'].includes(j.status))))
+ if(source?.liveWindow){
+  const monitorId=source.liveWindow.monitorId;
+  if(children.length||monitors.has(monitorId)||activeLiveRecords.has(monitorId)||!liveRetention.canDiscard(source))
+   return res.status(409).json({error:'Bewaar deze liveopname zolang de stream, een clip of een terugkijkmoment die gebruikt.'});
+ }
+ if(source&&(source.temporary||proxies.has(id)||all('job').some(j=>j.sourceId===id&&['running','queued','waiting'].includes(j.status))))
   return res.status(409).json({error:'Wacht tot de bronverwerking klaar is.'});
  if(source&&(versions.usesSource(id)||projects.some(c=>c.sourceId!==id&&require('./lib/layers').usesSource(c,id))))
   return res.status(409).json({error:'Een andere montage of eerdere versie gebruikt deze opname als tussenbeeld. Bewaar de opname om die versie te kunnen herstellen.'});

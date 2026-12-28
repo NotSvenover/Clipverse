@@ -501,7 +501,8 @@ async function analyze(job,source,options,signal){
   const checkpoint=analysisRecovery.checkpoint(job.checkpoint,source.media.duration,stride);
   analysisRecovery.matchSource(job,source);
   if(resuming)await recoverAnalysis(job,source,signal);
-  const limit=options.selection==='auto'&&options.preset==='viral-streamer'?10:options.limits[options.selection]??Infinity;
+  const episode=require('./lib/episode'),episodes=!job.comedyBatch&&episode.automatic(options,source);
+  const limit=episode.limit(options,source,episodes);
   const transcript=[],warnings=[];
   const strict=options.preset==='viral-streamer'&&options.selection==='auto'&&options.asr&&options.language!=='nl'&&source.media.audio&&!job.comedyBatch&&!source.radar&&(options.humorOnly||['auto','story','compact',''].includes(options.range));
   // The explicit comedy batch has its own preselected caption index.
@@ -773,7 +774,7 @@ async function analyze(job,source,options,signal){
        })):[];
       const audience=sourceSignals?.audience?.filter(a=>a.time>=offset&&a.time<offset+length).map(a=>({...a,time:a.time-offset}))||[];
       const arcs=options.language==='nl'?[]:narrative.scan(usable,length,{motion:visuals,audience,laughs:laughs||[],offset,levels,trace,
-       sequenceRows:reviewSequence?segments:undefined,reactions:sound?.length?{sound,frames:frames.data,voices:reviewVoices,semantics}:undefined,
+       episodes,sequenceRows:reviewSequence?segments:undefined,reactions:sound?.length?{sound,frames:frames.data,voices:reviewVoices,semantics}:undefined,
        openEnd:source.liveWindow?!source.liveWindow.final:offset+length<source.media.duration});
       const extra=(options.storyMix?require('./lib/interest').detect(usable,length,{motion:visuals,audience,trace}):[])
        .concat(!source.liveWindow&&!anchor&&options.asr&&options.selection==='auto'&&options.language!=='nl'&&options.range==='story'?
@@ -847,7 +848,11 @@ async function analyze(job,source,options,signal){
      if(long&&!source.liveWindow&&Number.isFinite(limit)){
       // Preserve the best distinct candidates across windows before spending time on exports.
       const best=[];
-      const combined=narrative.preferComplete([...(checkpoint.best||[]),...candidates],sourceTrace);
+      // A higher-scored fragment that cannot survive the viewer check must
+      // not evict an independently understandable story from this window.
+      const incoming=episodes&&options.language!=='nl'?
+       sourceTrace.retain(candidates,candidates.map(require('./lib/viewer-check').qualify).filter(Boolean),'viewer_context'):candidates;
+      const combined=narrative.preferComplete([...(checkpoint.best||[]),...incoming],sourceTrace);
       for(const pick of combined.sort((a,b)=>b.score-a.score)){
        if(best.length>=limit+30){sourceTrace.mark(pick,'deferred','checkpoint_limit');continue;}
        if(conflict(job,pick)){sourceTrace.reject(pick,'interruption');continue;}

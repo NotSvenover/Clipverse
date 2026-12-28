@@ -365,6 +365,13 @@ test('reconciliation requires the same broadcast, unambiguous cuts, clock agreem
  const report=(await app.api('/compare',{sourceId:vod.id,clipId:clip.id})).value;
  assert.ok(report.eligible);
  assert.equal((await app.api('/copy',{id:report.id})).code,400);
+ // Muting discovered after a successful comparison invalidates that copy
+ // permission, while leaving the source draft and the past comparison intact.
+ app.save('source',{...vod,radar:{...vod.radar,muted:[{start:460,end:466}]}});
+ const blocked=await app.api('/copy',{id:report.id,confirmed:true});
+ assert.equal(blocked.code,400);assert.match(blocked.value.error,/gedempt/);
+ assert.equal(app.all('clip').length,1);
+ app.save('source',vod);
  const copy=await app.api('/copy',{id:report.id,confirmed:true});
  assert.equal(copy.code,201);
  const draft=app.get(copy.value.id,'clip');

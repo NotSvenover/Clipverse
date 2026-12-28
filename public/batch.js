@@ -179,7 +179,7 @@
   const at=review?extra.liveAt:live,other=review?extra.sourceAt:target;
   const video=(name,id,from)=>'<div>'+name+' · '+decimal(from)+' s<video controls playsinline preload="metadata" aria-label="'+name+'" src="/api/sources/'+encodeURIComponent(id)+'/video#t='+Number(from)+'"></video></div>';
   const evidence=r.evidence.map(k=>({image:'beeld',sound:'geluid',dialogue:'gesprek'})[k]).join(', ');
-  const hint=review?
+  const hint=r.muted?'<p role="status">Het geluid is hier mogelijk gedempt. Controleer de oorspronkelijke opname.</p>':review?
    '<p data-archive-hint role="status"><b>Bekijk dit punt in beide opnames.</b> In de hele uitzending ligt het rond '+clock(extra.archiveAt)+'. '+
    (Math.abs(extra.residual)<.01?'Het tijdstip komt overeen met de opnameklok.':
     'Dat is '+decimal(Math.abs(extra.residual))+' s '+(extra.residual<0?'eerder':'later')+' dan de opnameklok aangaf.')+'</p>':

@@ -1,6 +1,6 @@
 # Lokale AV1-beeldanalyse op Windows
 
-De offline beeldanalyse kan op Windows x64 een bestaande, gecontroleerde FFmpeg-uitgave met de CPU-decoder libdav1d gebruiken. Clipverse installeert, verplaatst en downloadt hiervoor niets. De controle gebeurt bij de analyse op één beeld per seconde en bij de twee gerichte beeldcontroles voor een mogelijke staande opname binnen een breed beeld.
+De offline beeldanalyse kan op Windows x64 een bestaande, gecontroleerde FFmpeg-uitgave gebruiken met libdav1d en op geschikte systemen de NVIDIA-videodecoder. Clipverse installeert, verplaatst en downloadt hiervoor niets. De controle gebeurt bij de analyse op één beeld per seconde en bij de twee gerichte beeldcontroles voor een mogelijke staande opname binnen een breed beeld.
 
 ## Instellingen
 
@@ -8,6 +8,7 @@ De offline beeldanalyse kan op Windows x64 een bestaande, gecontroleerde FFmpeg-
 |---|---|
 | Geen instelling | Controleert alleen het bekende bestand `%LOCALAPPDATA%\Medal\recorder-2651.4580.1\ffmpeg7.exe` tijdens analyse. Geen mapscan of zoekactie op PATH. |
 | `CLIPVERSE_AV1_FFMPEG` | Een absoluut lokaal pad naar dezelfde goedgekeurde binary, ook buiten de oorspronkelijke map. De bestandsnaam mag verschillen. Een ongeldige keuze schakelt de versnelling uit. |
+| `CLIPVERSE_NVDEC=0` of `CLIPVERSE_CPU_ONLY=1` | Slaat de NVIDIA-decoder over. De CPU-route blijft beschikbaar. |
 | `CLIPVERSE_AV1=0` | Gebruikt altijd de meegeleverde FFmpeg. Heeft voorrang op het expliciete pad. |
 
 De opties horen bij het proces. Projectbestanden, bronnamen en HTTP-verzoeken kunnen geen uitvoerbaar bestand of toegestane hash opgeven. Een installatie van Medal is niet vereist. Als er geen passend bestand is, blijft de gewone analyse werken.
@@ -19,6 +20,10 @@ De ingebouwde FFmpeg bepaalt welk echt videospoor is gekozen. De snellere route 
 De analyse op één beeld per seconde begint altijd op een gehele seconde. Bij de twee gerichte controles kan het begin tussen twee seconden liggen. De eerste controle leest maximaal 60 seconden met vier beelden per seconde voor de gezichten en randen. De tweede leest alleen de benodigde grijsbeelden van 192 × 108 op de oorspronkelijke beeldklok, met maximaal 48 MiB aan pixels. Beide gebruiken hun eigen tijdinstellingen en dezelfde filters als de normale decoder.
 
 De app controleert grootte, regulier bestand, werkelijk pad, SHA-256 en bestandsidentiteit vóór iedere versnelde uitvoering. Na een update die het bestand wijzigt, blijft de ingebouwde tool actief totdat een nieuwe versie afzonderlijk is goedgekeurd. De toegestane hash staat uitsluitend in [media-av1.js](../lib/media-av1.js). De opdracht behoudt de oorspronkelijke CPU-instelling, invoerrestricties, tijdelijke bestanden en voortgang. De helper draait zonder zichtbaar venster met een beperkt omgevingsblok.
+
+Voor de gecombineerde beeldanalyse van 3840 × 2160 bij maximaal 60 fps kan de studio eerst de NVIDIA-decoder proberen. Dit gebeurt alleen voor vensters van 10 tot 600 seconden. De studio verwerkt maximaal één zo’n venster tegelijk via de videokaart. Tijdens een actieve monitor of in de eco- of gamemodus start geen nieuwe hardwareanalyse. De schakelaar voor MiniLM regelt uitsluitend tekstanalyse.
+
+De decoder kiest eerst één beeld per seconde op de videokaart. Alleen de gekozen beelden gaan naar het werkgeheugen voor dezelfde schaal- en kleurconversie als op de CPU. Bij een mislukte start of onvolledige uitvoer wordt het tijdelijke grijsbestand opgeruimd en de lokale FFmpeg opnieuw gecontroleerd voor libdav1d. Na een fout bij de uitvoering van de hardwaredecoder blijft de CPU actief tot de volgende start van de studio. De gemeten tijd voor deze stap zegt niets over de duur van transcriptie en export.
 
 Als libdav1d faalt of de beeldstroom een afwijkend aantal bytes oplevert, probeert de analyse de ingebouwde decoder één keer. De analyse op één beeld per seconde ruimt eerst haar eventuele tijdelijke grijsbestand op. Bij stoppen of een opslagfout volgt geen nieuwe poging. Livebeelden, geluid, scènes op vijf beelden per seconde, browserkopieën, downloads en exports behouden hun eigen decoderpad.
 

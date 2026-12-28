@@ -60,7 +60,7 @@ function removeScratch(parent,dir){
  return fsp.rm(target,{recursive:true,force:true});
 }
 
-media.configure({mode:()=>workSettings().mode,threads:()=>workSettings().mode==='eco'?Math.min(2,settings.cpuThreads):settings.cpuThreads,check:disk.check});
+media.configure({mode:()=>workSettings().mode,analysisMode:()=>monitors.size?'eco':workSettings().mode,threads:()=>workSettings().mode==='eco'?Math.min(2,settings.cpuThreads):settings.cpuThreads,check:disk.check});
 faces.configure(()=>workSettings().cpuThreads);
 const newest=(a,b)=>String(b.created||'').localeCompare(String(a.created||'')) || String(b.id).localeCompare(String(a.id));
 const {presets,presetSettings}=require('./lib/short-presets');

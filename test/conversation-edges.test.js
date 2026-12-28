@@ -195,3 +195,73 @@ test('a split naming question retains the attempted name only with measured, sam
   assert.equal(preceding(trial,1,false),undefined,String(change));
  }
 });
+
+function choiceRows(){
+ return [line(0,'Your turn.'),line(2,"I'll choose a door."),line(4,'What does it say?'),line(6,'Trade a ticket.'),
+  line(8,'Who will you choose?'),line(10,'I am thinking.'),line(12,'Give me a second.'),
+  line(14,'Pick that camera.',1),line(17,'Wait a minute.',.6),line(18,'That camera?',.75),
+  line(19,'You wanted the camera, right?',1.6),line(21,'Why would you do that?',2),line(24,'Next round!')];
+}
+test('a later echo plus a distinct preference can resolve a named decision without an earlier spelling',()=>{
+ const rows=choiceRows(),snapshot=structuredClone(rows);
+ const [p]=scan(rows,28,{sequenceRows:rows,offset:16});
+ assert.ok(p); assert.equal(p.peak,14);
+ assert.equal(p.narrative.beats.find(x=>x.role==='decision').start,30);
+ assert.ok(p.narrative.warnings.some(w=>w.includes('later herhaald')));
+ assert.ok(p.end>=23&&p.end<=24);
+ assert.deepEqual(rows,snapshot);
+ assert.ok(!scan(rows,28).some(p=>p.peak===14));
+});
+test('a question alone, a chant, guessed or blocked words and contradictory objects cannot confirm a choice',()=>{
+ for(const edit of [
+  a=>a[9]=line(18,'That camera!',.75),a=>a[10]=line(19,'That camera?'),
+  a=>a[9]=line(18,'That backpack?',.75),a=>a[8]=line(17,'No, not that.',.6),
+  a=>a[10]=line(19,'You wanted the jacket, right?'),a=>a[7].manual=true,
+  a=>a[8].chapterEnd=true,a=>a[9].words[1].estimated=true,a=>a[10].privacyReview=true,
+  a=>a[8].sparse=true,a=>a[8].start=14.9,a=>a[7]=line(14,'Choose that thing.',1),
+  a=>a[7]=line(14,'Take that camera?',1),a=>a[8]=line(17.6,'Wait.',.3)
+ ]){
+  const rows=choiceRows();edit(rows);
+  const proof=index(rows,()=>false);
+  assert.ok(!proof.confirmedChoice(rows,7,11),String(edit));
+ }
+ const short=choiceRows(),hidden=short.slice();hidden.splice(8,0,line(16,'Next player!',.65));
+ assert.ok(!index(hidden,()=>false).confirmedChoice(short,7,11));
+});
+function handoff(){
+ return [line(0,'Going for a free turn?',1),line(1.1,'Good luck!',.6),line(2,'Make it a surprise.',1),
+  line(5,'You chose a box.'),line(7,'A camera.',1),line(8,'No camera in there!',1),
+  line(10,'I lost mine.',1),line(12,'Let me get this one.',1),line(13,'Yeah, man.',.6),
+  line(14.8,'Good work.',1),line(16,'Next round.')];
+}
+test('retain a linked attempt and a short answer without consuming the next turn',()=>{
+ const rows=handoff(),levels=Array(20).fill(.08);
+ const [p]=scan(rows,20,{sequenceRows:rows,levels});
+ assert.equal(p.start,0);
+ assert.equal(p.end,14.8);
+ assert.ok(p.narrative.beats.some(b=>b.role==='audio-gap'));
+ assert.ok(p.narrative.warnings.some(w=>w.includes('antwoord')));
+ const [quiet]=scan(rows,20,{sequenceRows:rows});
+ assert.ok(quiet.end>=13.6&&quiet.end<14.8);
+ assert.ok(!quiet.narrative.beats.some(b=>b.role==='audio-gap'));
+});
+test('a filler, unrelated dialogue and an omitted boundary never extend the attempt or reply',()=>{
+ const original=handoff(),edges=index(original,()=>false);
+ assert.equal(edges.strategy(original,2),0);
+ assert.ok(edges.acknowledgement(original,8));
+ for(const update of [a=>a[8].blocked=true,a=>a[8].manual=true,a=>a[7].speaker=a[8].speaker=3,
+  a=>a[8]=line(13,'Yeah, a new topic.',.6),a=>a[8]=line(13,'Yeah, man?',.6),
+  a=>a[7]=line(12,'I need it.',1),a=>a[8]=line(13.75,'No, man.',.6)]){
+  const rows=handoff();update(rows);
+  assert.ok(!index(rows,()=>false).acknowledgement(rows,8));
+ }
+ const blocked=handoff();blocked[1].chapterStart=true;
+ assert.equal(index(blocked,()=>false).strategy(blocked,2),undefined);
+});
+test('unlisted source speech caps the padding after a brief acknowledgement',()=>{
+ const rows=handoff(),source=rows.slice();
+ source.splice(9,0,{...line(13.71,'Do not include this.',.45),privacyReview:true});
+ const [p]=scan(rows,20,{sequenceRows:source,levels:Array(20).fill(.07)});
+ assert.equal(p.end,13.71);
+ assert.ok(!p.narrative.beats.some(b=>b.role==='audio-gap'));
+});

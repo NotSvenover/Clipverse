@@ -840,6 +840,10 @@ async function analyze(job,source,options,signal){
       event(job,'Contextcontrole',scoped.filter(c=>c.contextAdded).length+' keer de aanleiding teruggehaald. '+(candidates.length-scoped.length)+' onduidelijke of oudere momenten overgeslagen.');
       candidates.splice(0,candidates.length,...sourceTrace.retain(candidates,scoped,'missing_context'));
      }
+     if(episodes&&options.language!=='nl'){
+      const reviewed=candidates.map(require('./lib/exchange').review).filter(Boolean);
+      candidates.splice(0,candidates.length,...sourceTrace.retain(candidates,reviewed,'unresolved_reaction','context'));
+     }
      // Keep the entire selection context, but commit a trailing Whisper
      // window only after it has seen the continuation in the next block.
      const chunk=segments.filter(s=>s.end<=transcriptUntil+1e-6).map(shifted).filter(segment=>segment.start>=checkpoint.transcriptEnd-1e-6);

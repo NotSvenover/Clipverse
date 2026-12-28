@@ -7,6 +7,7 @@
   interruption:'Onderbreking in de bron',already_used:'Dit moment is eerder gebruikt',broken_scene:'De scène wordt onderbroken',
   checkpoint_limit:'De beste voorstellen van dit blok zijn bewaard',window_rank:'Een ander voorstel in dit blok won',
   duplicate:'Hetzelfde moment komt al voor',repeated_phrase:'Dezelfde uitroep kwam al voor',live_rank:'Een ander livemoment kreeg voorrang',
+  unresolved_reaction:'Aanleiding of antwoord ontbreekt bij de reactie',
   viewer_context:'Extra context nodig voor de kijker',rank_cutoff:'Viel buiten het gekozen aantal',shortlisted:'Door naar de volgende ronde',
   missing_turn:'De omslag ontbreekt',missing_response:'Geen volledige reactie gevonden',missing_decision:'De keuze of uitkomst ontbreekt',
   missing_context:'De aanloop is onduidelijk',cliffhanger:'Antwoord of reactie ontbreekt nog',open_sentence:'Zin nog niet afgerond',

@@ -374,6 +374,7 @@
   if(!button)return;
   const d=button.dataset;
   if(dialog.contains(button)){
+   if(d.reviewSeek!==undefined)return;
    if(d.reviewFavorite&&playback){void favorite(playback,button);return;}
    if(d.reviewStep){moveInSeries(Number(d.reviewStep));return;}
    if(button.hasAttribute('data-library-close')&&playback)playback.restore=true;

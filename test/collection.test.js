@@ -170,3 +170,15 @@ test('review markers follow export time and disappear for ambiguous timelines',(
   assert.equal(reviewMarks({...c,...change}).length,0);
  }
 });
+test('review seeks keep the preview open, while its close action still works',()=>{
+ let clicked,closed=0;
+ const dialog={contains:()=>true,close:()=>closed++};
+ const ctx={window:{addEventListener(){}},$:()=>dialog,document:{body:{append(){}},addEventListener:(type,fn)=>{if(type==='click')clicked=fn;}}};
+ vm.runInNewContext(script('collection'),ctx);
+ const click=dataset=>clicked({target:{closest:()=>({dataset,hasAttribute:()=>false})}});
+ click({reviewSeek:'0'});
+ click({reviewSeek:'3.3'});
+ assert.equal(closed,0);
+ click({libraryClose:''});
+ assert.equal(closed,1);
+});

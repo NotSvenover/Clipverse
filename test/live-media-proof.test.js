@@ -155,8 +155,14 @@ async function worker(phase){
    assert.equal(requests.some(p=>/mirrorproof|overbudget/.test(p)),false);
    await stop(duplicate.id);await stop(large.id);
   }
-  await until(()=>monitor().status==='reconnecting'&&completed().some(j=>j.window.final)&&
-   (phase!=='resume'||completed().some(j=>!j.window.handoff&&j.window.final&&j.window.start>45)),'closed final window',65000);
+  // A discontinuity closes a window too. Reconnecting can overlap analysis
+  // of the remaining media, so stopping at the first final cancels the tail.
+  await until(()=>{
+   const current=monitor();
+   return current.status==='reconnecting'&&completed().some(({window:w})=>
+    w.final&&!w.handoff&&Math.abs(w.end-current.capturedSeconds)<.01&&
+    (phase!=='resume'||w.start>45));
+  },'closed final window at capture end',65000);
   await stop(mainId);
   await until(()=>monitor().status==='stopped'&&monitor().finishedAt,'closed monitor');
   assert.equal(rows('job').filter(j=>j.status!=='done').length,0);

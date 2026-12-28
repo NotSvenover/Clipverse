@@ -116,8 +116,12 @@
   if(!active(job))return {};
   const measured=Number.isFinite;
   const clock=job.analysisClock;
-  if(job.stage==='Video ophalen'&&measured(job.downloadProgress)){
-   return {percent:job.downloadProgress,label:'van dit downloaddeel'};
+  if(job.stage==='Video ophalen'&&(job.transfer||measured(job.downloadProgress))){
+   const sample=job.transfer,age=seconds(now,sample?.at);
+   const live=age!==null&&age<15&&sample.bytesPerSecond>0;
+   const eta=live&&age<sample.etaSeconds?sample.etaSeconds-age:null;
+   const label=sample?.part==='audio'?'van de audio':sample?.part==='video'?'van het beeld':'van dit downloaddeel';
+   return {percent:job.downloadProgress,label,eta,estimate:'dit downloaddeel',speed:live?sample.bytesPerSecond:null};
   }
   if(job.stage==='Video-editor'&&job.highlights>0){
    const count=job.clipIds?.length||0;
@@ -173,7 +177,7 @@
   return groups;
  }
  function metrics(job,time,now,stale){
-  const {percent,eta,estimate,label:text}=progress(job,now);
+  const {percent,eta,estimate,speed,label:text}=progress(job,now);
   const {elapsed,waiting,stage,last,quiet}=timing(job,now);
   const phase=bucket(job),clock=job.analysisClock;
   const info=[],notes=[];
@@ -194,9 +198,15 @@
    info.push(time(Math.floor((clock.workMs+current)/1000))+' gewerkt');
   }else if(Number.isFinite(elapsed)&&job.started)info.push(time(elapsed)+' sinds start');
   if(phase!=='running'&&job.checkpoint?.offset>0)info.push('Opgeslagen tot '+time(job.checkpoint.offset));
-  if(phase==='running'&&Number.isFinite(percent))info.push(Math.max(0,Math.min(100,Math.round(percent)))+'% '+text);
+  if(phase==='running'&&Number.isFinite(percent)){
+   const value=percent>99&&percent<100?99:Math.max(0,Math.min(100,Math.round(percent)));
+   info.push(value+'% '+text);
+  }
+  if(phase==='running'&&!stale&&speed>0&&!job.pauseRequested){
+   info.push(speed>=100000?(speed/1e6).toFixed(1).replace('.',',')+' MB/s':Math.max(1,Math.round(speed/1000))+' kB/s');
+  }
   if(phase==='running'&&!stale&&!quiet&&!job.pauseRequested&&Number.isFinite(eta)&&eta>0){
-   const rounded=clock?Math.ceil(eta/10)*10:eta;
+   const rounded=clock||speed?Math.ceil(eta/10)*10:eta;
    notes.push('Laatste schatting · nog circa '+time(rounded)+' voor '+estimate);
   }
   if(quiet)notes.push('Al '+time(last)+' geen nieuwe voortgang gemeld. Controleer de stappen.');

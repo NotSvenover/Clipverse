@@ -15,6 +15,7 @@ const {DatabaseSync}=require('node:sqlite');
 const intelligence=require('./lib/highlights');
 const media=require('./lib/media');
 const ingest=require('./lib/ingest');
+const {transferClock}=require('./lib/transfer-meter');
 const faces=require('./lib/faces');
 const {framingFor,checkRender}=require('./lib/short-video');
 const {durationOf,segmentsFor,studioOptions,withMontage}=require('./lib/editor');
@@ -1740,25 +1741,31 @@ function afterImport(job,source,signal){
 function startUrlJob(job,source){
  schedule(job,async signal=>{
   job.status='running';job.started=new Date().toISOString();
-  delete job.error;delete job.errorCode;delete job.downloadProgress;
+  delete job.error;delete job.errorCode;delete job.downloadProgress;delete job.transfer;
   save('job',job);
   if(source)return afterImport(job,source,signal);
   event(job,'Video-informatie','Bronmetadata opvragen.');
   const link=await ingest.resolveLink(job.url,signal);
   const shared=await transfers.join(ingest.videoKey(link),signal,(sharedSignal,send)=>acquireSource(link,sharedSignal,send),update=>{
    if(update.name)job.name=update.name;
-   const measured=Number.isFinite(update.progress);
-   if(measured)job.downloadProgress=update.progress;
-   else if(update.stage!==job.stage)delete job.downloadProgress;
+   if(update.transfer||update.stage!==job.stage){
+    if(Number.isFinite(update.progress))job.downloadProgress=update.progress;
+    else delete job.downloadProgress;
+    if(update.transfer)job.transfer=update.transfer;
+    else delete job.transfer;
+   }
    if(update.stage&&job.stage!==update.stage)event(job,update.stage,update.detail);
-   else if(measured)save('job',job);
+   else if(update.transfer){
+    job.updated=new Date(update.transfer.at).toISOString();
+    save('job',job);
+   }
   });
   signal.throwIfAborted();
   const item=get(shared.id,'source');
   if(!item||!fs.existsSync(item.file))throw Error('De opgehaalde bron is niet meer beschikbaar.');
   if(job.authorization&&!item.authorization){item.authorization=job.authorization;save('source',item)}
   job.sourceId=item.id;job.name=item.name;
-  delete job.downloadProgress;
+  delete job.downloadProgress;delete job.transfer;
   event(job,'Video beschikbaar',shared.reused?'Eerder geïmporteerde bron hergebruikt.':'Lokale video gereed.');
   await afterImport(job,item,signal);
  },false);
@@ -1790,7 +1797,11 @@ async function acquireSource(link,signal,send){
      // sent when switching from video to sound) must keep the stage intact.
      const downloading={name:meta.title,stage:'Video ophalen',detail:'Video wordt lokaal opgeslagen.'};
      send(downloading);
-     acquired=await ingest.download(meta,dir,signal,progress=>send({...downloading,progress}),disk.check);
+     const advance=transferClock();
+     acquired=await ingest.download(meta,dir,signal,(progress,sample)=>{
+      const step=advance(progress,sample);
+      if(step)send({...downloading,...step});
+     },disk.check);
     }catch(error){
      if(error.code!=='CLIPVERSE_STORAGE')throw error;
      send({stage:'Opslagpauze',detail:error.message});

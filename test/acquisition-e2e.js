@@ -52,7 +52,7 @@ async function run(){
  ingest.inspect=async url=>({meta:{...ingest.recognize(url),originalUrl:url,title:'same transfer',liveStatus:'video'},raw:{formats:[{format_id:'fixture'}]}});
  ingest.download=async(meta,dir,signal,progress)=>{
   starts++;signal.addEventListener('abort',()=>{stopped=true});
-  pulse=value=>progress(value);
+  pulse=(value,sample)=>progress(value,sample);
   await gate;
   signal.throwIfAborted();
   const copy=path.join(dir,'sample.mp4');await fs.copyFile(sample,copy);return copy;
@@ -69,7 +69,17 @@ async function run(){
  const initial=await job(first.id);
  assert.equal(initial.stage,'Video ophalen');
  assert.equal(initial.downloadProgress,0);
- pulse(22);
+ const moment=initial.updated;
+ await pause(12);
+ pulse(22,{key:'v',part:'video',bytes:2200,total:10000});
+ const moved=await job(first.id);
+ assert.ok(Date.parse(moved.updated)>Date.parse(moment));
+ assert.equal(moved.events.length,initial.events.length);
+ assert.equal(moved.transfer.part,'video');
+ assert.equal(moved.transfer.at,Date.parse(moved.updated));
+ await pause(12);
+ pulse(22,{key:'v',part:'video',bytes:2200,total:10000});
+ assert.equal((await job(first.id)).updated,moved.updated);
  const duplicate=await submit(false,'https://www.youtube.com/watch?v=ccccccccccc');
  assert.equal(duplicate.id,first.id);
  const second=await submit(true);
@@ -78,12 +88,15 @@ async function run(){
  const joined=await job(second.id);
  assert.equal(joined.stage,'Video ophalen');
  assert.equal(joined.name,'same transfer');
- pulse(100);
- pulse(0);
+ assert.deepEqual(joined.transfer,moved.transfer);
+ pulse(100,{key:'v',part:'video',bytes:10000,total:10000});
+ pulse(0,{key:'a',part:'audio',bytes:0,total:100});
  for(const {id} of [first,second]){
   const audio=await job(id);
   assert.equal(audio.stage,'Video ophalen');
   assert.equal(audio.downloadProgress,0);
+  assert.equal(audio.transfer.part,'audio');
+  assert.equal(audio.transfer.bytesPerSecond,undefined);
  }
  await api('jobs/'+first.id+'/cancel',{});
  await until(async()=>(await job(first.id))?.status==='cancelled');
@@ -92,6 +105,7 @@ async function run(){
  await until(async()=>(await job(second.id))?.status==='done');
  assert.equal(starts,1);assert.equal(stopped,false);
  const last=await api('state');
+ assert.equal(last.jobs.find(j=>j.id===second.id).transfer,undefined);
  assert.equal(last.sources.length,3);assert.equal(last.clips.length,0);
  assert.equal(last.sources.filter(s=>s.id===(last.jobs.find(j=>j.id===second.id).sourceId)).length,1);
  assert.equal((await fs.readdir(uploads)).length,3);

@@ -89,6 +89,7 @@ const versions=require('./lib/versions').register(app,{db,get});
 const evidence=require('./lib/evidence');
 evidence.register(app,{get,save,all,DATA,desktopRoot,versions});
 require('./lib/blind-review').register(app,{get,save,all,DATA});
+require('./lib/comparison-art').register(app,{get,save,DATA,disk});
 const preflight=require('./lib/preflight');
 preflight.register(app,{get,save,all,DATA,media});
 require('./lib/remake').register(app,{get,save,all,enqueue,localLines,inspectSourceTracks});

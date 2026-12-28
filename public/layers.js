@@ -9,6 +9,51 @@
  const sourceLength=row=>round(row.duration*rateOf(row));
  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
  const round=n=>+n.toFixed(5);
+ // One square per subject and one transparent square between them. The
+ // browser and encoder consume the same straight-alpha pixels and positions.
+ const side=320;
+ const reasons={spoken_comparison:'Gesproken vergelijking',before_after:'Voor en na',identify_subjects:'Personen of voorwerpen onderscheiden'};
+ function ready(row){
+  return row.enabled===true&&Object.hasOwn(reasons,row.editorial_reason)&&row.left?.assetId!==row.right?.assetId&&
+   [row.left,row.right].every(p=>p&&/^[a-f0-9]{64}$/.test(p.assetId)&&typeof p.credit==='string'&&
+    p.credit.trim()&&p.credit.length<=160&&p.identity===true&&p.relevant===true&&p.cleared===true);
+ }
+ function shelf(row,w,h,zone){
+  const up=n=>2*Math.ceil(n/2),down=n=>2*Math.floor(n/2);
+  const left=up(w*zone.left/1080),right=down(w*(1-zone.right/1080));
+  const top=up(h*Math.max(.55,zone.top/1920)),bottom=down(h*Math.min(.8,1-zone.bottom/1920));
+  const unit=down(Math.min(w*row.size,(right-left)/3,bottom-top));
+  if(!(unit>=2))return null;
+  const x=clamp(down(w*row.x-unit*1.5+1),left,right-3*unit);
+  const y=clamp(down(h*row.y-unit/2+1),top,bottom-unit);
+  return {x,y,w:3*unit,h:unit};
+ }
+ function comparisonPixels(left,right,reverse){
+  const bytes=side*side*4,out=new Uint8ClampedArray(bytes*3);
+  if(left?.length!==bytes||right?.length!==bytes)return null;
+  for(let i=0;i<bytes;i+=side*4){
+   out.set(left.subarray(i,i+side*4),3*i);
+   out.set(right.subarray(i,i+side*4),3*i+side*8);
+  }
+  // Rasterize a shallow arc and arrowhead once, never on a playback tick.
+  function stroke(x,y,r,color){
+   for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+    if(dx*dx+dy*dy>r*r)continue;
+    const offset=4*((y+dy)*side*3+side+(reverse?side-1-x-dx:x+dx));
+    out.set(color,offset);
+   }
+  }
+  for(const [radius,color] of [[13,[5,6,9,230]],[8,[255,255,255,255]]]){
+   for(let x=45;x<=275;x++)stroke(x,Math.round(92+52*((x-160)/115)**2),radius,color);
+   for(let d=0;d<=54;d++){
+    stroke(275-d,144+Math.round(.09*d),radius,color);
+    stroke(275-Math.round(.09*d),144-d,radius,color);
+   }
+  }
+  return out;
+ }
+ const graphic={side,reasons,ready,shelf,pixels:comparisonPixels};
+ const inputCount=layers=>layers.filter(r=>r.enabled&&(r.seek!==undefined||r.kind==='comparison')).length;
  function span(row,total){
   const duration=round(clamp(total-row.at,0,row.duration));
   return {...row,duration,fadeIn:Math.min(duration,row.fadeIn||0),fadeOut:Math.min(duration,row.fadeOut||0)};
@@ -58,7 +103,7 @@
   return result;
  }
  if(typeof module!=='undefined'&&module.exports){
-  module.exports={limits,speeds,sourceTime,sourceLength,box,previewBox,span,gain,opacity,bars};
+  module.exports={limits,speeds,sourceTime,sourceLength,box,previewBox,span,gain,opacity,bars,graphic,inputCount};
   return;
  }
  const editor=window.cvEditor;
@@ -74,6 +119,7 @@
   '<small>Tijden volgen je montage. De opname blijft intact.</small>',
   '<div class="layerBar"><label>Nieuwe laag<select id="cvLayerKind">',
   '<option value="replay">Herhaling</option><option value="text">Tekst</option><option value="insert">Reactiebeeld</option>',
+  '<option value="comparison">Vergelijking met pijl</option>',
   '<option value="sound">Geluid</option><option value="effect">Beeldeffect</option>',
   '<option value="transition">Overgang</option></select></label>',
   '<button type="button" id="cvLayerAdd">Toevoegen</button></div>',
@@ -104,7 +150,7 @@
   const control=document.querySelector('[data-setting="'+key+'"]')?.closest('label');
   if(control)by('Legacy').append(control);
  }
- const kinds={text:'Tekst',replay:'Herhaling',insert:'Reactiebeeld',sound:'Geluid',effect:'Beeldeffect',transition:'Overgang'};
+ const kinds={text:'Tekst',replay:'Herhaling',insert:'Reactiebeeld',comparison:'Vergelijking',sound:'Geluid',effect:'Beeldeffect',transition:'Overgang'};
  const styles={effect:{gray:'Zwart-wit',dim:'Donkerder',contrast:'Meer contrast'},
   transition:{black:'Via zwart',white:'Via wit',in:'Van zwart naar beeld',out:'Van beeld naar zwart'}};
  const message=text=>{by('Message').textContent=text||'';};
@@ -280,10 +326,10 @@
   }catch(e){message(e.message);}
  }
  function canAdd(kind,doc,replace=false){
-  const layers=doc.layers||[],audio=kind==='sound',usesMedia=['sound','insert','replay'].includes(kind);
+  const layers=doc.layers||[],audio=kind==='sound',usesMedia=['sound','insert','replay','comparison'].includes(kind);
   if(doc.locks?.[audio?'audio':'inserts'])throw Error('Ontgrendel eerst '+(audio?'geluid':'tussenbeelden')+'.');
   if(!replace&&layers.length>=limits.layers)throw Error('Er zijn al '+limits.layers+' lagen.');
-  if(!replace&&usesMedia&&layers.filter(r=>r.enabled&&r.seek!==undefined).length>=limits.inputs)
+  if(!replace&&usesMedia&&inputCount(layers)>=limits.inputs)
    throw Error('Zet eerst een ander beeld- of geluidsfragment uit.');
  }
  function add(kind,asset,oldId,replaceSuggestion=false){
@@ -298,7 +344,11 @@
    duration:round(Math.min(durationHint,old?durationHint:total-at,asset?.duration??Infinity))};
   if(old&&old.assetId!==asset?.id)delete row.crop;
   if(kind==='text')Object.assign(row,{label:'',text:'Jouw tekst',keepClear:true,motion:'smooth',x:.5,y:.22,size:.62,tint:clipverseCaptions.titleInks(doc.titleTint,doc).accent});
-  else if(styles[kind])row.style=Object.keys(styles[kind])[0];
+  else if(kind==='comparison'){
+   const y=doc.captionBottom?1920-doc.captionBottom:clipverseCaptions.captionPlacement(doc).automatic;
+   Object.assign(row,{left:{},right:{},reverse:false,editorial_reason:'spoken_comparison',
+    x:round((doc.captionX||540)/1080),y:clamp(Math.round(y/19.2)/100,.55,.8),size:.22});
+  }else if(styles[kind])row.style=Object.keys(styles[kind])[0];
   else{
    const sound=kind==='sound';
    Object.assign(row,{mute:old?.mute??!sound,volume:old?.volume??(sound?.35:1),fadeIn:old?.fadeIn??0,fadeOut:old?.fadeOut??0,seek:0});
@@ -382,6 +432,66 @@
   }catch(e){if(picker===request)message(e.message);}
   finally{busy=false;by('Picker').disabled=by('Add').disabled=by('Kind').disabled=false;}
  };
+ async function importPicture(file){
+  if(!file||!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8*1024**2)
+   throw Error('Kies een PNG, JPEG of WebP tot 8 MiB.');
+  const image=await createImageBitmap(file);
+  try{
+   const tile=node('canvas');tile.width=tile.height=side;
+   const ctx=tile.getContext('2d',{willReadFrequently:true});
+   // Fit the painted area, so unequal transparent margins do not make
+   // one cutout look much smaller. Preserve each image's aspect ratio.
+   const scale=side/Math.max(image.width,image.height);
+   ctx.drawImage(image,0,0,image.width*scale,image.height*scale);
+   const alpha=ctx.getImageData(0,0,side,side).data;
+   let x0=side,y0=side,x1=0,y1=0;
+   for(let y=0;y<side;y++)for(let x=0;x<side;x++){
+    if(alpha[4*(y*side+x)+3]<8)continue;
+    x0=Math.min(x,x0);x1=Math.max(x+1,x1);y0=Math.min(y,y0);y1=Math.max(y+1,y1);
+   }
+   if(x1<=x0||y1<=y0)throw Error('Kies een zichtbaar beeld.');
+   const w=x1-x0,h=y1-y0,f=side/Math.max(w,h);
+   ctx.clearRect(0,0,side,side);
+   ctx.drawImage(image,x0/scale,y0/scale,w/scale,h/scale,(side-w*f)/2,(side-h*f)/2,w*f,h*f);
+   const pixels=ctx.getImageData(0,0,side,side).data;
+   let binary='';
+   for(let i=0;i<pixels.length;i+=16384)binary+=String.fromCharCode(...pixels.subarray(i,i+16384));
+   return await post('/api/comparison-art',{rgba:btoa(binary)});
+  }finally{image.close();}
+ }
+ function pictureFields(fields,row,key,title){
+  const part=row[key]||{},group=node('fieldset',null,fields);
+  node('legend',title,group);
+  const input=node('input',null,node('label',part.assetId?'Beeld vervangen':'Afbeelding kiezen',group));
+  input.type='file';input.accept='image/png,image/jpeg,image/webp';input.dataset.layerField=key;
+  const set=update=>{
+   const doc=editor.activeDraft(),now=doc&&selectedLayer(doc);
+   if(!now||now.id!==row.id||now[key]?.assetId!==part.assetId)return;
+   change({[key]:{...now[key],...update}},row.id);
+  };
+  input.onchange=async()=>{
+   if(!input.files.length)return;
+   const owner=currentId;
+   group.disabled=true;
+   try{
+    const {id}=await importPicture(input.files[0]);
+    if(owner===currentId&&input.isConnected){
+     artwork.clear();
+     set({assetId:id,credit:'',identity:false,cleared:false,relevant:false});
+    }
+   }catch(error){if(input.isConnected)message(error.message);}
+   finally{group.disabled=false;input.value='';}
+  };
+  if(!part.assetId)return;
+  const credit=node('input',null,node('label','Maker of bron',group));
+  credit.type='text';credit.maxLength=160;credit.value=part.credit||'';credit.dataset.layerField=key+'Credit';
+  credit.onchange=()=>set({credit:credit.value.trim()});
+  for(const [name,label] of [['identity','Ik heb gecontroleerd wie of wat dit is.'],['relevant','Dit beeld hoort bij de gesproken vergelijking.'],['cleared','Ik mag dit beeld gebruiken.']]){
+   const wrap=node('label',null,group);wrap.className='inline';
+   const check=node('input',null,wrap);check.type='checkbox';check.checked=part[name]===true;
+   check.dataset.layerField=key+name;check.onchange=()=>set({[name]:check.checked});wrap.append(label);
+  }
+ }
  function controls(doc,row,total,panel=by('Edit')){
   const data=editingRow(doc,row);
   const id=row?.id??null;
@@ -425,7 +535,7 @@
    const input=node('input',null,label);input.type='checkbox';input.dataset.layerField=key;
    label.append(name);input.checked=data[key];
    input.onchange=()=>{
-    if(key==='enabled'&&input.checked&&row.seek!==undefined){
+    if(key==='enabled'&&input.checked&&(row.seek!==undefined||row.kind==='comparison')){
      try{canAdd(row.kind,{...doc,layers:doc.layers.filter(l=>l.id!==row.id)});}
      catch(e){input.checked=false;message(e.message);return;}
     }
@@ -449,6 +559,21 @@
     for(const [key,name] of Object.entries(styles[row.kind]))select.add(new Option(name,key));
     select.value=row.style;select.dataset.layerField='style';
     select.onchange=()=>change({style:select.value});
+   }else if(row.kind==='comparison'){
+    node('small','Kies twee verschillende beelden. Ze verschijnen samen zodra beide bronnen en alle bevestigingen zijn ingevuld.',fields);
+    const reason=node('select',null,node('label','Doel van de vergelijking',fields));
+    for(const [value,title] of Object.entries(reasons))reason.add(new Option(title,value));
+    reason.value=row.editorial_reason||'';reason.dataset.layerField='editorial_reason';
+    reason.onchange=()=>change({editorial_reason:reason.value},id);
+    pictureFields(fields,row,'left','Links');
+    pictureFields(fields,row,'right','Rechts');
+    if(row.left?.assetId&&row.left.assetId===row.right?.assetId)node('small','Kies twee verschillende beelden.',fields);
+    toggle(fields,'reverse','Pijl naar links');
+    node('small','Lijn de pijl uit met het gesproken woord. Houd gezicht, handen en belangrijke details vrij.',fields);
+    number(fields,'size','Grootte per beeld',.1,.3,true);
+    const position=pair();
+    number(position,'x','Links / rechts',0,1,true);
+    number(position,'y','Hoogte in beeld',.55,.8,true);
    }else if(row.kind==='text'){
     node('small','Geef één detail extra uitleg. Sleep de tekst in beeld en houd de ondertitels vrij.',fields);
     const motion=node('select',null,node('label','Animatie',fields));
@@ -572,6 +697,7 @@
   shortcut.disabled=!doc||!clip;
   if(!doc||!clip){stop(true);lane.hidden=true;return;}
   if(currentId!==clip.id){
+   artwork.clear();
    currentId=clip.id;selection=null;signature=null;preview=null;drag=null;closePicker();stop(true);message('');
   }
   if(trial&&doc!==trial.doc)endTrial(false);
@@ -802,6 +928,34 @@
   }
   return player;
  }
+ const artwork=new Map();
+ function previewArt(row){
+  if(!ready(row))return;
+  const key=[row.left.assetId,row.right.assetId,Boolean(row.reverse)].join('/');
+  if(!artwork.has(key)){
+   if(artwork.size>=limits.layers*2)artwork.delete(artwork.keys().next().value);
+   const entry={};artwork.set(key,entry);
+   Promise.all([row.left,row.right].map(async p=>{
+    const response=await fetch('/api/comparison-art/'+p.assetId);
+    return response.ok?new Uint8Array(await response.arrayBuffer()):null;
+   })).then(([left,right])=>{
+    if(artwork.get(key)!==entry)return;
+    const pixels=comparisonPixels(left,right,row.reverse);
+    if(!pixels)return;
+    const image=node('canvas');image.width=side*3;image.height=side;
+    image.getContext('2d').putImageData(new ImageData(pixels,image.width,image.height),0,0);
+    entry.image=image;editor.drawFrame();
+   }).catch(()=>{}); // Offline or absent: keep the original frame.
+  }
+  return artwork.get(key).image;
+ }
+ function markPicture(doc,row,frame,w,h){
+  hits.push({row,frame});
+  if(selection===row.id&&root.open&&video.paused&&editable(doc,row)){
+   Object.assign(outline.style,{left:100*frame.x/w+'%',top:100*frame.y/h+'%',width:100*frame.w/w+'%',height:100*frame.h/h+'%'});
+   outline.hidden=false;
+  }
+ }
  function draw(ctx,doc,elapsed,relevant,comparison=false){
   const total=duration(doc),rate=video.playbackRate/(doc.speed||1),scale=monitor();
   const used=new Set();
@@ -825,6 +979,18 @@
    const row=span(!comparison&&item.id===preview?.id?{...item,...preview.changes}:item,total);
    const t=round(elapsed-row.at);
    if(row.duration<=0||t>=row.duration)continue;
+   if(row.kind==='comparison'){
+    if(t<-.5)continue;
+    const image=previewArt(row);
+    if(t<0||!image)continue;
+    const out=window.cvPreviewLayout?.raster(doc,editor.srcInfo())||{w,h};
+    const r=shelf(row,out.w,out.h,clipverseCaptions.safeZone(doc));
+    if(!r)continue;
+    const frame={x:r.x*w/out.w,y:r.y*h/out.h,w:r.w*w/out.w,h:r.h*h/out.h};
+    ctx.drawImage(image,frame.x,frame.y,frame.w,frame.h);
+    if(!comparison)markPicture(doc,row,frame,w,h);
+    continue;
+   }
    if(row.kind==='effect'){
     if(t<0)continue;
     ctx.save();ctx.filter={gray:'grayscale(1)',dim:'brightness(.65)',contrast:'contrast(1.3)'}[row.style];
@@ -862,12 +1028,7 @@
    if(crop)ctx.drawImage(p,crop.sx,crop.sy,crop.sw,crop.sh,frame.x,frame.y,frame.w,frame.h);
    else ctx.drawImage(p,frame.x,frame.y,frame.w,frame.h);
    ctx.restore();
-   if(comparison)continue;
-   hits.push({row,frame});
-   if(selection===row.id&&root.open&&video.paused&&editable(doc,row)){
-    Object.assign(outline.style,{left:100*frame.x/w+'%',top:100*frame.y/h+'%',width:100*frame.w/w+'%',height:100*frame.h/h+'%'});
-    outline.hidden=false;
-   }
+   if(!comparison)markPicture(doc,row,frame,w,h);
   }
   const bank=comparison?historyPlayers:players;
   for(const id of bank.keys())if(!used.has(id))release(id,bank);
@@ -939,7 +1100,10 @@
    if(!preview&&Math.hypot(dx,dy)*start.scale<2)return;
    const rw=canvas.width-frame.w,rh=canvas.height-frame.h;
    let changes;
-   if(row.kind==='text'){
+   if(row.kind==='comparison'){
+    changes=resize?{size:round(clamp(row.size+dx/canvas.width/3,.1,.3))}:
+     {x:round(clamp((frame.x+frame.w/2+dx)/canvas.width,0,1)),y:round(clamp((frame.y+frame.h/2+dy)/canvas.height,.55,.8))};
+   }else if(row.kind==='text'){
     const size=round(clamp(row.size+Math.max(-1,Math.min(1,dx/frame.w+dy/frame.h)/2),.1,1));
     changes=resize?{size}:{x:round(clamp((frame.x+frame.w/2+dx)/canvas.width,0,1)),y:round(clamp((frame.y+frame.h/2+dy)/canvas.height,0,1))};
    }else if(resize){

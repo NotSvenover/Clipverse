@@ -20,7 +20,8 @@ test('Story edit keeps the original, leaves the next conversation out and maps t
  assert.deepEqual(raw,c);
  assert.equal(edit.storyEdit.extra,false);
  assert.equal(edit.end,190);assert.equal(durationOf(edit),16);
- assert.equal(edit.layers.at(-1).at,12);
+ assert.equal(edit.storyEdit.turnAt,12);
+ assert.deepEqual(edit.layers,[]);
  assert.deepEqual(studioOptions({layers:edit.layers},edit).layers,edit.layers);
  const cues=montageCaptions(edit);
  assert.equal(cues.at(-1).text,'I will.');
@@ -30,7 +31,7 @@ test('Story edit keeps the original, leaves the next conversation out and maps t
  assert.equal(suggestion(edit,true),null);
  assert.equal(suggestion({...edit,revision:2},false),null);
  const rebased=rebaseClip({...edit,export:{revision:1,sourceSegments:edit.segments.map(p=>({...p}))}},{start:20,end:350,sourceId:'new'});
- assert.equal(rebased.layers.at(-1).at,12);
+ assert.equal(rebased.storyEdit.turnAt,12);
  assert.equal(rebased.segments[0].start,150);
  assert.equal(rebased.captions.at(-1).start,168);
 });
@@ -49,7 +50,8 @@ test('Earlier claim needs a shared subject, one timed match and no private or in
  const result=build(c,[clue],opts);
  assert.equal(result.storyEdit.chapter,'callback');
  assert.equal(result.start,20);assert.equal(durationOf(result),22);
- assert.equal(result.layers.at(-1).at,13);
+ assert.equal(result.storyEdit.turnAt,13);
+ assert.deepEqual(result.layers,[]);
  assert.equal(build(c,[clue],{...opts,blocked:r=>r.start<110&&r.end>110}),null);
  for(const cues of [[line(19.9,clue.text)],[line(35,'I bet Silverstone will be exciting.')],[clue,line(55,clue.text)],[{...clue,words:[]}],[{...clue,sensitive:true}]])
   assert.equal(build(c,cues,opts),null);
@@ -62,7 +64,7 @@ test('A later answer is bounded to 150 seconds after the clip and its own words 
  const answer=line(338,'I paid two hundred for the telescope.');
  const edit=build(c,[answer],opts);
  assert.equal(edit.end,340);assert.equal(durationOf(edit),22);
- assert.equal(edit.layers.at(-1).at,20);
+ assert.equal(edit.storyEdit.turnAt,20);
  assert.ok(Math.abs(montageCaptions(edit).at(-1).words[0].start-20.1)<.001);
  assert.equal(build(c,[line(338.1,answer.text)],opts),null);
  assert.equal(build(c,[line(301,'I paid for the hamburger.')],opts),null);
@@ -77,15 +79,18 @@ test('Duplicate gift starts at the new turn, not the unrelated voice or its cens
  assert.equal(build(c,rows,{...opts,blocked:r=>r.start<170}).storyEdit.extra,false);
 });
 
+const setupScene=()=>({...scene(),captions:[line(170,'Wait.'),line(174,'Watch the violin.'),line(181,'That was beautiful!')],peak:180});
+const prior=()=>line(20,'My first violin.');
+const introEdit=()=>build(setupScene(),[prior()],opts);
 test('Story headlines use the screen centre on both sides of the cut, in the editor and export',()=>{
- const edit=build(scene(),[],opts);
- assert.deepEqual(edit.layers.map(r=>r.text),['A 4XL JERSEY?','WALL ART']);
+ const edit=introEdit();
+ assert.deepEqual(edit.layers.map(r=>r.text),['My first violin']);
  for(const safeZoneName of ['tiktok','shorts','reels']){
   const clip={...edit,safeZone:safeZoneName,safeInset:18};
   const zone=safeZone(clip);
   const {preview,ass}=captionsFor(clip);
   const titles=preview.filter(row=>row.style==='Explanation');
-  assert.equal(titles.length,2);
+  assert.equal(titles.length,1);
   for(const [i,row] of edit.layers.entries()){
    assert.ok(row.headline&&row.enabled&&!row.label);
    const b=contextBox(row,clip);
@@ -102,11 +107,80 @@ test('Story headlines use the screen centre on both sides of the cut, in the edi
  }
 });
 test('Editing a headline keeps its width stable, respects manual positioning and preserves old layers',()=>{
- const clip=build(scene(),[],opts),row=clip.layers[0];
+ const clip=introEdit(),row=clip.layers[0];
  const box=fields=>contextBox({...row,...fields},clip);
  assert.equal(box({x:.499}).w,box({x:.5}).w);
  assert.equal(box({x:.42,text:'4XL'}).lines[0].x,454);
  assert.equal(box({text:'MORE WORDS THAN FIT ON SCREEN'}).lines[0].x,540);
  assert.deepEqual(box({headline:false}),box({headline:undefined}));
  assert.throws(()=>studioOptions({layers:[{...row,headline:'true'}]},clip));
+});
+test('Temporary context is grounded in exactly one nearby line and gone before the reveal',()=>{
+ const edit=introEdit(),[card]=edit.layers;
+ assert.ok(card.duration<=4);
+ assert.equal(card.editorial_reason,'missing_source_context');
+ assert.equal(edit.storyEdit.version,2);
+ assert.equal(suggestion(edit,false),null);
+ assert.deepEqual(studioOptions({layers:edit.layers},edit).layers,edit.layers);
+ const clip=setupScene();
+ const noCard=(props={},earlier=[prior()],o=opts)=>assert.equal(build({...clip,...props},earlier,o),null);
+ noCard({peak:171.6});
+ noCard({captions:[line(170,'My first violin.'),...clip.captions.slice(1)]});
+ noCard({titleMode:'on'});
+ noCard({hookEnabled:true});
+ noCard({storyEdit:edit.storyEdit});
+ noCard({},[line(19.99,prior().text)]);
+ noCard({},[prior(),line(130,'Her first violin.')]);
+ noCard({},[line(23,'My first violin failed.')]);
+ noCard({},[line(23,'Our first trumpet.')]);
+ noCard({},[{...prior(),privacyReview:true}]);
+ noCard({},[prior()],{...opts,blocked:r=>r.start<100});
+});
+test('Repeated round evidence can keep a single rule. A single reveal cannot trigger a second headline',()=>{
+ const clip={...setupScene(),captions:[line(170,'Go!'),line(174,'Round one, hit a target!'),line(178,'Round two, hit a target!'),line(182,'Round three, hit a target!')]};
+ const rule=line(100,'Every round hit a target.');
+ const edit=build(clip,[rule],opts);
+ assert.equal(edit.layers.length,1);
+ assert.equal(edit.layers[0].duration,20);
+ assert.equal(edit.layers[0].editorial_reason,'recurring_rule');
+ const single=build({...clip,captions:clip.captions.slice(0,3)},[rule],opts);
+ assert.ok(single.layers[0].duration<=4);
+});
+test('Physical reveal and callback can be understood with only the source and speech',()=>{
+ const c={...scene(),captions:['What is it?','A bag!','What is that?','Wait, what is it?','Wow!','Remember when we met?','I wanted to get one!','Who made this?','I have no idea.','I love it!'].map((t,i)=>line(170+2*i,t))};
+ const edit=build(c,[],opts);
+ assert.equal(edit.storyEdit.chapter,'memory');
+ assert.deepEqual(edit.layers,[]);
+ assert.equal(edit.storyEdit.cuts,1);
+ assert.equal(montageCaptions(edit).at(-1).text,'I love it!');
+});
+test('Old manual headlines continue to be editable, reviewable and never regenerate implicitly',()=>{
+ const legacy={...scene(),layers:['Old one','Old two'].map((text,i)=>({text,id:'story-old-'+i,kind:'text',at:i*9,duration:2,x:.4,enabled:true})),storyEdit:{version:1,cuts:1,reason:'historical'}};
+ assert.equal(build(legacy,[],opts),null);
+ assert.equal(suggestion(legacy,false).start,9);
+ assert.equal(studioOptions({layers:legacy.layers},legacy).layers[1].x,.4);
+});
+test('Painted setup text stays centred through its entrance, hold and exit in the exported ASS',async t=>{
+ const fs=require('node:fs/promises'),path=require('node:path');
+ const media=require('../lib/media');
+ const dir=path.join(__dirname,'..','test-output','optical-'+require('node:crypto').randomUUID());
+ await fs.mkdir(dir,{recursive:true});
+ t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const {ass}=captionsFor({...introEdit(),start:0,end:4,captions:[]});
+ await fs.writeFile(path.join(dir,'optical.ass'),ass);
+ const {data}=await media.run(['-filter_threads','1','-f','lavfi','-i','color=black:s=1080x1920:r=20:d=4',
+  '-vf','ass=optical.ass,crop=1080:200:0:480,format=gray','-threads','1','-f','rawvideo','pipe:1'],undefined,undefined,dir,undefined,true);
+ const size=1080*200;
+ assert.equal(data.length,size*80);
+ let samples=0;
+ for(let f=0;f<80;f++){
+  let first=1080,last=-1;
+  for(let i=0;i<size;i++)if(data[f*size+i]>48){
+   first=Math.min(first,i%1080);last=Math.max(last,i%1080);
+  }
+  if(last<0)continue;
+  assert.ok(Math.abs((first+last)/2-539.5)<=4,'optical centre at '+f+': '+first+'..'+last);
+  samples++;
+ }
+ assert.ok(samples>=71);
 });

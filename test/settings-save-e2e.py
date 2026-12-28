@@ -60,6 +60,11 @@ def exercise(browser,w,h):
         tab_to(button)
         with p.expect_request(HOST+'/api/settings'):
             p.keyboard.press('Enter')
+        # The request event may precede the route callback. Dispatch events
+        # until that one save reaches the fixture. Never resubmit the form.
+        for _ in range(100):
+            if held:break
+            p.wait_for_timeout(10)
         assert len(held)==1
     def saved():
         route=held.pop()

@@ -63,3 +63,11 @@ In **Geluid**, add at least two enabled sound layers with a positive gain and a 
 Use **Terug naar mix** or Escape to return. Leaving Geluid, changing the edit, checking a render, switching clips and exporting end the audition. The selection never changes the saved mix. To keep one choice, mute the unwanted layers in **Lagen** and check the rendered audio.
 
 Run `python test/compare-audio-e2e.py` in the same environment as the version tests. It checks generated tones during A/B playback and in a decoded export, plus narrow screens, a missing file, a time-shifted source, a muted choice, reload and draft write requests.
+
+## Automatic story selection for recordings
+
+Use the CLAUGH preset with automatic count, story length, speech and mixed stories. English recordings can now qualify through an ordered exchange even without an opening question. For example, a call needs a stated topic, a decision to call, a related question, an answer and a sign-off. Keep the answer in context through the end of the call. A personal story needs evidence of the setback and the changed circumstances. A handmade gift needs a specific appraisal after the reveal.
+
+These candidates enter the existing scene, overlap, speech and privacy checks. No change to the recording budget, live detection, manual edits or previous exports. Repeated greetings before the turn lose their duration bonus. A separate visual change with a response can survive a much higher scoring conversation elsewhere.
+
+Check with `node --test test/story-threads.test.js test/episode.test.js test/viewer-check.test.js`. For an offline comparison, replay the saved speech windows against the original clock and include existing candidates only once. Report retained media coverage separately. Missing footage, new transcript boundaries and visual checks can all change the final export count. Review calls for overlapping speech, especially names and stutters. A closed exchange does not verify claims made by the speakers.

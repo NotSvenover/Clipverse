@@ -51,6 +51,7 @@ function fixture(reply){
  budget.configure(()=>({networkMbps:25,channels:5,gamingMode:true}));
  const capture=budget.startCapture({tbr:4000});
  const dependencies={
+  './archive-file':require('../lib/archive-file'),
   './archive':require('../lib/archive'),'./resources':{network:budget,retryDelay:()=>10},
   './ingest':{},'./media':{},'./twitch-access':{access:()=>({get:async()=>({clientId:'fixture',token:'fixture'})})},
   'node:timers/promises':{setTimeout:sleep},'node:fs':{},'node:path':{},'node:crypto':{}

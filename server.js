@@ -1253,6 +1253,20 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
   }
 }
 }
+// An editor can stay open while a drive disconnects. Check before enqueueing
+// and again at execution, even when the previous track probe is still cached.
+function sourceIssue(source){
+ if(!source)return 'De bron van deze montage ontbreekt. Controleer Mijn clips.';
+ try{
+  const file=source.file&&fs.statSync(source.file,{throwIfNoEntry:false});
+  if(file?.isFile()&&file.size>0)return;
+  if(file)return 'Het bronbestand is leeg of ongeldig. Herstel het oorspronkelijke bestand en probeer opnieuw.';
+ }catch{
+  return 'Het bronbestand is niet bereikbaar. Controleer de schijf en probeer opnieuw.';
+ }
+ return source.sha256?'Het bronbestand ontbreekt. Ga naar Mijn clips en kies Bron koppelen.':
+  'Het bronbestand ontbreekt. Zet het terug op de oorspronkelijke plek of kies Apart importeren in Mijn clips.';
+}
 function exportClip(clip,source,signal,preview=false,applyClaugh=false){
  const sourceSegments=clip.segments??[{start:clip.start,end:clip.end}];
  return inspectSourceTracks(source,signal).then(()=>
@@ -1264,6 +1278,8 @@ app.post('/api/clips/:id/style-preview',async(req,res)=>{
  if(!Object.hasOwn(presets,id))return res.status(400).json({error:'Onbekende stijl.'});
  const source=get(item.sourceId,'source');
  if(!source)return res.status(404).json({error:'Bron ontbreekt.'});
+ const issue=sourceIssue(source);
+ if(issue)return res.status(409).json({error:issue});
  const part=item.segments?.[0]??item;
  const start=part.start,end=Math.min(part.end,start+5);
  if(end-start<.5)return res.status(400).json({error:'Kies een clip waarvan het eerste segment minstens een halve seconde duurt.'});
@@ -1580,6 +1596,8 @@ const sourceRetention=require('./lib/source-retention').create({
 // first use. A cancelled client must not cancel inspection for another viewer.
 async function inspectSourceTracks(source,signal){
  signal?.throwIfAborted();
+ const issue=sourceIssue(source);
+ if(issue)throw Error(issue);
  if(source.media?.streams?.version===media.streamVersion)return;
  const {file,id}=source;
  const known=id&&get(id,'source');
@@ -2410,6 +2428,8 @@ function requestRender(preview){
   const applyClaugh=req.body?.applyClaugh===true;
   if(applyClaugh&&c.locks?.title)return res.status(409).json({error:'Ontgrendel eerst de titel bij Versies.'});
   if(applyClaugh&&(preview||req.body.recompose||req.body.revision!==c.revision||c.titleStyle!=='vault'||c.export?.revision!==c.revision))return res.status(400).json({error:'Kies een actuele export met een bewerkbare CLAUGH-titel.'});
+  const issue=sourceIssue(get(c.sourceId,'source'));
+  if(issue)return res.status(409).json({error:issue});
   if(!applyClaugh){c.protected=true;save('clip',c);}
   const job=newJob({type:preview?'preview':'export',sourceId:c.sourceId,stage:preview?'Controlepreview':'Export',clipIds:[c.id]});
   schedule(job,async signal=>{

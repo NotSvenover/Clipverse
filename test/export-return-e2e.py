@@ -123,7 +123,24 @@ def exercise(page, api, clip_id, _words):
     source, = list((out/'api'/'uploads').iterdir())
     assert source.read_bytes()==(out/'input.mp4').read_bytes()
     source.rename(out/'detached-source.mp4')
-    assert state()['sources'][0]['missing']
+    detached = state()
+    assert detached['sources'][0]['missing']
+    # An editor left open before the source was moved can still ask the server
+    # to render. Do not start a broken job or mutate the saved revision.
+    for operation in ['preview','export','style-preview']:
+        response = api.post(route+'/'+operation,headers=headers,data=dict(revision=c['revision'],preset='viral-streamer'))
+        assert response.status == 409, (operation,response.status,response.text()[:120])
+        message = response.json()['error']
+        assert 'Bron koppelen' in message and 'Mijn clips' in message and str(out) not in message
+    # The relink route only accepts an absent source. An empty placeholder
+    # must explain the difference and remain untouched.
+    source.touch()
+    empty = api.post(route+'/export',headers=headers,data=dict(revision=c['revision']))
+    assert empty.status==409 and 'leeg' in empty.json()['error']
+    assert source.stat().st_size==0
+    source.rename(out/'empty-placeholder.mp4')
+    assert state()['clips']==detached['clips']
+    assert len(state()['jobs'])==len(detached['jobs'])
     page.reload(wait_until='networkidle')
     for job,asset,content,dimensions in [(first,a,before,[720,1280]),(second,b,(root/b['file']).read_bytes(),[720,720])]:
         path = files+'/history/'+job['id']

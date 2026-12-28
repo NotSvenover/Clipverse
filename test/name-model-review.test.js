@@ -236,3 +236,111 @@ test('source and cue privacy flags also withhold a preexisting title-based corre
   delete obj.privacyReview;
  }
 });
+
+const nameTiming=require('../lib/name-timing');
+const path=require('node:path');
+function withClock(){
+ const {doc,source,ctx,load}=scenario();
+ const times=[[5.22,5.48],[5.53,5.8],[5.82,6.31],[6.36,6.65],[6.7,6.96],[6.99,7.23]];
+ const clock={i:0,at:doc.captions[0].start,revision:doc.revision,times};
+ source.file=path.resolve('test-only.mp4');
+ const context={...load(),savedClip:structuredClone(doc)};
+ context.modelEvidence.clock=clock;
+ return {doc,source,ctx,load,clock,context};
+}
+test('a verified joint measurement times both rows and preserves every other correction through a reload',()=>{
+ const {doc,context,load,clock}=withClock(),before=structuredClone(doc);
+ const [offer]=suggestions(doc,context);
+ assert.ok(offer.join&&offer.clock&&!offer.retime);
+ assert.equal(offer.start,6.36);
+ assert.equal(offer.end,6.65);
+ assert.equal(apply(doc,context,{...offer,clock:'[]'}),null);
+ const captions=apply(doc,context,offer);
+ assert.deepEqual(doc,before);
+ assert.deepEqual(captions.slice(0,2).flatMap(c=>c.words.map(w=>[w.start,w.end])),clock.times);
+ assert.deepEqual(captions[0].words.at(-1),{text:'Arux',start:6.36,end:6.65});
+ assert.equal(captions[0].end,6.7);
+ assert.equal(captions[1].start,6.7);
+ assert.equal(captions[0].start,before.captions[0].start);
+ assert.equal(captions[1].end,before.captions[1].end);
+ assert.ok(captions.slice(0,2).every(c=>c.manual&&c.timing==='aligned'&&timedWords(c)));
+ assert.deepEqual(captions.slice(2),before.captions.slice(2));
+ const result=captionsFor({start:5,end:15,captions,captionStyle:'claugh',captionFlow:'focus',
+  emphasis:true,safeZone:'tiktok',layout:'blur',preset:'viral-streamer',wordsPerGroup:4});
+ assert.ok(result.preview.some(r=>r.text.match(/\\1c&H\w+&\}ARUX/)));
+ doc.captions=structuredClone(captions);doc.revision++;
+ assert.equal(apply(doc,context,offer),null);
+ assert.equal(suggestions(doc,load()).length,3);
+});
+test('a stale clock or an invalid interval cannot be applied to an edited pair',()=>{
+ for(const change of [
+  x=>x.clock.revision++,x=>x.clock.at++,x=>x.clock.i++,x=>x.clock.times.pop(),
+  x=>x.clock.times[2][1]=6.4,x=>x.clock.times[2]=null,x=>x.clock.times[2]=[5.9,5.5],
+  x=>x.clock.times[0][0]=NaN,x=>x.clock.times[0][0]=5.19,x=>x.clock.times[5][1]=7.26,
+  x=>x.clock.times[1][1]=Infinity,x=>x.doc.segments[0].start=5.1,
+  x=>x.doc.captions[0].words[0].end-=.01,x=>x.doc.captions[1].translated=true,
+  x=>x.context.savedClip.sensitive=true,x=>x.context.savedClip.analysisJobId='another'
+ ]){
+  const x=withClock(),[offer]=suggestions(x.doc,x.context);
+  change(x);
+  assert.equal(apply(x.doc,x.context,offer),null,String(change));
+  assert.ok(!suggestions(x.doc,x.context).some(item=>item.clock),String(change));
+ }
+});
+test('only bounded local audio with word-level support can supply a joint clock',async()=>{
+ const {doc,source,load,clock}=withClock();
+ const evidence=load().modelEvidence,signal=new AbortController().signal;
+ let support=true,runs=0;
+ const engine={
+  media:{run:async args=>{
+   runs++;
+   assert.equal(args[args.indexOf('-i')+1],source.file);
+   assert.ok(Number(args[args.indexOf('-t')+1])<=9.21);
+   return {data:Buffer.alloc(64000*4)};
+  },audioFeatures:()=>({samples:new Float32Array(16000*4)})},
+  alignment:{
+   align:async([cue],samples,from,stop,single,inspect)=>{
+    assert.equal(stop,signal);
+    assert.ok(single);
+    assert.equal(cue.text,'Try the Solvane Arux came out.');
+    inspect(cue,[],new Float32Array(),from);
+   },
+   locate:(cue,_,from,strict)=>{
+    assert.ok(strict);
+    if(support)return cue.text.split(' ').map((text,k)=>({text,start:clock.times[k][0],end:clock.times[k][1]}));
+   }
+  }
+ };
+ const measure=()=>nameTiming.measure(doc,source,evidence,signal,engine);
+ assert.deepEqual(await measure(),clock);
+ support=false;
+ assert.equal(await measure(),undefined);
+ source.file='https://invalid.example';
+ assert.equal(await measure(),undefined);
+ source.file=path.resolve('test-only.mp4');
+ doc.locks={captions:true};
+ assert.equal(await measure(),undefined);
+ assert.equal(runs,2);
+});
+test('an optional speech check never queues behind a busy editor and releases after failures',async()=>{
+ let idle=false,runs=0,release;
+ const measure=nameTiming.create(()=>idle,async()=>{
+  if(++runs===1)throw Error('offline model unavailable');
+  if(runs===2)return new Promise(resolve=>{release=resolve});
+  return 'ok';
+ });
+ const controller=new AbortController(),call=()=>measure({}, {}, {},controller.signal);
+ assert.equal(await call(),undefined);
+ assert.equal(runs,0);
+ idle=true;
+ assert.equal(await call(),undefined);
+ const pending=call();
+ assert.equal(await call(),undefined);
+ assert.equal(runs,2);
+ release('done');
+ assert.equal(await pending,'done');
+ assert.equal(await call(),'ok');
+ controller.abort();
+ assert.equal(await call(),undefined);
+ assert.equal(runs,3);
+});

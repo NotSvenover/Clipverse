@@ -1280,7 +1280,7 @@ function nameContext(){
  if(!clip||clip.sensitive||clip.privacyReview||current.conflict)return;
  const recording=source(clip.sourceId);
  if(recording)return {sourceId:clip.sourceId,clipId:clip.id,source:recording,glossary,
-  analysisJobId:clip.analysisJobId,modelEvidence:nameEvidence};
+  analysisJobId:clip.analysisJobId,modelEvidence:nameEvidence,savedClip:clip};
 }
 async function loadNameEvidence(entry){
  // Never cache source names in a draft or attach them to a saved clip.
@@ -1289,7 +1289,7 @@ async function loadNameEvidence(entry){
  if(!ctx?.analysisJobId||ctx.source.sensitive||ctx.source.privacyReview||
     !window.clipverseNameReview?.needsEvidence(activeDraft()))return;
  try{
-  const data=await api('/api/clips/'+encodeURIComponent(entry.id)+'/name-evidence');
+  const data=await api('/api/clips/'+encodeURIComponent(entry.id)+'/name-evidence?timing=1');
   if(request!==nameRequest||current!==entry||data?.clipId!==entry.id||data.sourceId!==ctx.sourceId||
      data.analysisJobId!==ctx.analysisJobId)return;
   nameEvidence=data;
@@ -1318,7 +1318,7 @@ function paintNameChecks(advance=false,preferred){
  nameOffer=next;
  nameBox.querySelector('.nameNote').textContent=(next.join?'Hoor je hier één naam?':'Klopt deze naam?')+(list.length>1?' · '+(i+1)+' van '+list.length:'');
  nameBox.querySelector('strong').textContent=next.from+' → '+next.to;
- nameBox.querySelector('.nameOrigin').textContent=next.evidence+(next.retime?' · Woordgrens geschat':'');
+ nameBox.querySelector('.nameOrigin').textContent=next.evidence+(next.clock?' · Op spraak getimed':next.retime?' · Woordgrens geschat':'');
  if(listening?.button!==nameListen)nameListen.setAttribute('aria-label','Luister naar '+next.from);
  nameUse.textContent=next.join?'Voeg samen':'Neem over';
  nameUse.setAttribute('aria-label',next.join?'Voeg samen tot '+next.to:'Neem '+next.to+' over');
@@ -1341,7 +1341,7 @@ nameUse.onclick=()=>{
  editDoc(d=>{d.captions=next});
  if(activeDraft()?.captions!==next)return;
  paintCaptions();
- $('#previewStatus').textContent='Naam aangepast.'+(offer.retime?' Controleer de geschatte woordgrens.':'');
+ $('#previewStatus').textContent='Naam aangepast.'+(offer.clock?' Beide regels volgen nu de stem.':offer.retime?' Controleer de geschatte woordgrens.':'');
  const row=$('#captionList').children[offer.i];
  if(row)row.querySelector('textarea').focus();
 };

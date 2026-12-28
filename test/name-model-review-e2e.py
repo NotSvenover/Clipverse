@@ -60,6 +60,7 @@ def exercise(page, api, clip_id, _):
     result = api.get(route)
     assert result.ok and result.headers['cache-control'] == 'no-store'
     assert result.json()['models'][0]['name'] == 'Arux'
+    assert api.get(route + '?timing=1').json() == result.json()
     assert 'Earlier' not in result.text() and 'appeared' not in result.text()
     assert api.get('/api/state').json()['clips'][0]['captions'] == before
     open_editor()
@@ -116,6 +117,7 @@ def exercise(page, api, clip_id, _):
     assert all(w['text'] not in ['A.X.', 'Earix', 'Earux'] for c in stored for w in c['words'])
     seed('private')
     assert api.get(route).json() == {}
+    assert api.get(route + '?timing=1').json() == {}
 
 
 if __name__ == '__main__':

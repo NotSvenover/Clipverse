@@ -1840,8 +1840,10 @@ function monitorStatus(monitor,status,detail){
 const reviewShelf=liveReview.shelf({db,DATA,all,get,save,createDraft,
  release:id=>liveRetention.release(id)});
 let reviewDisk;
-const reviewStill=require('./lib/review-still').create({get,idle:()=>!settings.gamingMode&&
- !busy&&!queue.length&&!activeAnalysis.size&&!liveLane.busy()&&!autoRenders.size&&!proxies.size&&!scanning&&!storyTools.busy()});
+const idleReview=()=>!settings.gamingMode&&
+ !busy&&!queue.length&&!activeAnalysis.size&&!liveLane.busy()&&!autoRenders.size&&!proxies.size&&!scanning&&!storyTools.busy();
+const reviewStill=require('./lib/review-still').create({get,idle:idleReview});
+const measureName=require('./lib/name-timing').create(idleReview);
 app.get('/api/live-review/:id/poster',async(req,res)=>{
  const stop=new AbortController();
  res.once('close',()=>stop.abort());
@@ -2238,7 +2240,7 @@ app.post('/api/monitors/:id/stop',(req,res)=>{
 });
 
 app.get('/story-title.js',(_,res)=>res.sendFile(path.join(ROOT,'lib','story-title.js')));
-app.get('/api/clips/:id/name-evidence',(req,res)=>{
+app.get('/api/clips/:id/name-evidence',async(req,res)=>{
  res.set('Cache-Control','no-store');
  const clip=get(req.params.id,'clip');
  if(!clip||clip.trashedAt)return res.sendStatus(404);
@@ -2247,7 +2249,20 @@ app.get('/api/clips/:id/name-evidence',(req,res)=>{
  const job=get(clip.analysisJobId,'job');
  if(!job||job.id!==clip.analysisJobId||(job.sourceId!==clip.sourceId&&!job.retainedSourceIds?.includes(clip.sourceId))||job.sensitive||job.privacyReview||
     job.checkpoint?.transcriptCount>25000)return res.json({});
- res.json(review.sourceEvidence(clip,get(clip.sourceId,'source'),localLines)??{});
+ const source=get(clip.sourceId,'source'),evidence=review.sourceEvidence(clip,source,localLines);
+ if(!evidence||req.query.timing!=='1')return res.json(evidence??{});
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),5000);
+ res.once('close',()=>controller.abort());
+ try{
+  const clock=await measureName(clip,source,evidence,controller.signal);
+  if(res.destroyed)return;
+  // A save, move to trash or source replacement can race the optional audio read.
+  const current=get(clip.id,'clip'),fresh=get(clip.sourceId,'source'),analysis=get(job.id,'job');
+  if(!current||current.trashedAt||current.sensitive||current.privacyReview||current.revision!==clip.revision||
+     current.sourceId!==source.id||current.analysisJobId!==job.id||!analysis||analysis.sensitive||analysis.privacyReview||
+     !fresh||fresh.file!==source.file||fresh.trashedAt||fresh.sensitive||fresh.privacyReview||fresh.temporary)return res.json({});
+  res.json(clock&&!controller.signal.aborted?{...evidence,clock}:evidence);
+ }finally{clearTimeout(timeout)}
 });
 app.post('/api/clips/:id/opening',(req,res)=>{
  const c=get(req.params.id,'clip');

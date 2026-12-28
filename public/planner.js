@@ -10,7 +10,7 @@ const stamp=ms=>new Intl.DateTimeFormat('nl-NL',{timeZone:T.zone,dateStyle:'medi
 const thumb=id=>'<img alt="" width="44" height="70" src="/api/clips/'+encodeURIComponent(id)+'/thumbnail">';
 const button=(a,title,data='')=>'<button type="button" data-action="'+a+'" data-arg="'+esc(data)+'">'+esc(title)+'</button>';
 const note=s=>{if($('#planNote'))$('#planNote').textContent=s};
-let items=[],jobs=[],drafts=[],current,session=0,review;
+let items=[],jobs=[],drafts=[],tiktokTimes=[],current,session=0,review;
 let pending=Promise.resolve();
 function body(x){return {id:x.id,p:x.p,d:x.d,version:x.version,key:x.key,locks:x.locks}}
 function save(x){
@@ -31,7 +31,15 @@ function shell(){
 }
 async function load(){
  await pending;
- ({jobs,drafts}=await send('planList'));
+ ({jobs,drafts,tiktokTimes=[]}=await send('planList'));
+}
+const weekKey=p=>p==='tiktok'?'cv-week-tiktok':'cv-week';
+const weekPlan=p=>JSON.parse(localStorage.getItem(weekKey(p))||'null')||{days:[1,2,3,4,5,6,0],times:p==='tiktok'?T.tiktok.times:['19:00']};
+function ttSlots(ids,days,times,locked=[]){
+ const selected=new Set(ids);
+ const other=drafts.filter(r=>r.p==='tiktok'&&!selected.has(r.clip)&&r.d.mode==='later').map(r=>r.d.local);
+ const reserved=[...new Set([...tiktokTimes,...other.concat(locked).flatMap(T.options)])];
+ return T.slots(ids,days,times,[],Date.now(),reserved);
 }
 const used=()=>[...jobs.filter(j=>j.at&&!j.retryable).map(j=>T.local(j.at)),...drafts.filter(r=>!items.some(i=>i.id===r.clip)).map(r=>r.d.local)];
 function details(d){
@@ -89,11 +97,11 @@ function edit(){
  const route={reminder:'Lokale herinnering'};
  const account=x.accounts[x.p],ready=u&&account.approved&&account.required?.every(scope=>account.granted?.includes(scope));
  if(ready)route.upload=g?'YouTube-upload':'Verzenden naar TikTok-inbox';
- const slots=JSON.parse(localStorage.getItem('cv-week')||'null')||{days:[1,2,3,4,5,6,0],times:['19:00']};
- $('#planPanel').innerHTML=(g?'':'<p>Voor TikTok · Gebruik eigen beelden of voeg je eigen verhaal en analyse toe. Alleen nieuwe ondertitels of een andere uitsnede kunnen nog steeds als hergebruik gelden.</p>')+'<div class="planSplit"><div><div class="actions">'+items.map((y,i)=>button('pick',names[y.p]+' · '+(y.title||y.id)+(y===x?' ✓':''),i)).join('')+'</div>'+
+ const slots=weekPlan(x.p);
+ $('#planPanel').innerHTML=(g?'':'<p>TikTok · Maximaal vier per dag met minimaal drie uur ertussen. Gebruik eigen beelden of voeg je eigen verhaal en analyse toe. Alleen nieuwe ondertitels of een andere uitsnede kunnen nog steeds als hergebruik gelden.</p>')+'<div class="planSplit"><div><div class="actions">'+items.map((y,i)=>button('pick',names[y.p]+' · '+(y.title||y.id)+(y===x?' ✓':''),i)).join('')+'</div>'+
  '<video data-clip="'+esc(x.key)+'" controls preload="metadata" poster="/api/clips/'+encodeURIComponent(x.id)+'/thumbnail" src="/api/clips/'+encodeURIComponent(x.id)+'/video?v='+x.key+'"></video>'+
  '<p>Revisie '+x.revision+' · '+m.width+' × '+m.height+' · '+m.duration.toFixed(2)+' s'+'</p><h3>'+names[x.p]+'-voorbeeld</h3><pre id="copyPreview"></pre><p id="limits"></p>'+button('copy','Tekst kopiëren')+' <a download href="/api/clips/'+encodeURIComponent(x.id)+'/download">MP4 downloaden</a> · <a target="_blank" rel="noreferrer" href="'+uploadPages[x.p]+'">Zelf uploaden</a>'+alternatives(x)+
- '<details><summary>Wekelijkse tijdsloten</summary>'+['Zo','Ma','Di','Wo','Do','Vr','Za'].map((day,i)=>'<label class="inline"><input type="checkbox" class="weekDay" value="'+i+'" '+(slots.days.includes(i)?'checked':'')+'>'+day+'</label>').join('')+'<label>Aantal per dag<input id="dailyCount" type="number" min="1" max="24" value="'+slots.times.length+'"></label><div id="weekTimes">'+slots.times.map(t=>'<input type="time" value="'+esc(t)+'">').join('')+'</div>'+button('slots','Tijden verdelen')+'</details></div>'+
+ '<details><summary>Wekelijkse tijdsloten</summary>'+['Zo','Ma','Di','Wo','Do','Vr','Za'].map((day,i)=>'<label class="inline"><input type="checkbox" class="weekDay" value="'+i+'" '+(slots.days.includes(i)?'checked':'')+'>'+day+'</label>').join('')+'<label>Aantal per dag<input id="dailyCount" type="number" min="1" max="'+(g?24:T.tiktok.max)+'" value="'+slots.times.length+'"></label><div id="weekTimes">'+slots.times.map(t=>'<input type="time" value="'+esc(t)+'">').join('')+'</div>'+button('slots','Tijden verdelen')+'</details></div>'+
  '<div><h3>'+names[x.p]+' · '+esc(x.title)+'</h3><p>'+(x.reviewText?'Controleer de montage op privégegevens of bedreigingen. ':x.missing?'Te weinig context voor een voorstel. Vul zelf een passende tekst in. ':'Citaten blijven in de brontaal. ')+(u?esc(account.status):esc(account.status||'Geen account')+'. Koppel via Instellingen → Accounts voor API-overdracht.')+'</p>'+
  (x.unsaved?'<p id="planProposal">Voorstel · nog niet opgeslagen. Kies Concept opslaan om dit voorstel te bewaren.</p>':'')+
  (jobs.some(j=>j.clip===x.id&&j.platform===x.p&&j.waiting)?'<p>Dit platform heeft een wachtende opdracht. Bij een wijziging vervalt die opdracht. Velden worden automatisch opgeslagen zodra je ze aanpast.</p>':'')+
@@ -111,7 +119,7 @@ function edit(){
  '</form>'+button('save','Concept opslaan')+button('review','Dit item controleren')+'<div id="planReview"></div></div></div>';
  if(previousVideo?.dataset.clip===x.key)box.querySelector('video').replaceWith(previousVideo);
  $('#dailyCount').onchange=e=>{
-  const wrap=$('#weekTimes'),n=Math.max(1,Math.min(24,Math.floor(+e.target.value)));
+  const wrap=$('#weekTimes'),n=Math.max(1,Math.min(g?24:T.tiktok.max,Math.floor(+e.target.value)));
   while(wrap.children.length>n)wrap.lastChild.remove();
   while(wrap.children.length<n)wrap.insertAdjacentHTML('beforeend','<input type="time">');
  };
@@ -143,7 +151,9 @@ async function open(ids,platform,draftId){
  await load();
  if(token!==session)return;
  if(draftId&&!drafts.some(r=>r.id===draftId&&r.clip===ids[0]&&r.p===platform))return note('Dit concept bestaat niet meer. Herlaad de kalender.');
- const week=JSON.parse(localStorage.getItem('cv-week')||'null');
+ const week=weekPlan('youtube'),tt=weekPlan('tiktok');
+ const fixed=drafts.filter(r=>r.p==='tiktok'&&ids.includes(r.clip)&&r.d.local);
+ const ttProposals=ttSlots(ids.filter(id=>!fixed.some(r=>r.clip===id)),tt.days,tt.times);
  const slots=T.slots(ids,week?.days||[0,1,2,3,4,5,6],week?.times||['19:00'],used());
  const missed=[];
  for(const id of ids){
@@ -152,7 +162,7 @@ async function open(ids,platform,draftId){
   for(const p of Object.keys(names)){
    const {old,values,pref,missing,options}=r.plans[p],same=old?.key===r.key;
    const locks={...old?.locks};
-   const d={...values,local:slots.get(id)};
+   const d={...values,local:p==='tiktok'?ttProposals.get(id)||old?.d.local:slots.get(id)};
    for(const [k,v] of Object.entries(old?.d||{}))if(same||locks[k]&&!['kids','paid','synthetic','audit','mode','route','account'].includes(k))d[k]=v;
    if(same&&d.account&&d.account!==r.accounts[p].profile?.id){
     d.account='';d.route='';d.audit='';d.privacy='';missed.push('Account gewijzigd. Kies bestemming en zichtbaarheid opnieuw.');
@@ -318,11 +328,13 @@ box.onclick=async e=>{
    const days=[...box.querySelectorAll('.weekDay:checked')].map(el=>Number(el.value));
    const times=[...box.querySelectorAll('#weekTimes input')].map(el=>el.value);
    if(!days.length||times.includes('')||new Set(times).size!==times.length)throw Error('Kies dagen en unieke tijden.');
-   const targets=items.filter(y=>!y.locks.local&&!y.locks.mode);
-   const slots=T.slots(targets.map(y=>y.id),days,times,used().concat(items.filter(y=>!targets.includes(y)).map(y=>y.d.local)));
+   const targets=items.filter(y=>y.p===x.p&&!y.locks.local&&!y.locks.mode);
+   const locked=items.filter(y=>y.p===x.p&&!targets.includes(y)).map(y=>y.d.local);
+   const ids=targets.map(y=>y.id);
+   const slots=x.p==='tiktok'?ttSlots(ids,days,times,locked):T.slots(ids,days,times,used().concat(locked));
    if(!targets.length)throw Error('Alle momenten zijn handmatig ingesteld.');
    if(confirm('Alleen concepten aanpassen? Handmatige momenten blijven staan.\n'+targets.map(y=>[y.title,names[y.p],y.d.account||'Nog kiezen',slots.get(y.id)].join(' · ')).join('\n'))){
-    localStorage.setItem('cv-week',JSON.stringify({days,times}));
+    localStorage.setItem(weekKey(x.p),JSON.stringify({days,times}));
     for(const y of targets){y.d.mode='later';y.d.local=slots.get(y.id);y.d.offset='';save(y)}
     edit();
    }

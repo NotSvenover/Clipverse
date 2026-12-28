@@ -17,6 +17,6 @@ test('count confirmed imported work once and check real spacing across midnight 
  assert.equal(invalid,1);
  assert.deepEqual(byDay.get('2026-12-26'),{TikTok:{night:2,day:1},YouTube:{night:1,day:0}});
  assert.equal(byDay.get('2026-12-25').TikTok.day,1);
- assert.equal(alerts.size,1);assert.equal(alerts.get(rows[2]).minutes,35);
+ assert.equal(alerts.size,2);assert.equal(alerts.get(rows[1]).minutes,150);assert.equal(alerts.get(rows[2]).minutes,35);
  assert.equal(rows[2].status,'studio');
 });

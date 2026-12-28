@@ -79,7 +79,7 @@
    if(row.platform==='TikTok'){
     if(previous){
      const minutes=(ms-Date.parse(previous.at))/60000;
-     if(minutes<150)alerts.set(row,{minutes,previous});
+     if(minutes<T.tiktok.gap)alerts.set(row,{minutes,previous});
     }
     previous=row;
    }

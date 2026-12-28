@@ -73,7 +73,7 @@
    (changed?'<small>'+esc(changed)+'</small>':'')+
    (!r.hasLocalCopy&&r.clip&&state?.clips?.some(clip=>clip.id===r.clip&&clip.export&&!clip.exportMissing&&!clip.trashedAt)?'<img loading="lazy" alt="" src="/api/clips/'+encodeURIComponent(r.clip)+'/thumbnail">':'')+
    '<strong>'+esc(r.name||'Lokale montage')+'</strong>'+(r.title||r.text?'<p>'+esc(r.title||r.text)+'</p>':'')+
-   (close?'<small class="calAlert">'+Math.round(close.minutes)+' min na de vorige TikTok · je richtlijn is 2½ uur</small>':'')+
+   (close?'<small class="calAlert">'+Math.round(close.minutes)+' min na de vorige TikTok · minimaal 3 uur nodig</small>':'')+
    (c?'<b>Voorstel · '+(c.action==='cancel'?'annuleren':local(c).replace('T',' '))+(r.edit.source!==data.checkedAt?' · opnieuw controleren':'')+'</b>':'')+
    '</div><div class="actions">'+actions+'</div></article>';
  }
@@ -104,7 +104,7 @@
    '<select aria-label="Platform">'+['',...C.platforms].map(p=>'<option value="'+p+'" '+(filter===p?'selected':'')+'>'+displayName(p||'Alle platforms')+'</option>').join('')+'</select></div>'+
    '<div class="calWeek">'+strip+'</div><div class="calLegend">'+platforms.map(p=>'<span><i class="calDot '+p+'"></i>'+displayName(p)+'</span>').join('')+
    '<span class="calRange"><button data-cal-all aria-pressed="'+(!monthly&&!day&&!past)+'">Vanaf vandaag</button><button data-past aria-pressed="'+(!monthly&&!day&&past)+'">Alle dagen</button></span></div></div>'+
-   '<div class="calTools"><p>Voorstellen blijven lokaal. Controleer de planning in Studio of de Meta-planner.</p><div class="actions"><button data-read>Herladen</button><button data-copy>'+(pending?'Kopieer '+pending+(pending===1?' voorstel':' voorstellen'):'Kopieer vraag om update')+'</button></div></div>'+
+   '<div class="calTools"><p>TikTok · Proeftijden '+T.tiktok.times.join(' · ')+'. Voorstellen blijven lokaal. Controleer de planning in Studio of de Meta-planner.</p><div class="actions"><button data-read>Herladen</button><button data-copy>'+(pending?'Kopieer '+pending+(pending===1?' voorstel':' voorstellen'):'Kopieer vraag om update')+'</button></div></div>'+
    (!localRows?'<p>Lokale taken konden niet worden gelezen.</p>':'')+
    (snapshot.invalid?'<p role="status">'+snapshot.invalid+' items zonder geldige datum. Controleer de import.</p>':'')+
    (snapshot.unsupported?'<p role="status">Niet alle items hebben een bekend platform. Controleer de import.</p>':'')+
@@ -112,7 +112,8 @@
     const list=groups.get(d),count=snapshot.byDay.get(d);
     return '<h2>'+(d===today?'Vandaag · ':'')+date(d,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'</h2><div class="calGrid">'+platforms.filter(p=>list.some(r=>r.platform===p)).map(p=>{
      const entries=list.filter(r=>r.platform===p),total=count[p];
-     const note=(p==='YouTube'?'Shorts-proef':p==='Instagram'?'Meta':'Import')+' · '+total.day+' overdag'+(p==='TikTok'?' (richtlijn 3–4)':'')+', '+total.night+' vóór 06.00.';
+     const note=p==='TikTok'?((total.day+total.night)+' van '+T.tiktok.max+' · nacht telt mee · minimaal 3 uur ertussen'):
+      (p==='YouTube'?'Shorts-proef':p==='Instagram'?'Meta':'Import')+' · '+total.day+' overdag'+', '+total.night+' vóór 06.00.';
      return '<section data-platform="'+p+'"><h3><i class="calDot '+p+'"></i>'+displayName(p)+'</h3><p class="calMeta">'+note+'</p>'+entries.map(card).join('')+'</section>';
     }).join('')+'</div>';
    }).join('')||'<div class="calEmpty"><h2>'+(day?date(day,{weekday:'long',day:'numeric',month:'long'}):'Geen items voor deze selectie')+'</h2><p>'+(day?'Geen items op deze dag. Kies een andere datum of bekijk alle dagen.':filter==='Instagram'?'Hier verschijnen handmatig bevestigde Reels uit de Meta-planner.':'Bekijk lokale taken en concepten of controleer de planning in Studio of de Meta-planner.')+'</p></div>');

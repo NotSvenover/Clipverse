@@ -11,6 +11,16 @@ fixture = helpers.fixture_module()
 
 def exercise(page, clip):
     api = page.context.request
+    page.goto(fixture.HOST + "/#library", wait_until="networkidle")
+    card = page.locator(f'#library [data-clip="{clip}"]:visible').first
+    card.locator('[data-key=actions] > summary').click()
+    card.locator('[data-key=why] > summary').click()
+    duplicate = card.locator('[data-vote=duplicate]')
+    duplicate.click()
+    page.wait_for_selector('#library [data-vote=duplicate][aria-pressed=true]')
+    assert fixture.server_clip(page.context, clip)["editorialFeedback"]["momentVerdict"] == "duplicate"
+    card.locator('[data-vote=clear]').click()
+    page.wait_for_selector('#library [data-vote=duplicate][aria-pressed=false]')
     result = api.post(f"{fixture.HOST}/api/clips/{clip}/export", data={"revision": 1})
     assert result.ok, result.text()
     for _ in range(150):
@@ -24,7 +34,7 @@ def exercise(page, clip):
     inspection = item["export"]["inspection"]
     assert inspection["revision"] == 1
     assert {"low-level", "caption-quiet"} <= {issue["code"] for issue in inspection["issues"]}, inspection
-    page.goto(fixture.HOST + "/#library", wait_until="networkidle")
+    page.reload(wait_until="networkidle")
     player = page.locator("#collectionPlayer")
     play = page.locator(f'[data-library-play="{clip}"]:visible').first
     play.click()
@@ -52,8 +62,16 @@ def exercise(page, clip):
     player.locator('[data-opinion=edit][aria-pressed=true]').click()
     page.wait_for_selector('#collectionPlayer [data-opinion=edit][data-choice=reject][aria-pressed=false]:enabled')
     assert player.locator('[data-opinion][aria-pressed=true]').count() == 2
+    duplicate = player.locator('[data-choice=duplicate]')
+    duplicate.click()
+    page.wait_for_selector('#collectionPlayer [data-choice=duplicate][aria-pressed=true]:enabled')
+    assert player.locator('[data-opinion][aria-pressed=true]').count() == 2
+    assert "telt niet als afwijzing" in player.locator('[data-opinion-status]').inner_text()
     assert player.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
     page.screenshot(path=fixture.FOLDER / "rating-mobile.png")
+    duplicate.click()
+    page.wait_for_selector('#collectionPlayer [data-choice=duplicate][aria-pressed=false]:enabled')
+    assert 'momentVerdict' not in fixture.server_clip(page.context, clip)["editorialFeedback"]
     player.locator(".cvOpinions summary").click()
     player.locator(".cvInspect summary").click()
     assert player.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
@@ -62,6 +80,18 @@ def exercise(page, clip):
         "id": clip, "revision": 1, "artifact": "old", "dimension": "title", "verdict": "clear"})
     assert stale.status == 409
     assert fixture.server_clip(page.context, clip)["editorialFeedback"]["titleVerdict"] == "rejected"
+    player.locator("[data-library-close]").click()
+    card.locator('[data-key=actions] > summary').click()
+    card.locator('[data-library-review]').click()
+    form = page.locator('.evDialog form')
+    form.locator('[name=story]').select_option('duplicate')
+    assert "telt niet als afwijzing" in form.inner_text()
+    form.locator('button[type=submit]').click()
+    page.wait_for_selector('.evDialog h2:text("Beoordeling bewaard")')
+    updated = fixture.server_clip(page.context, clip)
+    assert updated['editorialFeedback']['momentVerdict'] == 'duplicate'
+    assert updated['editorialFeedback']['titleVerdict'] == 'rejected'
+    assert updated['export'] == item['export']
 
 
 if __name__ == "__main__":

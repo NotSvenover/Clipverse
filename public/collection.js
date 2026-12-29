@@ -8,6 +8,13 @@
  }
  const title=(clip,src)=>clip.title||clip.hook||recording(src)||'Naamloze clip';
  const titleKey=clip=>title(clip).trim().toLowerCase();
+ const duplicateLabel='Vergelijkbaar verhaal al gebruikt';
+ const skipHelp='Al gebruikt? Sla dit moment over zonder andere verhalen lager te beoordelen.';
+ function momentChoice(clip){
+  const f=clip.editorialFeedback,ref=f?.momentReview;
+  if(ref&&(ref.revision!==clip.revision||ref.artifact!==(clip.export?.artifact??'')))return;
+  return f?.momentVerdict;
+ }
  const recover=src=>'<button data-replace="'+esc(src.id)+'">'+(src.sha256?'Bron koppelen':'Apart importeren')+'</button>';
  const playable=clip=>exported(clip)?'video':clip.preview?.file&&clip.preview.revision===clip.revision?'proof':'source';
  // Pin even the absence of an artifact on older MP4s. A later render gets
@@ -43,9 +50,9 @@
  function details(clip,src,pending){
   const id=esc(clip.id), ready=exported(clip),original=safeUrl(src?.attributionUrl||src?.originalUrl||src?.url);
   const warnings=[...new Set([...(clip.warnings||[]),...(ready?clip.export.warnings||[]:[])])];
-  const feedback=clip.editorialFeedback?.momentVerdict;
-  const vote=[['keep','Sterk moment'],['reject','Afwijzen'],['clear','Wissen']].map(([value,label])=>
-   '<button data-judge="'+id+'" data-vote="'+value+'" aria-pressed="'+(feedback===value)+'">'+label+'</button>').join('');
+  const feedback=momentChoice(clip);
+  const vote=[['keep','Sterk moment'],['reject','Afwijzen'],['duplicate',duplicateLabel],['clear','Wissen']].map(([value,label])=>
+   '<button data-judge="'+id+'" data-revision="'+esc(clip.revision)+'" data-vote="'+value+'" aria-pressed="'+(feedback===value)+'">'+label+'</button>').join('');
   const shortcuts=Object.entries({hook:'Titel',layout:'Herkadreren',timing:'Knippen',captionStyle:'Ondertitelstijl'}).map(([field,label])=>
    '<button data-edit="'+id+'" data-focus="'+field+'">'+label+'</button>').join('');
   const lineage=clip.recutOf||clip.duplicateOf||clip.parentClipId;
@@ -71,7 +78,7 @@
      ${clip.score==null?'':'<p>Selectiescore '+esc(clip.score)+'/100</p>'}
      <p>${esc(clip.explanation||clip.comedyReason||'')}</p>
      ${clip.selection5?'<p>Opening '+esc(clip.selection5.opening)+' · gesprekswaarde '+esc(clip.selection5.conversation)+(clip.selection5.preference?' · eigen voorkeur '+esc(clip.selection5.preference):'')+'</p>':''}
-     ${ready?'<p>Open de video om het moment, de montage en de titel apart te beoordelen.</p>':'<div class="actions">'+vote+'</div>'}
+     ${ready?'<p>Open de video om het moment, de montage en de titel apart te beoordelen.</p>':'<p>'+skipHelp+'</p><div class="actions">'+vote+'</div>'}
      ${clip.reviewVersion===4?'<p>Wending op '+time(clip.peak-clip.start)+' · '+esc(clip.turnEvidence)+'</p>'+(clip.preference?'<p>Je eerdere beoordeling · '+esc(clip.preference)+' punten</p>':''):
       clip.components?reasons(clip)+'<dl><dt>Audioverandering</dt><dd>'+esc(clip.components.audioChange??'—')+'</dd><dt>Beeldverandering</dt><dd>'+esc(clip.components.visualChange)+'</dd><dt>Transcriptgelijkenis</dt><dd>'+esc(clip.components.semanticSimilarity??'—')+'</dd></dl>':''}
      <p>Titelvoorstel voor YouTube · ${esc(clip.title)}</p>${youtube?'':'<p>Titelvoorstel voor TikTok · '+esc(clip.title?.slice(0,75))+'</p>'}
@@ -118,6 +125,7 @@
    <p class="cvBy">${esc([creator,platform].filter(Boolean).join(' · '))}${context?'<span class="cvRecording" title="'+esc(context)+'">Bron · '+esc(context)+'</span>':''}</p>
    ${ready&&editLabel(clip)?'<p class="cvBy">'+esc(editLabel(clip))+'</p>':''}
    ${!compact&&clip.momentSummary?'<p class="cvBy cvMoment">'+esc(clip.momentSummary)+'</p>':''}
+   ${momentChoice(clip)==='duplicate'?'<p class="cvBy">Overgeslagen · vergelijkbaar verhaal al gebruikt</p>':''}
    ${issue?'<p class="cvIssue">'+esc(issue)+'</p>':''}
    ${compact?'':`<div class="cvCardActions">
      ${src?.missing?recover(src):'<button data-edit="'+id+'">Bewerken</button>'}
@@ -309,9 +317,9 @@
   const rows=[['moment','Moment'],['edit','Montage']];
   if(clip.hookEnabled!==false&&/[\p{L}\p{N}]/u.test(clip.hook||''))rows.push(['title','Titel']);
   return '<details class="cvOpinions"><summary>Wat vond je ervan?</summary>'+
-    '<p>Beoordeel elk onderdeel apart. Klik nog eens om je keuze te wissen.</p>'+
+    '<p>'+skipHelp+' Klik nog eens om je keuze te wissen.</p>'+
     rows.map(([dimension,label])=>'<div class="cvVoteLine" role="group" aria-label="'+label+'"><strong>'+label+'</strong>'+
-     [['keep','Goed'],['reject','Afwijzen']].map(([value,text])=>'<button data-opinion="'+dimension+'" data-choice="'+value+
+     [['keep','Goed'],['reject','Afwijzen'],...(dimension==='moment'?[['duplicate',duplicateLabel]]:[])].map(([value,text])=>'<button data-opinion="'+dimension+'" data-choice="'+value+
       '" aria-pressed="false" aria-label="'+label+' · '+text+'">'+text+'</button>').join('')+'</div>').join('')+
     '<p aria-live="polite" data-opinion-status></p></details>';
  }
@@ -336,7 +344,8 @@
    const result=await post('/api/five/feedback',{id:session.clip,dimension,verdict,revision,artifact});
    if(session===playback&&!session.changed){
     showVotes(result.feedback,session);
-    status.textContent=verdict==='clear'?'Keuze gewist.':verdict==='keep'||!session.offline?'Bewaard.':({
+    status.textContent=verdict==='duplicate'?'Overgeslagen. Dit telt niet als afwijzing.':
+     verdict==='clear'?'Keuze gewist.':verdict==='keep'||!session.offline?'Bewaard.':({
      moment:'Dit moment wordt bij een nieuwe analyse overgeslagen.',
      edit:'Bij dit moment laat ik de extra effecten voortaan weg.',
      title:'Deze titel wordt bij dit moment niet herhaald.'

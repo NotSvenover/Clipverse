@@ -14,6 +14,7 @@
  const period=s=>(reelPeriods[s.period]||periods.lifetime)+(s.periodEnd?' t/m '+brief(s.periodEnd+'T00:00:00'):'');
  const recognition={unknown:'Onbekend',short:'Ja',other:'Nee'};
  const labels={unknown:'Onbekend',noNotice:'Geen melding gezien',restricted:'Beperkt',eligible:'Expliciet geschikt',pending:'In behandeling',none:'Geen bezwaar',denied:'Afgewezen',granted:'Toegekend',public:'Openbaar en verwerkt',private:'Niet openbaar',processing:'In verwerking',account:'Account',post:'Publicatie',approve:'Goed',reject:'Afgekeurd',youtube:'YouTube Shorts',tiktok:'TikTok',instagram:'Instagram Reels'};
+ labels.duplicate='Overgeslagen · vergelijkbaar verhaal al gebruikt';
  const quickChecks={unknown:'Onbekend',unavailable:'Niet gelukt',warning:'Waarschuwing ontvangen',noWarning:'Geen waarschuwing gezien'};
  const fmt=n=>n==null?'—':Number(n).toLocaleString('nl-NL',{maximumFractionDigits:2});
  const date=at=>at?new Date(at).toLocaleString('nl-NL'):'—';
@@ -130,10 +131,10 @@
    note.textContent=title(clip);
    const video=clip.stamp?player(d,clip):null;
    const f=node('form',d),g=grid(f);
-   field(g,'story','Zou je dit verhaal kiezen?',['unknown','approve','reject']);
+   const story=field(g,'story','Zou je dit verhaal kiezen?',['unknown','approve','reject','duplicate']);
    field(g,'edit','Klopt de montage?',['unknown','approve','reject']);
    const previous=data.reviews.filter(r=>r.clipId===clipId);
-   reviewControls(f,video,clip,data,previous);
+   reviewControls(f,video,clip,data,previous,story);
    field(f,'correction','Wat heb je aangepast of wat moet anders?','textarea').maxLength=800;
    if(previous.length){
     const box=fold(f,'Eerdere beoordelingen ('+previous.length+')');
@@ -142,7 +143,7 @@
    submit(d,f,'review',input=>({...input,clipId,revision:clip.revision,stamp:clip.stamp}));
   }catch(err){note.textContent=err.message}
  }
- function reviewControls(f,video,clip,data,previous){
+ function reviewControls(f,video,clip,data,previous,story){
   const gridBox=grid(f);
   const el=field(gridBox,'element','Onderdeel',Object.entries(data.elements));
   const beat=field(gridBox,'beat','Waar in het verhaal?',Object.entries(data.beats));
@@ -162,10 +163,14 @@
   }
   const note=node('small',f);
   const prev=field(f,'follows','Eerdere correctie controleren',[['','Nieuwe beoordeling']]);
+  const duplicate=Array.from(story.children).find(option=>option.value==='duplicate');
   function update(){
    if(use)use.textContent=Number.isFinite(moment.valueAsNumber)?'Gekozen op '+fmt(moment.valueAsNumber)+' s · Opnieuw kiezen':'Dit moment kiezen';
-   note.textContent=el.value==='all'&&beat.value==='none'&&moment.value===''?
-    'Je oordeel over het verhaal geldt voor de hele clip.':
+   const whole=el.value==='all'&&beat.value==='none'&&moment.value==='';
+   duplicate.disabled=!whole;
+   if(!whole&&story.value==='duplicate')story.value='unknown';
+   note.textContent=whole?
+    story.value==='duplicate'?'Dit moment wordt overgeslagen en telt niet als afwijzing.':'Je oordeel over het verhaal geldt voor de hele clip.':
     'Deze feedback geldt alleen voor je selectie. Het verhaal als geheel krijgt hierdoor geen andere score.';
   }
   function options(){
@@ -176,7 +181,7 @@
    prev.parentElement.hidden=prev.disabled=!rows.length;
    update();
   }
-  el.onchange=options;beat.onchange=moment.oninput=update;options();
+  el.onchange=options;story.onchange=beat.onchange=moment.oninput=update;options();
  }
  function reviewLine(box,r,data){
   const tag=[data.elements?.[r.element||'all'],data.beats?.[r.beat]&&r.beat!=='none'?data.beats[r.beat]:null,

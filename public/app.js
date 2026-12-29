@@ -423,7 +423,7 @@ document.addEventListener('click',async event=>{
   });
   return;
  }
- const action=data.judge?()=>post('/api/five/feedback',{id:data.judge,verdict:data.vote}):data.stop?()=>post('/api/monitors/'+data.stop+'/stop',{}):
+ const action=data.judge?()=>post('/api/five/feedback',{id:data.judge,verdict:data.vote,draftRevision:Number(data.revision)}):data.stop?()=>post('/api/monitors/'+data.stop+'/stop',{}):
  data.archiveMissed?()=>window.archivePicker.showGaps(data.archiveMissed):
  data.restart?()=>{const monitor=state.monitors.find(item=>item.id===data.restart);window.liveChannels.prefill(monitor.url,monitor.minutes,monitor.options);}:
  data.analyze?()=>{location.hash='create';pendingImport=null;showSource(data.analyze);}:

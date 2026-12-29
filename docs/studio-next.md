@@ -1,5 +1,13 @@
 # Clipverse Studio • operating and verification notes
 
+## Speech work on repeated audio
+
+The local English Parakeet session retains up to 2 MiB of serialized token predictions for exact Float32 audio views. The shared inference helper also serves the independent face and word alignment caches. A new model or thread configuration starts empty. Validation precedes lookup. Cancellation and decoder errors skip insertion. Relative word timing, segment checks, retries and editorial decisions still run. Live Whisper stays independent.
+
+On two 150 s local windows and a repeat of the first, the three sets of cues (49, 47, 49) matched b3d706f including word times. The exact repeat took 8.5 ms versus 9.01 s for recognition only. The first run took 11.87 s versus 11.40 s and the shifted window took 14.04 s versus 9.23 s under variable load. These single runs show no speedup for new audio. Do not extrapolate to a full VOD. The independent re-export of the first window matched the previous MP4 byte for byte.
+
+Audio level checks now read the original buffer directly. The tone filter can exit at the first mismatch. A local comparison of tone detection, audibility and fallback word timing matched across 320 generated inputs. For 60 repetitions on 24 s of real speech the median total went from 239 ms to 20 ms over three trials. This excludes media decoding and model inference.
+
 ## Reuse measurements at the same pixels
 
 The one-frame-per-second adaptive pass can see the same picture in two adjacent live windows. Each YuNet session keeps up to 512 KiB of raw detection results by dimensions and exact BGR content. A hit skips tensor conversion and inference. Motion, lip movement and inset classification still run against the current window. The existing four-fps grid cache remains separate. Switching sessions starts empty.

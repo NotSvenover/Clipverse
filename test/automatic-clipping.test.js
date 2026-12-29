@@ -5,7 +5,7 @@ const path=require('node:path');
 const {captionsFor}=require('../lib/short-captions');
 const {inspect,duplicate,signals}=require('../lib/highlights');
 const {detect}=require('../lib/interruptions');
-const {detectLanguage,estimateWords}=require('../lib/speech');
+const {detectLanguage,estimateWords,decodeSpeech,audible}=require('../lib/speech');
 const media=require('../lib/media');
 
 const fast='Kijk daar gaat hij meteen langs iedereen en wint de finale!';
@@ -70,6 +70,21 @@ test('Nederlandse taal uit Whisper-token met expliciete starttoken en lokale aud
   assert.equal(audio.length,32000);
   return {input_features:{}};
  }},samples),'nl');
+});
+
+test('constant tones skip recognition but a changed final frame and partial speech survive',async()=>{
+ const signal=Float32Array.from({length:16000},(_,i)=>i%100<50?.02:-.02);
+ let calls=0;
+ const decode=async()=>{calls++;return {segments:[],confidence:1}};
+ await decodeSpeech(signal,'en',{decode});
+ assert.equal(calls,0);
+ signal.fill(.04,14400);
+ await decodeSpeech(signal,'en',{decode});
+ assert.equal(calls,1);
+ const tail=new Float32Array(321);
+ tail[320]=.002;
+ assert.equal(audible(tail),true);
+ assert.equal(audible(tail,0,.02),false);
 });
 
 test('Hype combineert relatieve audio, beweging, opbouw, reactie en chat, met reclamefilter',()=>{

@@ -78,6 +78,25 @@ test('token durations skip frames, a blank never advances the predictor and a ne
  assert.deepEqual(first.map(w=>[w.sub,w.step,w.length]),[['▁OK',0,2],['▁then',3,3]]);
  assert.deepEqual(await tokensFor(input,model),first);
 });
+test('only identical PCM in this encoder session reuses fresh, relative tokens',async()=>{
+ const {inferenceCache}=require('../lib/window-cache');
+ let runs=0;
+ const model=mock(1,()=>{runs++;return [1,1]});
+ model.cache=inferenceCache(4096);
+ const buffer=new Float32Array(input.length+2),window=buffer.subarray(1,-1);
+ window.set(input);
+ const result=await tokensFor(window,model);
+ result[0].step=42;
+ buffer[0]=1;
+ assert.equal((await tokensFor(input,model))[0].step,0);
+ await assert.rejects(tokensFor(input,model,AbortSignal.abort()),{name:'AbortError'});
+ await assert.rejects(tokensFor(Buffer.from(input.buffer),model),/spraakvenster/);
+ assert.equal(runs,1);
+ window[123]+=.001;
+ await tokensFor(window,model);
+ await tokensFor(input,{...model,cache:inferenceCache(4096)});
+ assert.equal(runs,3);
+});
 test('a zero-duration loop advances after ten emissions, including a partial final step',async()=>{
  const tokens=await tokensFor(input,mock(2,()=>[1,0]));
  assert.equal(tokens.length,20);

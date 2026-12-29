@@ -140,6 +140,7 @@
   <button type="button" data-kind="output" aria-pressed="false">Exports</button>
  </div>
  <p id="queueSummary" role="status">Taken laden…</p>
+ <div id="queueArchive" class="archiveTotal" role="status"></div>
  <div id="allJobs"></div>
 </section>
 <section class="view" id="templates" hidden><h1>Sjablonen</h1><p>Kies een stijl voor je volgende analyse. Eigen stijlen en referenties beheer je in de editor onder Eigen stijl en referenties.</p><div class="panel styleDemo"><div><label>Proefmontage met een opgeslagen clip<select id="sampleClip"></select></label><small>Bekijk maximaal vijf seconden van het eerste bronsegment. De stijl gebruikt de bestaande tekst. Je montage blijft bewaard.</small><p role="status" id="sampleStatus"></p></div><video controls playsinline hidden id="samplePlayer"></video></div><div id="stylesList" class="projectGrid"></div><div class="actions"><a href="#cinematic">Muziekmontage openen</a><button type="button" id="openMotion">Oud animatieproject openen…</button></div>
@@ -216,6 +217,7 @@
 <section id="home" class="view">
 
 <div id="homeInput"></div>
+<div id="homeArchive" class="archiveTotal" role="status"></div>
 <section id="currentWork" hidden><div class="heading"><h2>Nu bezig</h2><a href="#queue">Wachtrij <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17M14 6l6 6-6 6"/></svg></a></div><div id="jobs" aria-live="polite"></div></section>
 <section class="homeRecents"><div class="heading"><h2>Recente clips</h2><a href="#library">Mijn clips <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17M14 6l6 6-6 6"/></svg></a></div>
  <div id="recentClips" class="projectGrid"></div>

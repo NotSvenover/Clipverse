@@ -34,6 +34,16 @@ function example(options={}){
  return {job,enter,block,now:()=>time,advance:ms=>{time+=ms},
   card:(overrides={},ctx={})=>ui.card({...job,...overrides},{...context,...ctx},time)};
 }
+test('full archive jobs name their broadcast slice, regular files keep their name',()=>{
+ const f=example();f.enter(0);
+ const s={name:'creator-12345-550.mp4',creator:'Creator',radar:{mode:'full',scan:{start:700,end:1000}}};
+ const context={sources:new Map([['src',s]])};
+ const card=f.card({archiveVersion:'v'},context);
+ assert.match(card,/Deelanalyse met extra beeld/);
+ assert.match(card,/Creator · 700s – 1000s/);
+ assert.doesNotMatch(card,/creator-12345-550/);
+ assert.match(f.card({},context),/creator-12345-550/);
+});
 function warm(){
  const f=example();
  f.block(0,200000);

@@ -256,12 +256,26 @@
   }catch(error){box.textContent=error.message}
   finally{delete box.dataset.busy}
  }
- function historyRow(r){
-  const {seconds:s,range}=r,total=range.end-range.start;
-  const heading=r.mode==='quick'?'Steekproef':r.state==='complete'?'Tijdvak beoordeeld':'Tijdvak';
+ function measured({seconds:s,range,remainingMinutes:m}){
+  const total=range.end-range.start;
   const percent=total>0?Math.max(0,Math.min(s.review<total?99:100,Math.floor(s.review*100/total))):0;
-  const m=r.remainingMinutes;
-  const estimate=Number.isInteger(m)&&m>0?' · nog ongeveer '+(m>=60?Math.floor(m/60)+' uur ':'')+(m%60?m%60+' min':''):'';
+  const estimate=Number.isInteger(m)&&m>0?' · nog ongeveer '+[m>=60?Math.floor(m/60)+' uur':'',m%60?m%60+' min':''].filter(Boolean).join(' '):'';
+  return {total,percent,estimate};
+ }
+ function showTotals(list){
+  const html=list.filter(r=>r.mode==='full'&&r.range.start===0&&r.range.end===r.duration&&
+   (r.status==='fetching'||r.seconds.pending>0)&&Number.isFinite(r.seconds.review)&&r.duration>0).map(r=>{
+    const {total,percent,estimate}=measured(r);
+    return '<article><header><strong>'+esc(r.name)+' · volledige Twitch-opname</strong><b>'+percent+'% beoordeeld</b></header>'+
+     '<progress aria-label="Volledige opname van '+esc(r.name)+'" max="'+total+'" value="'+Math.min(total,r.seconds.review)+'"></progress>'+
+     '<small>'+clock(r.seconds.review)+' van '+clock(total)+estimate+'</small></article>';
+   }).join('');
+  update('#homeArchive',html);
+  update('#queueArchive',html);
+ }
+ function historyRow(r){
+  const {seconds:s,range}=r,{total,percent,estimate}=measured(r);
+  const heading=r.mode==='quick'?'Steekproef':r.state==='complete'?'Tijdvak beoordeeld':'Tijdvak';
   const labels={media:'Beeld bewaard',speech:'Herkende spraak',visual:'Beeldsteekproeven',review:'Momenten beoordeeld',render:'Gemonteerd',rejected:'Zonder passend moment',pending:'In analyse',failed:'Analyse mislukt',stale:'Bestand gewijzigd of weg'};
   const details=Object.entries(labels).map(([k,label])=>'<div><b>'+label+'</b> · '+clock(s[k])+(s[k]?' · '+spans(r.stages[k]):'')+'</div>').join('');
   const waiting=r.gaps.length&&r.status!=='fetching';
@@ -400,9 +414,10 @@
   try{
    const list=await api('/api/radar/coverage');
    if(at!==updates)return;
+   showTotals(list);
    update('#archiveHistory',list.map(historyRow).join(''));
   }catch(err){
-   if(at===updates){historyKey='';status('Zoekgeschiedenis niet bereikbaar. '+err.message)}
+   if(at===updates){historyKey='';showTotals([]);status('Zoekgeschiedenis niet bereikbaar. '+err.message)}
   }
  }
  $('#archiveHistory').onclick=async e=>{
@@ -501,6 +516,18 @@
    if(picked.size&&!errors.length)window.liveChannels.prefill([...picked],minutes,{...opts,selection});
   }finally{busy=false;draw();note([ok?'Gestart voor '+ok+' bronnen.':'',...errors].join(' '))}
  };
- window.addEventListener('cv-state',()=>{if(location.hash==='#batch')draw()});
- window.addEventListener('hashchange',()=>{if(location.hash==='#batch'&&state?.sources)draw()});
+ function refresh(){
+  if(!state?.sources)return;
+  if(location.hash==='#batch')return draw();
+  if(!['','#home','#queue'].includes(location.hash))return;
+  // Share the archive read with the history view. No new polling loop.
+  if(state.radar?.active&&state.radar.results?.some(r=>r.mode==='full')||
+     state.jobs.some(j=>j.archiveVersion&&['queued','running','paused'].includes(j.status))){
+   void history(archiveKey());
+  }else if(historyKey){
+   ++updates;historyKey='';showTotals([]);
+  }
+ }
+ window.addEventListener('cv-state',refresh);
+ window.addEventListener('hashchange',refresh);
 })();

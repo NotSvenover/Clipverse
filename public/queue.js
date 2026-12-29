@@ -260,10 +260,13 @@
   const id=esc(job.id),phase=bucket(job);
   const items=(job.clipIds||[]).map(key=>clips.get(key)).filter(Boolean);
   const source=sources.get(items.length===1&&items[0].sourceId||job.sourceId);
-  const item=items[0],name=(output(job)&&item?.title)||job.title||job.name||source?.name||job.stage||'Taak';
+  const scan=active(job)&&job.archiveVersion&&source?.radar?.mode==='full'&&source.radar.scan;
+  const part=scan&&Number.isFinite(scan.start)&&scan.end>scan.start&&source.creator?
+   source.creator+' · '+time(scan.start)+' – '+time(scan.end):'';
+  const item=items[0],name=part||(output(job)&&item?.title)||job.title||job.name||source?.name||job.stage||'Taak';
   const live=job.window;
   const span=Number.isFinite(live?.start)&&live.end>live.start?' · vanaf opname '+time(live.start)+' – '+time(live.end):'';
-  const heading=(kindName[job.type]||'Taak')+span;
+  const heading=part?'Deelanalyse met extra beeld':(kindName[job.type]||'Taak')+span;
   const {percent,info,notes}=active(job)?metrics(job,time,now,stale||cancelling?.has(job.id)):{info:[],notes:[]};
   const actions=[],details=[];
   if(job.storageResult?.message)notes.push(job.storageResult.message);

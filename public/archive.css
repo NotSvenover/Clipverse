@@ -1,3 +1,11 @@
+.archiveTotal:empty{display:none}
+.archiveTotal:not(:empty){display:grid;gap:12px;margin:20px 0}
+.archiveTotal article{display:grid;gap:9px;min-width:0;background:#191923;border:1px solid #39374c;border-radius:16px;padding:18px 22px}
+.archiveTotal header{display:flex;align-items:baseline;gap:6px 16px;flex-wrap:wrap;margin:0}
+.archiveTotal strong{flex:1;min-width:min(220px,100%);overflow-wrap:anywhere}
+.archiveTotal b{color:#c8b7ff;font-variant-numeric:tabular-nums}
+.archiveTotal progress{height:9px;width:100%;accent-color:#bba5ff}
+.archiveTotal small{color:#c9c7d6;font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums}
 #batch .radar{display:flex;align-items:stretch;flex-direction:column;gap:14px}
 #batch .radar [hidden]{display:none!important}
 #batch .radar .radarTools{justify-content:flex-start;align-items:end;margin-block:12px}

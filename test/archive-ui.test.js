@@ -34,6 +34,47 @@ function studio(clock={}){
  return {$,window,live,actions,views,state,events};
 }
 const submit={preventDefault(){}};
+test('Start and queue share verified review totals including between jobs, without extra polling',async()=>{
+ const item={vod:'12345',name:'<channel>',duration:3600,state:'pending',status:'fetching',mode:'full',range:{start:0,end:3600},
+  windows:[],gaps:[],mediaGaps:[],stages:{},seconds:{review:1800,pending:60,media:3456},remainingMinutes:45};
+ const location={hash:'#home'};
+ let calls=0;
+ const {$,events,state}=studio({location,api:async route=>{assert.equal(route,'/api/radar/coverage');calls++;return [item]}});
+ const tick=async()=>{events['cv-state']();await new Promise(resolve=>setImmediate(resolve))};
+ assert.equal(calls,0);
+ state.radar={active:true,results:[{name:item.name,vod:item.vod,mode:item.mode,jobs:[]}]};
+ await tick();await tick();
+ const html=$('#homeArchive').innerHTML;
+ assert.match(html,/&lt;channel>/);
+ assert.match(html,/50% beoordeeld/);
+ assert.match(html,/00:30:00 van 01:00:00 · nog ongeveer 45 min/);
+ assert.doesNotMatch(html,/3456/);
+ location.hash='#queue';events.hashchange();
+ assert.equal($('#queueArchive').innerHTML,html);
+ assert.equal(calls,1);
+ item.seconds.review=360;delete item.remainingMinutes;
+ state.radar.active=false;
+ state.jobs=[{id:'p',archiveVersion:'v',status:'running'}];
+ await tick();
+ assert.match($('#queueArchive').innerHTML,/10% beoordeeld/);
+ assert.doesNotMatch($('#queueArchive').innerHTML,/ongeveer/);
+ state.jobs[0].status='done';await tick();
+ assert.equal($('#homeArchive').innerHTML,'');
+ assert.equal($('#queueArchive').innerHTML,'');
+ assert.equal(calls,2);
+});
+test('a late response cannot leave an old full VOD on Start, and a sample never appears as full',async()=>{
+ const late=Promise.withResolvers(),location={hash:''};
+ const {$,state,events}=studio({location,api:()=>late.promise});
+ state.radar={active:true,results:[{mode:'full',vod:'5678',jobs:[]}]};
+ events['cv-state']();state.radar.active=false;events['cv-state']();
+ late.resolve([{mode:'full',duration:60,status:'fetching',range:{start:0,end:60},seconds:{review:15}}]);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal($('#homeArchive').innerHTML,'');
+ state.radar={active:true,results:[{mode:'quick',vod:'5678',jobs:[]}]};events['cv-state']();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal($('#homeArchive').innerHTML,'');
+});
 test('live gap lookup remains a preview until the user starts the precise time range',async()=>{
  const actions=[],liveGap='mock-event';
  const {$}=studio({post:async(path,body)=>{

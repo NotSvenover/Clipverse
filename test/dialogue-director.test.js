@@ -78,6 +78,22 @@ test('revoked footage never resolves from a document path, never replaces the au
  assert.ok(graph.endsWith('ass=caption.ass[out]'));
  assert.ok(!graph.includes(':a]'));
 });
+test('only an uncertain vocative in the pickup is hidden in the render, without changing source text',()=>{
+ const {presentation}=require('../lib/dialogue-captions');
+ const plan={badge:{name:'Alex',connectedAt:3.4}};
+ const cue={text:"JD, what's up?",start:43.4,end:45,timing:'duration',
+  words:[{text:'JD,',checkText:true,start:43.45,end:43.8},{text:"what's",start:44,end:44.45},{text:'up?',start:44.45,end:44.85}]};
+ const c={start:40,captions:[cue],captionCheckText:true};
+ const shown=presentation(c,plan).captions[0];
+ assert.equal(shown.text,"what's up?");assert.equal(shown.start,44);
+ assert.deepEqual(shown.words,cue.words.slice(1));assert.equal(cue.words.length,3);
+ for(const other of [{manualCaptions:true},{badge:{name:'Alex',connectedAt:2}},{badge:{name:'JD',connectedAt:3.4}}])
+  assert.equal(presentation(c,{...plan,...other}),c);
+ for(const change of [{manual:true},{timing:'aligned'},{words:cue.words.map(w=>({...w,checkText:false}))},
+   {text:'JD, did you?',words:cue.words.map((w,i)=>({...w,text:['JD,','did','you?'][i]}))}]){
+  const copy={...c,captions:[{...cue,...change}]};assert.equal(presentation(copy,plan),copy);
+ }
+});
 test('a verified crop is a separate, picture-only input and graph values stay numeric',()=>{
  const c=conversation(),plan=planFor(c);
  const extra=[];

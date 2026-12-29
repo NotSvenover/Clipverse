@@ -84,17 +84,17 @@ test('quiz panels exclude browser chrome and place active speech on the seam',as
   assert.deepEqual(view.captions,c.captions);
  }
 });
-test('browser advice never exposes desktop and keeps the optional setup aligned',async()=>{
- const c=game('chat-advice',{layers:[{id:'story-setup',y:.34}]});
- const view=await propose(c,source,null,async()=>browser('right','light'));
- assert.equal(view.storyEdit.visual,'webcam');
- assert.equal(view.frameLayers.background,'black');
- assert.ok(view.frameLayers.camera.hidden);
- const g=view.frameLayers.gameplay;
- assert.ok(g.sy>.63&&g.sx>.73&&g.sx+g.sw<=1);
- assert.equal(view.layers[0].y,g.y/1920);
- assert.equal(c.layers[0].y,.34);
- assert.equal(requiresView(view),false);
+test('browser advice cannot be verified by a webcam, a quiz card or a generic game crop',async()=>{
+ for(const layers of [[],[{id:'story-setup',y:.34}]]){
+  const c=game('chat-advice',{layers}),original=structuredClone(c);
+  assert.equal(eligible(c,source),false);
+  assert.equal(await propose(c,source,null,async()=>assert.fail('Do not inspect an unchecked browser')),undefined);
+  assert.equal(compose(c,grid('ranks','left')),undefined);
+  for(const visual of [undefined,'webcam','panels','portrait','review']){
+   assert.ok(requiresView({...c,storyEdit:{...c.storyEdit,visual}}));
+  }
+  assert.deepEqual(c,original);
+ }
  assert.equal(requiresView(clip),false);
 });
 test('a callback spanning sources requires a visible webcam on all four attempts',async()=>{
@@ -113,6 +113,7 @@ test('a callback spanning sources requires a visible webcam on all four attempts
  const attempt=game('last-try',{segments:parts,end:519});
  const edited=await propose(attempt,assembled,null,async()=>browser());
  assert.equal(edited.storyEdit.visual,'webcam');
+ assert.equal(requiresView(edited),false);
  assert.equal(requiresView(attempt),true);
  assert.equal(eligible(game('quiz-admission'),assembled),false);
 });

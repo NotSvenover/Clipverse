@@ -5,6 +5,7 @@
   strict_dialogue:'De woorden vormen nog geen compleet verhaal',outside_window:'Het moment valt buiten dit blok',
   outside_anchor:'Te ver van het gevraagde moment',below_threshold:'Te weinig signalen voor een voorstel',
   interruption:'Onderbreking in de bron',already_used:'Dit moment is eerder gebruikt',broken_scene:'De scène wordt onderbroken',
+  screen_unverified:'Schermbeeld nodig voor het verhaal. Geen veilige uitsnede gevonden.',
   checkpoint_limit:'De beste voorstellen van dit blok zijn bewaard',window_rank:'Een ander voorstel in dit blok won',
   duplicate:'Hetzelfde moment komt al voor',repeated_phrase:'Dezelfde uitroep kwam al voor',live_rank:'Een ander livemoment kreeg voorrang',
   unresolved_reaction:'Aanleiding of antwoord ontbreekt bij de reactie',

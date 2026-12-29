@@ -1428,7 +1428,10 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
      }
     }
     if(require('./lib/stream-panels').requiresView(clip)){
-     trace.reject(candidate,'broken_scene','speech');
+     // Never turn a screen-dependent setup into a webcam-only export.
+     // Keep its source times in the review queue, without browser contents.
+     if(clip.storyEdit?.kind==='chat-advice')trace.mark(candidate,'deferred','screen_unverified','visual');
+     else trace.reject(candidate,'broken_scene','speech');
      continue;
     }
     if(!source.temporary&&!source.privacyReview&&!job.sensitive&&!job.privacyReview&&

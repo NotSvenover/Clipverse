@@ -13,6 +13,19 @@ function cue(text){
 }
 const lines=(text,source=group,rows=context)=>correct([cue(text)],rows,source)[0].text;
 
+test('direct address needs distinct chat evidence and no competing Chad in the same broadcast',()=>{
+ const text="Chad, I'm gonna be honest, I stole that from a movie.";
+ const src={id:'a',creator:'Jynxzi',platform:'Twitch'};
+ const rows=[cue('Yo, chat, relax.'),cue('Hey chat, step aside.'),cue(text)];
+ const out=correct([rows[2]],rows,src)[0];
+ assert.equal(out.text,text.replace('Chad','Chat'));
+ assert.deepEqual(out.words[0],{...rows[2].words[0],text:'Chat,'});
+ assert.equal(lines(text,src,[...rows,cue('Chad won.')]),text);
+ assert.equal(lines(text,src,[rows[0],rows[0],rows[2]]),text);
+ assert.equal(lines(text,{...src,title:'With Chad'},rows),text);
+ assert.equal(lines(text,group,rows),text);
+});
+
 test('a direct question to the verified channel host can supply the spelling, not a homophone elsewhere',()=>{
  const source={creator:'@Jynxzi'},text='Hey Jinxie, how do you rank these players?';
  assert.equal(lines(text,source),'Hey Jynxzi, how do you rank these players?');
@@ -21,6 +34,15 @@ test('a direct question to the verified channel host can supply the spelling, no
  assert.equal(lines('Is your cat Jinxie?',source),'Is your cat Jinxie?');
  const manual={...cue(text),manual:true};
  assert.equal(correct([manual],[],source)[0],manual);
+ const original={...cue(text),timing:'duration',quality:.96};
+ original.words[0].estimated=true;
+ original.words[1].checkText=true;
+ const proposal=correct([original],[],source)[0];
+ assert.equal(proposal.text,'Hey Jynxzi, how do you rank these players?');
+ assert.deepEqual(proposal.words[0],original.words[0]);
+ assert.deepEqual(proposal.words[1],{...original.words[1],text:'Jynxzi,'});
+ original.words[1].estimated=true;
+ assert.equal(correct([original],[],source)[0],original);
 });
 
 test('requires a source spelling or corroboration from this group recording',()=>{

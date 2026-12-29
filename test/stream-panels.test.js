@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {propose,eligible,compose}=require('../lib/stream-panels');
+const {propose,eligible,compose,requiresView}=require('../lib/stream-panels');
 const {captionPlacement}=require('../lib/short-captions');
 const {placed,activeLayers}=require('../public/framing');
 const {montageLayers}=require('../lib/frame-layers');
@@ -23,6 +23,52 @@ function scene(i,mode='chess',side='right'){
  return f;
 }
 const grid=(mode,side)=>Array.from({length:16},(_,i)=>scene(i,mode,side));
+const game=(kind,patch={})=>({...clip,storyEdit:{...clip.storyEdit,kind},...patch});
+function browser(side='left',mode='dark'){
+ const group=grid('blank',side);
+ for(const f of group){
+  if(mode==='dark')for(let y=72;y<83;y++)f.fill(155,384*y+147,384*y+174);
+  if(mode==='light')for(let y=32;y<128;y++)f.fill(255,384*y+120,384*y+270);
+ }
+ return {data:Buffer.concat(group)};
+}
+test('quiz panels exclude browser chrome and place active speech on the seam',async()=>{
+ for(const kind of ['quiz-admission','quiz-reversal']){
+  const c=game(kind);
+  assert.ok(requiresView(c));
+  const view=await propose(c,source,null,async()=>browser());
+  assert.equal(view.storyEdit.visual,'panels');
+  assert.equal(requiresView(view),false);
+  const {gameplay:g,camera}=view.frameLayers;
+  assert.equal(captionPlacement(view).automatic,g.y);
+  assert.ok(g.sy>.16&&g.sy+g.sh<.76&&camera.sw<g.sx);
+  assert.deepEqual(view.captions,c.captions);
+ }
+});
+test('browser advice never exposes desktop and keeps the optional setup aligned',async()=>{
+ const c=game('chat-advice',{layers:[{id:'story-setup',y:.34}]});
+ const view=await propose(c,source,null,async()=>browser('right','light'));
+ assert.equal(view.storyEdit.visual,'webcam');
+ assert.equal(view.frameLayers.background,'black');
+ assert.ok(view.frameLayers.camera.hidden);
+ const g=view.frameLayers.gameplay;
+ assert.ok(g.sy>.63&&g.sx>.73&&g.sx+g.sw<=1);
+ assert.equal(view.layers[0].y,g.y/1920);
+ assert.equal(c.layers[0].y,.34);
+ assert.equal(requiresView(view),false);
+ assert.equal(requiresView(clip),false);
+});
+test('unknown or changed corner, private source or missing quiz panel cannot fall back to desktop',async()=>{
+ for(const kind of ['chat-advice','quiz-admission']){
+  const c=game(kind);
+  for(const side of ['none','both','right']){
+   assert.equal(await propose(c,source,null,async args=>browser(+args[1]===12?'left':side)),undefined);
+  }
+  assert.equal(eligible(c,{...source,private:true}),false);
+  assert.ok(requiresView(c));
+ }
+ for(const mode of ['light','empty'])assert.equal(await propose(game('quiz-reversal'),source,null,async()=>browser('left',mode)),undefined);
+});
 test('both played sections are sampled, edit timing and full board survive on a fixed seam',async()=>{
  const original=structuredClone(clip),starts=[];
  const result=await propose(clip,source,null,async args=>{

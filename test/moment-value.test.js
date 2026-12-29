@@ -20,6 +20,12 @@ const surprise=['My aunt heard I won a yacht.','Where did she hear about it?',
  'I didn’t win a yacht.','She had already called my entire family!'];
 const competition=['If you win the spelling contest, I shave my head.',
  'That last word is impossible.','You won the spelling contest!','No way!'];
+const attempt=['Can you lift the boulder?', 'It weighs more than a horse.', 'I could try the pulley.',
+ 'The cable broke last time.', 'You cannot lift that with your hands.', 'Stand back.',
+ 'Let me roll up my sleeves.', 'Get the camera ready.', 'Here goes.',
+ 'I am lifting the boulder!', 'That is higher than the fence.', 'Look at the ground.',
+ 'How did you do that?'];
+const dispute=['Did we lose?', 'They told us we were ahead.', 'No, you were behind.'];
 const rank=(items,opts)=>offline.ranked(items,tracker({}),()=>false,opts);
 
 test('editorial payoff takes priority without changing eligibility, clip bounds or the source array',()=>{
@@ -105,6 +111,62 @@ test('a sincere reunion needs neither a joke nor a loud response',()=>{
  assert.equal(assess(p).reason,'recognition');
  assert.notEqual(assess(pick(['Welcome back.','Love you guys.','See you next time.'])).tier,'strong');
  assert.notEqual(assess(pick(['I used to take the bus.','Thank you for the directions.'])).tier,'strong');
+});
+test('a connected attempt beats a bare result dispute without imposing any minimum length or deleting it',()=>{
+ const fragment=pick(dispute,0,100),story=pick(attempt,20,71),quick=pick(competition,60,95);
+ const out=rank([fragment,story,quick],{storyMix:true});
+ assert.deepEqual(out.map(p=>[p.start,p.momentValue.reason]),[[60,'outcome'],[20,'attempt'],[0,'dispute']]);
+ assert.equal(out[1].momentValue.tier,'strong');
+ assert.equal(out[2].momentValue.tier,'routine');
+ assert.doesNotMatch(JSON.stringify(out[1].momentValue)+describe(out[1].momentValue),/boulder|pulley/i);
+ assert.deepEqual(rank([fragment,story,quick],{editorial:false}),[fragment,quick,story]);
+ const compact=pick([attempt[0],attempt[4],attempt[9],attempt.at(-1)]);
+ assert.deepEqual(assess(compact),out[1].momentValue);
+ assert.deepEqual(assess(pick(['CAN YOU LIFT THE','BOULDER? YOU CANNOT LIFT THAT',
+  'WITH YOUR HANDS. I AM LIFTING','THE BOULDER! HOW DID YOU DO THAT?'])),out[1].momentValue);
+});
+test('when the same attempt has two eligible openings the direct one wins an otherwise equal score',()=>{
+ const intro=['What is for lunch?', 'Soup and a sandwich.'];
+ const full=pick([...intro,...attempt]),focused=pick(attempt,4);
+ assert.equal(assess(full).reason,'attempt');
+ assert.ok(!assess(full).evidence.includes('callback'));
+ assert.ok(assess(focused).evidence.includes('callback'));
+ assert.deepEqual(rank([full,focused]).map(p=>p.start),[4]);
+ assert.deepEqual(rank([{...full,editorialPreference:{preferred:true}},focused]).map(p=>p.start),[0]);
+});
+test('a repeated subject alone cannot join proposals across an interruption, a missing action or an early reaction',()=>{
+ const [setup,problem,action,reaction]=[attempt[0],attempt[4],attempt[9],attempt.at(-1)];
+ for(const lines of [[setup,action,reaction],[setup,problem,reaction,action],[setup,problem,'I am lifting a suitcase!',reaction],
+   [setup,'I cannot sing.',action,reaction],[setup,problem,'On another note.',action,reaction],
+   [setup,problem,'I am going to lift the boulder.',reaction],[setup,problem,'Next round.',action,reaction]]){
+  assert.notEqual(assess(pick(lines)).tier,'strong');
+ }
+ const p=pick([setup,problem,action,reaction]);
+ for(const part of [{start:0,end:3.9},{start:4,end:5.9},{start:6,end:7.9}]){
+  const segments=[{start:0,end:part.start},{start:part.end,end:p.end}].filter(s=>s.end>s.start);
+  assert.notEqual(assess({...p,segments}).tier,'strong');
+ }
+ for(const flag of [{manual:true},{quality:.1},{blocked:true},{sensitive:true},{chapterStart:true}]){
+  const copy=structuredClone(p);
+  Object.assign(copy.captions[1],flag);
+  assert.equal(assess(copy).tier,'review');
+ }
+});
+test('a scene can develop for more than a minute while the same subject stays in play',()=>{
+ const p=pick(['Where is the compass?', 'Check the first bag.', 'That one is empty.',
+  'The compass is in my pocket.', 'You cannot read it in the dark.', 'Hold the flashlight.',
+  'We’re using the compass!', 'No way!']);
+ for(const r of p.captions){r.start*=5;r.end*=5;}
+ p.end*=5;
+ p.peak*=5;
+ assert.ok(p.end>60);
+ assert.equal(assess(p).reason,'attempt');
+});
+test('a named event, a concrete consequence or a supported visual reaction protects a brief result',()=>{
+ for(const p of [pick(['Did we lose the relay race?',...dispute.slice(1)]),pick([...dispute,'They paid the other team!']),
+   {...pick(dispute),visualLead:true},{...pick(dispute),components:{laughter:true}}]){
+  assert.notEqual(assess(p).reason,'dispute');
+ }
 });
 test('a verdict must follow the challenge and precede the response',()=>{
  assert.equal(assess(pick(competition)).reason,'outcome');

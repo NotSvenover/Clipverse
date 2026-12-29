@@ -1,0 +1,123 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {correct}=require('../lib/spoken-names');
+const {timedWords,spellingChecks,captionsFor}=require('../lib/short-captions');
+
+const group={id:'a',creator:'CORE'};
+const context=['Marlon called.','Find Lacey now.','Where is Lacey?', 'Jason went left.',
+ 'I saw Jason.','Jason the weed!'].map(text=>({text}));
+function cue(text){
+ const words=text.split(' ').map((text,i)=>({text,start:1+i*.25,end:1+i*.25+.2}));
+ return {text,words,start:1,end:words.at(-1).end,language:'en',timing:'aligned'};
+}
+const lines=(text,source=group,rows=context)=>correct([cue(text)],rows,source)[0].text;
+
+test('requires a source spelling or corroboration from this group recording',()=>{
+ for(const text of ['Hey Lazy!', 'I saw Marlin.', 'Jason Dewey.']){
+  assert.equal(lines(text,{creator:'A different channel'}),text);
+  assert.equal(lines(text,group,[]),text);
+  assert.equal(lines(text,group,context.map(r=>({...r,sourceId:'b'}))),text);
+  assert.equal(lines(text,group,context.map(r=>({...r,sensitive:true}))),text);
+ }
+ assert.equal(lines('Hey Lazy!',group,[context[1],context[1]]),'Hey Lazy!');
+ assert.equal(lines('Hey Lazy!',{creator:'@LacyHimself'},[]),'Hey Lacy!');
+ assert.equal(lines('I saw Marlin.',{title:'Marlon wins again'},[]),'I saw Marlon.');
+ assert.equal(lines('Jason Dewey!',{creator:'JasonTheWeen'},[]),'JasonTheWeen!');
+ assert.equal(lines('Jason Dewey!',group,context.slice(0,-1)),'Jason Dewey!');
+});
+
+test('ordinary adjectives, other people, fish and conflicting spellings are left alone',()=>{
+ for(const text of ['He is lazy.', 'You are so Lazy!', 'Find lazy people.', 'Lazy dog.',
+   'We found a marlin.', 'I caught Marlin.', 'Blue Marlin is a fish.', 'Meet Jason.', 'Lacey Jones joined.',
+   'She went to Arlon.', 'It is lazy.', 'Who said Dewey?', 'Jason, Dewey?']){
+  assert.equal(lines(text),text);
+ }
+ for(const [text,title] of [['Find lazy!','Lacy and Lacey'],['Hey Marlin!','Marlon vs Marlin'],
+   ['Jason Dewey!','Interview with Jason Dewey']])assert.equal(lines(text,{...group,title}),text);
+});
+
+test('personal address, objects and possessives preserve punctuation, word clocks and checks',()=>{
+ const c=cue('Hey, Lacey, ask Marlin.');
+ c.words[0].checkText=true;
+ c.words[1].emphasis=true;
+ c.words[3].checkText=true;
+ const input=[c,cue('Other text.')],before=structuredClone(input);
+ const output=correct(input,context,group);
+ assert.deepEqual(input,before);
+ assert.equal(output[0].text,'Hey, Lacy, ask Marlon.');
+ assert.equal(output[0].words[1].emphasis,true);
+ assert.deepEqual(output[0].words.map(w=>[w.start,w.end]),c.words.map(w=>[w.start,w.end]));
+ assert.equal(output[1],input[1]);
+ assert.deepEqual(spellingChecks(output,[{start:0,end:10}]).map(w=>w.j),[0,3]);
+ assert.deepEqual(correct(output,context,group),output);
+ assert.equal(lines('Can we find lazy?'),'Can we find Lacy?');
+ assert.equal(lines('Where is Lazy?'),'Where is Lacy?');
+ assert.equal(lines('That was “Lacey’s” idea.'),'That was “Lacy’s” idea.');
+ assert.equal(lines('Marlin, did you win?'),'Marlon, did you win?');
+});
+
+test('CLAUGH focus keeps the original unflagged word highlight and its exact timing',()=>{
+ const clip={start:0,end:4,captionStyle:'claugh',captionFlow:'focus',emphasis:true};
+ const render=captions=>captionsFor({...clip,captions}).preview;
+ const input=[cue('Hey Lazy!')];
+ const output=render(correct(input,context,group));
+ assert.deepEqual(output,render(input).map(q=>({...q,text:q.text.replace('LAZY','LACY')})));
+ const active=output.filter(q=>q.text.includes('&}LACY!'));
+ assert.deepEqual(active.map(q=>[q.from,q.to]),[[1.25,1.45]]);
+});
+
+test('a split handle occupies only its original span, with neighbouring highlights unchanged',()=>{
+ const c=cue('Ask Jason Dewey, please.');
+ c.words[1].breakBefore=true;
+ c.words[2].checkText=true;
+ const before=structuredClone(c);
+ const [out]=correct([c],context,group);
+ assert.deepEqual(c,before);
+ assert.equal(out.text,'Ask JasonTheWeen, please.');
+ assert.deepEqual(timedWords(out),[c.words[0],{...c.words[1],text:'JasonTheWeen,',end:c.words[2].end,checkText:true},c.words[3]]);
+ assert.equal(out.timing,c.timing);
+ assert.equal(out.start,c.start);
+ assert.equal(out.end,c.end);
+});
+
+test('a clipped pronoun and partial name need a short fragment, a flagged ending and a perception verb',()=>{
+ const c=cue('We saw him Arlon!');
+ const apply=()=>correct([c],context,group)[0];
+ c.words[3].checkText=true;
+ assert.equal(apply(),c);
+ c.words[2].end=c.words[2].start+.09;
+ c.words[3].checkText=false;
+ assert.equal(apply(),c);
+ c.words[3].checkText=true;
+ const out=apply();
+ assert.equal(out.text,'We saw Marlon!');
+ assert.deepEqual(out.words.at(-1),{...c.words[3],text:'Marlon!',start:c.words[2].start});
+ c.words[1].text='told';
+ c.text='We told him Arlon!';
+ assert.equal(apply(),c);
+});
+
+test('never join over pauses, speaker changes, emphasis or line breaks',()=>{
+ for(const change of [{breakBefore:true},{emphasis:false},{speaker:'other'},{start:1.55,end:1.85}]){
+  const c=cue('Jason Dewey?');
+  Object.assign(c.words[1],change);
+  c.end=c.words[1].end;
+  assert.equal(correct([c],context,group)[0],c);
+ }
+});
+
+test('manual, protected, foreign, malformed and untimed captions survive unchanged',()=>{
+ const rows=[{manual:true},{timing:'manual'},{locked:true},{locks:{captions:true}},{language:'nl'},
+  {blocked:true},{sensitive:true},{privacyReview:true},{translated:true},{sourceId:'b'},{words:undefined},
+  {words:[null]},{text:'I saw Marlin?'},{timing:'estimated'}].map(flags=>({...cue('I saw Marlin.'),...flags}));
+ for(const flags of [{manual:true},{estimated:true},{locked:true},{cutSound:true},{start:2}]){
+  const c=cue('Hey Lazy!');
+  Object.assign(c.words[0],flags);
+  rows.push(c);
+ }
+ const before=structuredClone(rows);
+ assert.deepEqual(correct(rows,context,group),before);
+ assert.deepEqual(correct(rows,context,undefined),before);
+ assert.equal(correct(rows,context,{...group,locks:{captions:true}}),rows);
+});

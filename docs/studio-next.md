@@ -1,5 +1,15 @@
 # Clipverse Studio • operating and verification notes
 
+## Context before brevity
+
+The offline streamer path uses word-timed context up to 150 seconds on each side of an automatic candidate. It can assemble an English attempt and reveal, calls for help and discovery, a hidden passenger, a premature victory, a last player, a prop demonstration or a two-turn comparison. These are conservative dialogue patterns. They are not visual recognition of every possible game or proof of the speakers' identities. A short question without an answer should rank behind a demonstrated attempt with a reaction. There is no minimum playback time to fill.
+
+The resulting segments keep source times, while the introductory text uses playback time. The editor can move or remove the short setup and the wide reaction shot independently. If evidence, timing or safe layout is missing, the existing story or continuous edit remains available. A finished automatic clip can be remounted with **Maak verhaalmontage als kopie**. It can recover the same source's saved analysis blocks without another download. The copy has no parent export, approval or publication state. Repeating the operation on the same revision returns the existing-copy warning.
+
+Name correction requires supporting evidence. The optional reviewedCaptions list on story-copy is for human-reviewed corrections after selection. Each item must match a start and previous text, or supply explicit timed words for a gap. Stale, overlapping or out-of-cut corrections reject the copy. Never train the automatic selector on these corrections as if they were the original speech.
+
+On supported Windows systems a fresh, uncropped 4K AV1 sequence can use hardware decode to an HD working copy. Original media remains unchanged. Eco mode, manual geometry, unsupported tracks and failed verification take the regular render path. Tests cover each story shape, false matches, editable layers, source timing, protected text, revision guards, mode opt-outs and decoder fallback.
+
 This revision keeps the existing desktop launcher, application directory, local service and media library. The service runs on loopback. A running window needs to reload the new client and connect to the updated service before the new interface appears. An upgrade must never start a second recorder.
 
 ## Automatic conversation edits

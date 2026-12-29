@@ -11,7 +11,7 @@
  const lock=n=>'<select aria-label="Hoofdcamera '+n+'" data-side="'+n+'">'+['auto','left','right'].map((v,i)=>'<option value="'+v+'" '+(side(n)===v?'selected':'')+'>'+['Auto','Links','Rechts'][i]+'</option>').join('')+'</select>';
  const status=t=>$('#radarStatus').textContent=t;
  let scanning=false,hourly,choices=[],lookup=0,lookupGap='',historyKey='',updates=0;
- const value=id=>$('#archive'+id).value.trim();
+ const value=id=>String($('#archive'+id).value).trim();
  function options(){
   return {source:value('Source'),date:value('Date'),from:value('Start'),to:value('End'),mode:value('Mode'),quality:value('Quality'),
    marks:$('#archiveMarksPanel').hidden?'':value('Marks')};
@@ -21,13 +21,19 @@
   $('#archiveOptions').hidden=true;
   $('#archivePreview').disabled=false;
   $('#archiveDay').hidden=/^\d+$|twitch\.tv\/videos\/\d+/i.test(value('Source'));
-  $('#archiveMarksPanel').hidden=value('Mode')!=='quick'||!!value('Start')&&!value('End')||!value('Start')&&!value('End')&&/[?#&]t=/.test(value('Source'));
-  $('#archiveHint').textContent=({quick:'Steekproef met het begin, midden en einde, plus beschikbare aanwijzingen.',full:'Alle bereikbare stukken. Dit kan lang duren en veel opslag vragen.',gaps:'Alleen ontbrekende of mislukte analyses. Lopende taken blijven staan.'})[value('Mode')]+' Alleen een begintijd zoekt 2½ minuut ervoor en erna.';
+  const marked=!value('End')&&(!!value('Start')||/[?#&]t=\d/.test(value('Source')));
+  $('#archiveMarksPanel').hidden=value('Mode')!=='quick'||marked;
+  const scope=marked?'Rond dit tijdstip zoekt Clipverse tot 2½ minuut ervoor en erna.':
+   value('End')?'Clipverse doorzoekt het gekozen tijdvak.':'Clipverse doorzoekt de hele opname, van begin tot eind.';
+  const hint={quick:marked?scope:'Steekproef aan het begin, in het midden en aan het einde, plus beschikbare aanwijzingen.',
+   full:scope+' Dit kan veel tijd, dataverkeer en opslag kosten.',
+   gaps:'Alleen ontbrekende of mislukte analyses. Lopende taken blijven staan.'};
+  $('#archiveHint').textContent=hint[value('Mode')]+(marked?'':' Een tijdstip in de link of alleen een begintijd selecteert tot 2½ minuut ervoor en erna.');
   $('#radarGo').hidden=!!value('Source');
   $('#radarGo').textContent='Analyseer favorieten';
   status('');
  }
- function prefill(link,mode='quick',range){
+ function prefill(link,mode='full',range){
   location.hash='batch';
   $('#archiveSource').value=link;
   $('#archiveMode').value=mode;
@@ -43,14 +49,15 @@
  const span=x=>clock(x.start)+'–'+clock(x.end);
  const spans=xs=>xs?.length?xs.map(span).join(', '):'geen';
  const stamp=date=>date?new Date(date).toLocaleString('nl-NL',{timeZone:'Europe/Amsterdam',dateStyle:'short',timeStyle:'short'}):'Datum onbekend';
- const mb=n=>n>=1000?(n/1000).toFixed(1)+' GB':Math.round(n)+' MB';
+ const mb=n=>n>=1000?(n/1000).toFixed(1).replace('.',',')+' GB':Math.round(n)+' MB';
  function estimate(){
   const row=choices[Number(value('Choice'))];
   $('#radarGo').hidden=!row||!!row.error||!!row.liveGap&&row.estimate?.windows===0;
   if(!row||row.error){$('#archiveEstimate').textContent=row?.error||'';return}
   const cost=row.estimate;
   if(!cost)return;
-  $('#archiveEstimate').textContent=span(row.range)+' · '+cost.windows+' tijdvakken · bij 2 Mbit/s circa '+mb(cost.transferMB)+' ophalen en '+mb(cost.storageMB)+' bewaren, inclusief context. '+(row.mode==='quick'?'Extra aanwijzingen kunnen meer kosten. ':'')+(value('Quality')==='edit'?'Hogere kwaliteit kan veel meer ruimte vragen. ':'')+(row.muted?.length?'Mogelijk gedempt geluid op '+spans(row.muted)+'.':'');
+  const windows=cost.windows+(cost.windows===1?' tijdvak':' tijdvakken');
+  $('#archiveEstimate').textContent=span(row.range)+' · '+windows+' · bij 2 Mbit/s circa '+mb(cost.transferMB)+' ophalen en '+mb(cost.storageMB)+' bewaren, inclusief overlappende context. '+(row.mode==='quick'?'Extra aanwijzingen kunnen meer data kosten. ':'')+(value('Quality')==='edit'?'Hogere kwaliteit kan veel meer ruimte vragen. ':'')+(row.muted?.length?'Mogelijk gedempt geluid op '+spans(row.muted)+'.':'');
   $('#radarGo').textContent=row.liveGap?'Analyseer dit stuk':row.mode==='gaps'?'Hervat analyse':'Start analyse';
  }
  for(const id of ['Source','Date','Start','End','Mode','Marks'])$('#archive'+id).addEventListener('input',reset);
@@ -122,6 +129,10 @@
   try{locks=globalThis.navigator?.locks}catch{}
   if(!locks?.request)return status('Uurcontrole niet beschikbaar in dit venster. Gebruik handmatig zoeken.');
   hourlyBox.checked=true;
+  // Keep the scope selected when enabling the timer. Looking up a separate
+  // VOD or a live gap later must not change every favourite's hourly run.
+  const {source,mode,quality,from,to,marks}=options();
+  const request=source?{mode,quality}:{mode,quality,from,to,marks};
   const owner=hourly={};
   status('Uurcontrole inschakelen…');
   function runWithLock(lock){
@@ -132,7 +143,7 @@
     if(hourly!==owner||!hourlyBox.checked||document.hidden||Date.now()<next||scanning)return;
     if(!picked.size||picked.size>6||!state||state.radar?.active||state.jobs.some(j=>active(j.status)))return;
     next=Date.now()+hour;
-    return scan([...picked],true);
+    return scan([...picked],true,request);
    },hour);
    status('Uurcontrole actief voor 1 tot 6 aangevinkte favorieten. Verborgen vensters slaan de controle over.');
    return new Promise(resolve=>{owner.release=resolve});

@@ -74,9 +74,38 @@ test('saturated clip pages split into smaller intervals and remain bounded',asyn
  const {partial}=await d.anchors(vod,signal,async()=>({data:Array.from({length:100},(_,i)=>clip('id'+i,i)),pagination:{cursor:String(++count)}}));
  assert.equal(count,24);assert.equal(partial,true);
 });
-test('no viewer clips and temporary cue failure both retain independent discovery',async()=>{
+test('default archive discovery covers a long recording through its fractional tail without viewer clips',async()=>{
+ const duration=12*3600+.125,requests=[];
+ const helix=async route=>{
+  requests.push(route);
+  if(route==='users')return {data:[{id:'42'}]};
+  assert.equal(route,'videos');
+  return {data:[{...row,duration:'12h0m0.125s'}]};
+ };
+ const seen=new Set([row.id]);
+ const scan=await radar.scan('example',seen,undefined,signal,false,{},{helix});
+ assert.equal(scan.mode,'full');assert.equal(scan.count,'auto');
+ assert.deepEqual(requests,['users','videos']);
+ assert.deepEqual(a.union(scan.picks),[{start:0,end:duration}]);
+ assert.equal(a.duration(scan.picks),duration);
+ assert.equal(scan.picks.at(-1).mediaEnd,duration);
+ assert.ok(scan.picks.every(p=>p.end-p.start<=300&&p.mediaEnd-p.mediaStart<=600));
+ // A story can start in a previous core. At a shared boundary only the
+ // second job owns its peak, while both jobs retain the editable context.
+ const [first,second]=scan.picks;
+ const matches=[first,second].flatMap(core=>{
+  const {mediaStart}=core;
+  const anchor={scan:core,start:core.start-mediaStart,end:core.end-mediaStart,mode:'full'};
+  const peak=first.end-mediaStart;
+  return radar.rank([{start:peak-90,peak,end:peak+90}],anchor,0)
+   .map(p=>[p.start+mediaStart,p.end+mediaStart]);
+ });
+ assert.deepEqual(matches,[[first.end-90,first.end+90]]);
+ await assert.rejects(radar.scan('example',seen,'auto',signal,true,{},{helix}),{archiveCode:'seen'});
+});
+test('explicit quick search retains independent discovery without viewer clips or after temporary cue failure',async()=>{
  for(const error of [false,true]){
-  const result=await radar.scan('example',new Set(),'auto',signal,false,{},{helix:async r=>{
+  const result=await radar.scan('example',new Set(),'auto',signal,false,{mode:'quick'},{helix:async r=>{
    if(r==='users')return {data:[{id:'42'}]};
    if(r==='videos')return {data:[row]};
    if(error)throw Error('429');

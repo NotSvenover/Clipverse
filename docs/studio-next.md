@@ -6,6 +6,16 @@ This revision keeps the existing desktop launcher, application directory, local 
 
 See [Automatic phone conversations](dialogue-editing.md) for the CLAUGH workflow, editable shots, original sound, local archive and verification limits.
 
+## Automatic offline selection
+
+**Alle sterke momenten · geen maximum** considers the whole selected video or archive range. The automatic offline route has no target count. A stronger moment elsewhere no longer raises the score floor. Keep the existing absolute quality checks, privacy and interruption checks, timeline overlap and duplicate detection. Explicit top-N choices and the recording limits of live sessions remain separate.
+
+**Automatisch · tot het verhaal af is** follows the supported conversation, challenge, reply or reaction. A connected sequence may exceed 180 seconds. A gap without evidence, a new topic or an unsafe interval can still end a sequence. Leave an unsupported story out. Manual durations, source availability, export destination constraints and hardware safeguards still apply. The selected duration is calculated server-side. The editor can use up to 150 additional seconds of retained context on either side when available.
+
+The analysis worker stages candidates alongside the transcript for each window and ranks them together after the final window. A retry replaces the same block. It can revisit linked dialogue across a window boundary using recorded speech. It cannot infer missing visual evidence, stitch across independent sources, or restore footage already removed by prior retention. A successful checkpoint removes the temporary candidate lists. Existing project backups and completed exports remain independent.
+
+Reproduce coverage and duration validation with `test/offline-selection.test.js`, `test/full-candidate-search.test.js`, `test/long-story-moments.test.js`, `test/offline-audience-story.test.js` and `test/extended-clock.test.js`. An accepted proposal still requires a successful render and quality review.
+
 ## First use
 
 1. Open **Start**, select an authorized recording or paste a supported link and choose **Maak clips**. Use **Live volgen** for an ongoing channel. Search earlier broadcasts in **Meer → Opnames zoeken**.

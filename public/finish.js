@@ -110,7 +110,9 @@
   else for(const v of values)c.add(new Option(v==='original'?'Bronformaat':v||'Automatisch',v));
   c.onchange=()=>{
    if(range)window.cvPreviewLayout?.previewColor();
-   if(key==='speed'&&durationOf(e.activeDraft())/+c.value>180){paint();error(Error('De montage zou langer dan 180 s worden.'));return}
+   if(key==='speed'&&durationOf(e.activeDraft())/+c.value>cvCut.editLimit(e.currentClip())+1e-8){
+    paint();error(Error('De montage wordt te lang op deze snelheid. Kort de montage in of kies een hogere snelheid.'));return;
+   }
    e.editDoc(d=>d[key]=key==='outputRatio'?c.value:+c.value);
   };
   l.append(c);by('outputControls').append(l);
@@ -209,7 +211,7 @@
    const next=structuredClone(e.activeDraft());
    next.segments.splice(hit.part,1,{start:part.start,end:hit.start},{start:hit.end,end:part.end});
    const {start,end}=cvCut.bounds(job.doc.segments);
-   if(!cvCut.validated(next.segments,start,end)){
+   if(!cvCut.validated(next.segments,start,end,e.currentClip(),next.speed??1)){
     clearProposal('Deze knip past niet op de tijdlijn.');return;
    }
    clearProposal();

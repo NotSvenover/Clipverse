@@ -120,9 +120,9 @@ test('source identity follows a retained live window but rejects a substituted f
 });
 test('replaying the same transcript offset replaces the incomplete row, preserving earlier lines',t=>{
  const x=fixture(t);
- const persist=server.slice(server.indexOf('const chunk=segments.filter(s=>s.end<=transcriptUntil'),server.indexOf('if(long&&!source.liveWindow&&Number.isFinite(limit))'));
+ const persist=server.slice(server.indexOf('const chunk=segments.filter(s=>s.end<=transcriptUntil'),server.indexOf('let committedWindows;'));
  const write=(offset,segments,transcriptEnd)=>vm.runInNewContext(persist,{
-  offset,segments,checkpoint:{transcriptEnd},transcriptUntil:Infinity,job:x.job,source:{id:'src'},long:true,
+  offset,segments,checkpoint:{transcriptEnd},transcriptUntil:Infinity,job:x.job,source:{id:'src'},long:true,deferSelection:false,
   save:x.save,shifted:s=>({...s,start:offset+s.start,end:offset+s.end})});
  write(0,[{start:175,end:183,text:'first'}],0);
  write(150,[{start:34,end:45,text:'partial'}],183);

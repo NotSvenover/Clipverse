@@ -12,7 +12,9 @@ function studio(clock={}){
  }
  for(const id of ['#batchAdd input','#batchPicker summary','#ytLookup button[type=submit]'])nodes.set(id,{focus(){}});
  const $=s=>{assert.ok(nodes.has(s),'Missing DOM control '+s);return nodes.get(s)};
- for(const [id,value] of Object.entries({archiveMode:'quick',archiveQuality:'scan',archiveChoice:'0',radarLength:'story',radarCount:'auto',
+ const modes=html.match(/<select id="archiveMode"[^>]*>(.*?)<\/select>/s)[1];
+ const archiveMode=modes.match(/<option value="([^"]+)" selected/)?.[1]??modes.match(/<option value="([^"]+)"/)[1];
+ for(const [id,value] of Object.entries({archiveMode,archiveQuality:'scan',archiveChoice:'0',radarLength:'story',radarCount:'auto',
   humorOnly:'mixed',batchCount:'auto',batchMinutes:'30',ytKind:'videos',ytCount:'auto',ytMinutes:'60'}))$('#'+id).value=value;
  const state={monitors:[],sources:[],jobs:[],clips:[],radar:{active:false,results:[]}};
  const window={addEventListener(key,fn){events[key]=fn},liveChannels:{prefill(...args){live.push(args)}},clipLibrary:{open(options){views.push(options)}}};
@@ -21,7 +23,7 @@ function studio(clock={}){
   update:(s,html)=>{$(s).innerHTML=html},api:async()=>[],post:async(path,payload)=>{
    actions.push({path,payload});
    if(path==='/api/radar/preview')return [{name:'<creator>',date:'2025-03-29T00:00:00Z',vod:'5678',duration:3600,
-    range:{start:1050,end:1350,mark:1200},mode:'quick',estimate:{windows:1,transferMB:150,storageMB:150}}];
+    range:{start:1050,end:1350,mark:1200},mode:payload.mode,estimate:{windows:1,transferMB:150,storageMB:150}}];
    if(path==='/api/urls/recognize')return {url:'https://www.youtube.com/@sample/live',platform:'YouTube',kind:'channel'};
    return {};
   }};
@@ -169,13 +171,30 @@ test('archive picker keeps the exact link time, previews before import and escap
  const url='https://www.twitch.tv/videos/5678?t=20m00s';
  window.archivePicker.prefill(url);
  assert.equal($('#archiveSource').value,url);assert.equal(actions.length,0);
+ assert.match($('#archiveHint').textContent,/2½ minuut/);
  await $('#archiveLookup').onsubmit(submit);
  assert.equal(actions[0].path,'/api/radar/preview');assert.equal(actions[0].payload.source,url);
+ assert.equal(actions[0].payload.mode,'full');
  assert.equal($('#radarGo').hidden,false);
  assert.doesNotMatch($('#archiveChoice').innerHTML,/<creator>/);
  assert.match($('#archiveEstimate').textContent,/150 MB/);
  await $('#radarGo').onclick();
  assert.equal(actions[1].path,'/api/radar');assert.equal(actions[1].payload.source,'5678');assert.equal(actions[1].payload.from,1200);
+ assert.equal(actions[1].payload.mode,'full');
+});
+test('default picker explains full coverage and cost and still offers explicit sampling',async()=>{
+ const {$,window,actions}=studio();
+ assert.equal($('#archiveMode').value,'full');
+ window.archivePicker.prefill('5678');
+ assert.equal($('#archiveMode').value,'full');
+ assert.equal($('#archiveMarksPanel').hidden,true);
+ assert.match($('#archiveHint').textContent,/hele opname.*tijd, dataverkeer en opslag/);
+ window.archivePicker.prefill('5678','quick');
+ assert.match($('#archiveHint').textContent,/Steekproef/);
+ assert.equal($('#archiveMarksPanel').hidden,false);
+ await $('#archiveLookup').onsubmit(submit);
+ await $('#radarGo').onclick();
+ assert.deepEqual(actions.map(a=>a.payload.mode),['quick','quick']);
 });
 test('batch and YouTube live entries each open the same populated live form without starting monitors',async()=>{
  const {$,live,actions}=studio();
@@ -232,17 +251,21 @@ test('one opt-in timer owns offset windows and releases on disable or page exit'
  }
  const first=view(),second=view();
  assert.equal(first.timers.size+second.timers.size,0);
+ first.$('#archiveMode').value='quick';first.$('#archiveMode').oninput();
  first.enable(true);now+=hour/2;second.enable(true);
+ first.window.archivePicker.prefill('5678');
  assert.equal(second.$('#radarAuto').checked,false);
  assert.match(second.$('#radarStatus').textContent,/ander venster/);
  assert.equal(first.timers.size+second.timers.size,1);
  now+=hour/2;await first.tick();now+=hour/2;await second.tick();
  assert.deepEqual(first.actions.map(a=>[a.path,...a.payload.names,a.payload.latestOnly]),[['/api/radar','first',true]]);
+ assert.equal(first.actions[0].payload.mode,'quick');
  assert.equal(second.actions.length,0);
  now+=hour;first.document.hidden=true;await first.tick();assert.equal(first.actions.length,1);
  first.enable(false);await new Promise(setImmediate);assert.equal(held,false);
  second.enable(true);assert.equal(second.timers.size,1);
  now+=hour;await second.tick();assert.equal(second.actions.length,1);
+ assert.equal(second.actions[0].payload.mode,'full');
  second.events.pagehide();await new Promise(setImmediate);assert.equal(held,false);assert.equal(second.timers.size,0);
 });
 test('without cross-window locks hourly checking stays off, manual archive checks still work',async()=>{

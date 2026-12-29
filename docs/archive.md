@@ -9,8 +9,10 @@ A link timestamp or **Vanaf** without **Tot** marks an event. The requested core
 | Mode | Work |
 | --- | --- |
 | Snel zoeken | Sample both ends and the middle, marked timestamps, overlapping viewer cues, available chapters and story clues from existing transcripts. A short range or explicitly marked time uses the requested core. |
-| Hele tijdvak | Partition the requested interval into non-overlapping cores of at most 300 seconds. Decode with overlapping context and use the shared analysis queue. |
+| Hele opname of tijdvak (default) | Partition the requested interval into non-overlapping cores of at most 300 seconds. Decode with overlapping context and use the shared analysis queue. |
 | Gemiste stukken herstellen | Reuse valid checkpoints, leave active jobs alone and process remaining gaps. This can start work beyond the samples of an earlier quick search. |
+
+Without a timestamp, explicit interval or sampling request, follow the full available recording. This is coverage of one selected recording. The number of simultaneous transfers is unchanged. For example, a 12-hour recording needs 144 five-minute cores plus any partial final core. The 150-second editing handles on each side are context. They are distinct from the chosen clip duration.
 
 A selected video may be inspected at lower bitrate or in the highest available supported format. Changing the quality affects new downloads only. The existing studio remains responsible for analysis, editing and exports. **Stop ophalen** cancels retrieval. It leaves already started analysis jobs running. Search results open the shared library.
 

@@ -13,19 +13,18 @@ const callback=()=>rows('You said you lost that camera.','In the mountains on ou
 const proposals=(input,overrides={})=>narrative.scan(input,40,{episodes:true,...overrides}).filter(p=>p.narrative?.episode);
 const reveal=()=>rows('Do you have to unbox','the entire package?','Wait, wait, wait!','First one.','Oh my god!','A golden rookie card.','He’s a legend!');
 
-test('only automatic offline mixed story analysis grows with usable recording length',()=>{
- assert.equal(episode.limit(opts,{media}),37);
- assert.equal(episode.limit(opts,{media:{duration:240}}),10);
- assert.equal(episode.limit({...opts,selection:'3'},{media}),3);
- for(const change of [{humorOnly:true},{storyMix:false},{range:'compact'},{asr:false},{fastLive:true}]){
-  assert.equal(episode.limit({...opts,...change},{media}),10);
+test('offline automatic selection has no count ceiling, with explicit counts and live budgets intact',()=>{
+ for(const source of [{media},{media:{duration:240}},{media,radar:{start:5,end:100}},
+     {media,radar:{start:150,end:450,scan:{}}}]){
+  for(const change of [{},{humorOnly:true},{storyMix:false},{range:'compact'},{asr:false},{preset:'talking'}])
+   assert.equal(episode.limit({...opts,...change},source),Infinity);
+  assert.equal(episode.limit({...opts,selection:'3'},source),3);
+  assert.equal(episode.limit({...opts,selection:'all',limits:{all:null}},source),Infinity);
  }
- for(const change of [{liveWindow:{}},{radar:{start:5,end:100}}]){
-  assert.equal(episode.automatic(opts,{media,...change}),false);
-  assert.equal(episode.limit(opts,{media,...change}),10);
- }
- assert.equal(episode.limit(opts,{media},false),10);
- assert.equal(episode.limit(opts,{media,radar:{start:150,end:450,scan:{}}}),10);
+ assert.equal(episode.limit({...opts,fastLive:true},{media}),10);
+ assert.equal(episode.limit(opts,{media,liveWindow:{}}),10);
+ assert.equal(episode.automatic(opts,{media,liveWindow:{}}),false);
+ assert.equal(episode.automatic(opts,{media,radar:{start:5,end:100}}),false);
 });
 test('a personal payoff keeps context and absolute editor beats, with a separate review flag',()=>{
  const input=callback(),p=proposals(input,{offset:175})[0];

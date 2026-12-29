@@ -17,7 +17,7 @@ function decision(input){
  return {enabled,code:code.slice(0,64),reason:reason.slice(0,300),skip:!enabled,
   hook:enabled?hook:'',hookAccent:enabled&&typeof hookAccent==='string'?hookAccent.slice(0,90):''};
 }
-function options(input,clip){
+function options(input,clip,clock=clip){
  const read=(key,valid,fallback=defaults[key])=>valid(input[key])?input[key]:valid(clip[key])?clip[key]:fallback;
  const number=(key,min,max)=>Math.min(max,Math.max(min,read(key,Number.isFinite)));
  const color=value=>typeof value==='string'&&/^[\da-f]{6}$/i.test(value);
@@ -29,7 +29,8 @@ function options(input,clip){
  const titleMode=modes.includes(input.titleMode)?input.titleMode:firstTitle?'on':
   typeof input.hookEnabled==='boolean'&&input.hookEnabled!==clip.hookEnabled?mode(input):mode(clip);
  const auto=titleMode==='auto'&&choice;
- const start=number('titleStart',0,180);
+ const limit=(typeof module==='object'?require('./cut-order'):globalThis.cvCut).editLimit(clock);
+ const start=number('titleStart',0,limit);
  const end=read('titleEnd',v=>v===null||Number.isFinite(v));
  return {
   titleMode,titleDecision:choice,hookEnabled:auto?choice.enabled:titleMode==='on',
@@ -40,7 +41,7 @@ function options(input,clip){
   titleColor:read('titleColor',color),titleAccentColor:read('titleAccentColor',v=>v===null||color(v)),
   titleManualPosition:read('titleManualPosition',v=>typeof v==='boolean'),
   titleManualBreak:Math.round(number('titleManualBreak',0,90)),
-  titleStart:start,titleEnd:end>start?Math.min(180,end):null,
+  titleStart:start,titleEnd:end>start?Math.min(limit,end):null,
   titleEmojiScale:number('titleEmojiScale',.6,1.35),
   titleEmojiX:Math.round(number('titleEmojiX',-8,80)),titleEmojiY:Math.round(number('titleEmojiY',-40,40))
  };

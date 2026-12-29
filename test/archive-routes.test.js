@@ -208,6 +208,37 @@ test('preview has no media side effects, validates input and rejects concurrent 
  app.radarState.active=true;
  assert.equal((await app.api('',{names:['example']})).code,409);
 });
+test('default preview and analysis cover the entire VOD once with automatic story selection',async()=>{
+ const app=application(),body={source:id};
+ const [row]=(await app.api('/preview',body)).value;
+ assert.equal(row.mode,'full');
+ assert.deepEqual(row.estimate,{windows:3,seconds:900,analysisSeconds:1500,transferMB:225,storageMB:375});
+ assert.equal(app.scheduled.length,0);
+ await app.api('',body);
+ assert.equal(app.acquisitions,3);
+ for(const {options} of app.all('job')){
+  assert.equal(options.range,'story');assert.equal(options.selection,'auto');
+  assert.equal(options.storyMix,true);assert.equal(options.humorOnly,false);
+ }
+ const [report]=(await app.api('/coverage')).value;
+ assert.equal(report.state,'complete');assert.equal(report.seconds.review,900);
+ assert.deepEqual(report.gaps,[]);
+ await app.api('',body);
+ assert.equal(app.scheduled.length,3);
+});
+test('manual duration, count and time range stay explicit and a later default scan fills only missing seconds',async()=>{
+ const app=application();
+ await app.api('',{source:id,count:'3',range:'compact',from:280,to:570,humorOnly:true});
+ const {options}=app.get('job0','job');
+ assert.equal(options.range,'compact');assert.equal(options.selection,'3');
+ assert.equal(options.humorOnly,true);assert.equal(options.storyMix,false);
+ assert.deepEqual(app.get('source0','source').radar.scan,{start:280,end:570});
+ await app.api('',{source:id});
+ const [row]=(await app.api('/coverage')).value;
+ assert.equal(row.state,'complete');assert.equal(row.seconds.review,900);
+ assert.equal(archive.duration(row.windows.map(w=>w.core)),900);
+ assert.equal(app.get('job0','job').options.selection,'3');
+});
 test('resume reuses verified files after restart, leaves pending work alone and retries failed checkpoints',async()=>{
  const app=application();
  const reply=await app.api('',{source:id,mode:'full',count:'auto',storyMix:true,humorOnly:false});

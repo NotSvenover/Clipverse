@@ -25,17 +25,40 @@
   }
   return {start:first.start,end:last.end};
  }
- function validated(parts,start,end){
+ // Only the stored automatic selection can grant extra edit time. It stays
+ // with the project through trims and copies, never with an editable draft.
+ // Budget both retained handles once, even after repeated extensions.
+ function editLimit(clip){
+  const selected=clip?.vodEditDuration;
+  return Number.isFinite(selected)&&selected>=.04-1e-8&&Number.isSafeInteger(Math.ceil((selected+300)*48000))&&
+   !clip.monitorId&&!clip.captureId&&!clip.liveWindow&&clip.liveStart==null?selected+300:180;
+ }
+ function validated(parts,start,end,clip,speed=1){
   const list=parts??[{start,end}];
-  if(!Array.isArray(list)||!list.length||list.length>24||!Number.isFinite(start)||start<0||!Number.isFinite(end))return null;
+  if(!Array.isArray(list)||!list.length||list.length>24||!Number.isFinite(start)||start<0||!Number.isFinite(end)||
+     !Number.isSafeInteger(Math.ceil(end*48000))||!Number.isFinite(speed)||speed<.5||speed>2)return null;
   let length=0;
   for(const p of list){
    if(!p||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.start<start||p.end>end||p.end-p.start<.04-1e-8)return null;
    length+=p.end-p.start;
   }
   const clock=[...list].sort((a,b)=>a.start-b.start);
-  if(clock.some((p,i)=>i&&p.start<clock[i-1].end)||clock[0].start!==start||clock.at(-1).end!==end||length>180+1e-8)return null;
+  if(clock.some((p,i)=>i&&p.start<clock[i-1].end)||clock[0].start!==start||clock.at(-1).end!==end||
+     length>editLimit(clip)*Math.min(1,speed)+1e-8)return null;
   return list.map(({start,end})=>({start,end}));
+ }
+ // For requests, use the actual source record and saved clip, never values
+ // from the request body to establish either bound.
+ function editSegments(parts,start,end,clip,source,speed=1){
+  const duration=source?.media?.duration;
+  if(!Number.isFinite(duration)||duration<=0||!Number.isFinite(end)||end>duration||source.id!==clip?.sourceId)return null;
+  // Radar excerpts and local imports need not have a provider kind. The
+  // trusted marker, not a platform name, identifies an automatic selection.
+  const offline=Number.isFinite(clip?.vodEditDuration)&&clip.vodEditDuration<=duration+1e-8&&
+   !source.liveWindow&&!source.temporary&&
+   !['live','upcoming','processing'].includes(source.liveStatus)&&
+   (source.kind!=='stream'||source.liveStatus==='replay');
+  return validated(parts,start,end,offline?clip:null,speed);
  }
  function adjacent(parts,index,duration){
   const p=parts[index];let left=0,right=duration;
@@ -117,15 +140,15 @@
    if(cue.manual||!Array.isArray(cue.words)||!cue.words.length||cue.words.some(w=>!w||w.estimated||w.manual||
       !Number.isFinite(w.start)||!Number.isFinite(w.end)||w.start<start-.001&&w.end>start+.001))return null;
   }
-  return validated([{start,end:part.end}],start,part.end);
+  return validated([{start,end:part.end}],start,part.end,clip,doc.speed??1);
  }
- function replace(parts,i,at,duration){
+ function replace(parts,i,at,duration,clip,speed=1){
   const old=parts[i];if(!Number.isInteger(i)||!old||!Number.isFinite(at)||at<0||!Number.isFinite(duration))return null;
   const start=Math.round(at*1000)/1000,end=Math.round((start+old.end-old.start)*1000)/1000;
   if(end>duration+.00001)return null;
   const list=parts.map((p,j)=>i===j?{start,end:Math.min(end,duration)}:p);
   const b=bounds(list);
-  return validated(list,b.start,b.end);
+  return validated(list,b.start,b.end,clip,speed);
  }
- return {bounds,contextBounds,validated,adjacent,offset,runs,durationOf,playbackDuration,position,sourceAt,move,replace,shorter};
+ return {bounds,contextBounds,validated,editSegments,editLimit,adjacent,offset,runs,durationOf,playbackDuration,position,sourceAt,move,replace,shorter};
 });

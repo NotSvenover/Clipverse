@@ -2,12 +2,12 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {planRound}=require('../lib/comedy-round');
 const row=(id,creator=id)=>({source:{id,creator},picks:Array.from({length:7},(_,i)=>({score:80-i,start:10*i,end:10*i+9,captions:[{text:id+' '+i+' one two three four five six seven'}]}))});
-test('round distributes 15 across sources before repeating makers',()=>{
+test('round exhausts independent candidates beyond four per video and fifteen total',()=>{
  const plan=planRound(['a','b','c','d','e'].map(id=>row(id)));
- assert.deepEqual(plan.map(r=>r.picks.length),[3,3,3,3,3]);
+ assert.deepEqual(plan.map(r=>r.picks.length),[7,7,7,7,7]);
 });
-test('same maker limited to six, including live aliases',()=>{
- assert.deepEqual(planRound([row('a','KSI+'),row('b','KSI Live')]).map(r=>r.picks.length),[3,3]);
+test('same creator aliases share the ranking without discarding unique moments',()=>{
+ assert.deepEqual(planRound([row('a','KSI+'),row('b','KSI Live')]).map(r=>r.picks.length),[7,7]);
 });
 test('skip repeats, overlap and weak moments, reserve one unindexed slot',()=>{
  const a=row('a'),b=row('b');

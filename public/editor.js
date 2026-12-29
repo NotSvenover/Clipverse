@@ -388,10 +388,10 @@ function clearRecovery(entry){
   releaseRecoveredCopy(entry);
  }catch{}
 }
-function snapshot(item,plan=item.dialoguePlan){
+function snapshot(item,plan=item.dialoguePlan,clock=item){
  return {noteAt:item.editorial?.at,noteText:item.editorial?.text,...Object.fromEntries(settings.map(el=>[el.dataset.setting,item[el.dataset.setting]??defaults[el.dataset.setting]])),captionStyle:item.captionStyle,captionProfile:item.captionProfile,
   ...(plan?{dialogueOptions:window.DialogueControls.options(plan,item.dialogueOptions)}:{}),
-  ...cvTitles.options(item,item),locks:structuredClone(item.locks??{}),checkedSpeech:structuredClone(item.checkedSpeech??[]),
+  ...cvTitles.options(item,item,clock),locks:structuredClone(item.locks??{}),checkedSpeech:structuredClone(item.checkedSpeech??[]),
   frameLayers:structuredClone(item.frameLayers??null),stageTrack:structuredClone(item.stageTrack??null),
   layers:structuredClone(item.layers??[]),sourceAudio:structuredClone(item.sourceAudio??null),
   cutawayStart:item.cutawayStart??null,cutawayLimit:item.cutawayLimit??null,hideGroupShot:item.hideGroupShot??false,
@@ -526,6 +526,7 @@ function studioOpen(id){
   drafts.set(id,entry);
   if(!entry.conflict)void loadHistory(entry);
  }
+ entry.editLimit=cvCut.editLimit(clip);
  current=entry; selectedPart=0;
  $('#studioTitle').textContent=clip.title;
  $('#shortFromDraft').hidden=!clip.directDraft;
@@ -631,7 +632,7 @@ async function restoreHistory(direction){
  const item=entry[direction].at(-1),before=entry.doc;
  entry.readingVersion=true;
  try{
-  const doc=item.doc??snapshot((await api('/api/clips/'+entry.id+'/versions/'+item.revision)).doc,currentClip()?.dialoguePlan);
+  const doc=item.doc??snapshot((await api('/api/clips/'+entry.id+'/versions/'+item.revision)).doc,currentClip()?.dialoguePlan,currentClip());
   if(entry!==current||entry.doc!==before||entry[direction].at(-1)!==item)return;
   entry[other].push(historyItem(entry,before));
   entry[direction].pop();
@@ -651,7 +652,7 @@ async function restoreHistory(direction){
  finally{entry.readingVersion=false}
 }
 window.cvVersionEditor={
- entry:()=>current,snapshot:item=>snapshot(item,currentClip()?.dialoguePlan),
+ entry:()=>current,snapshot:item=>snapshot(item,currentClip()?.dialoguePlan,currentClip()),
  showFrame(){if(current)setMode('edit')},
  regenerate(key){
   if(!current||current.conflict||current.doc.locks?.[key])return;
@@ -673,7 +674,7 @@ window.cvVersionEditor={
  },
  async restore(item,element,entry,revision){
   if(current!==entry||entry.dirty||entry.pending||entry.conflict||entry.revision!==revision)return false;
-  const doc=snapshot(item.doc,currentClip()?.dialoguePlan);
+  const doc=snapshot(item.doc,currentClip()?.dialoguePlan,currentClip());
   selectedPart=0;
   commit(doc,undefined,{reason:'restore',restoreRevision:item.revision,element});
   paintEditor();
@@ -1985,7 +1986,7 @@ function cutAction(action,index){
  }
  const shorter=action==='shorter';
  const following=shorter?cvCut.shorter(doc,currentClip()):
-  action==='replace'?cvCut.replace(doc.segments,index,sourcePosition(),srcInfo().duration):
+  action==='replace'?cvCut.replace(doc.segments,index,sourcePosition(),srcInfo().duration,currentClip(),doc.speed??1):
   cvCut.move(doc.segments,index,action==='earlier'?-1:1);
  if(!following)return false;
  const previousPart=selectedPart;
@@ -2480,10 +2481,12 @@ function paintTimeline(){
 }
 function edgeValue(doc,i,edge,time){
  const part=doc.segments[i],limit=srcInfo().duration;
- const total=durationOf(doc)-part.end+part.start+180*Math.max(0,1-(doc.speed??1));
+ const other=durationOf(doc)-(part.end-part.start);
+ const available=(current.editLimit??cvCut.editLimit())*Math.min(1,doc.speed??1)-other;
+ const minimum=Math.min(.05,part.end-part.start);
  const {left,right}=cvCut.adjacent(doc.segments,i,limit);
- if(edge==='start')return clamp(time,Math.max(left,part.end-(180-total)),part.end-.05);
- return clamp(time,part.start+.05,Math.min(right,part.start+(180-total)));
+ if(edge==='start')return clamp(time,Math.max(left,part.end-available),part.end-minimum);
+ return clamp(time,part.start+minimum,Math.min(right,part.start+available));
 }
 function pointerTime(event){
  const rect=tracks.getBoundingClientRect();

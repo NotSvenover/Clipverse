@@ -31,15 +31,15 @@ const admission=[
  cue(20,'Chad, I’m gonna be honest, I stole that from a movie.',3)
 ];
 const confidence=[
- cue(10,'Mame a stone fruit.'),cue(12,'Oh, this is easy.'),cue(14,'Apple?'),
+ cue(10,'Name a stone fruit.'),cue(12,'Oh, this is easy.'),cue(14,'Apple?'),
  cue(16,'Pear?'),cue(18,'Watermelon.'),cue(24,'What the fuck is a stone fruit?'),
  cue(26,'Do you just put a stone into it?')
 ];
 
 const denial=[
- cue(10,'Brother, you missed mate three times.'),cue(12,'Cap!',.7),cue(13,'Cap.',.7),
+ cue(10,'Brother, you missed checkmate this game.'),cue(12,'Cap!',.7),cue(13,'Cap.',.7),
  cue(14.5,'You missed mate in one.'),cue(16.2,'Cap!',.7),cue(24,'We did it.'),
- cue(50,'You’ve missed a few checkmates lately.'),cue(52,'Slow down and focus on your attacks.'),
+ cue(50,'You missed a checkmate this game.'),cue(52,'Slow down and focus on your attacks.'),
  cue(56,'Oh my god, I did miss it.'),cue(58,'I did miss it.')
 ];
 const radar={...source,platform:'Twitch',radar:{version:require('../lib/archive').version,vod:'1234567890',
@@ -49,6 +49,10 @@ test('a denial needs a matching review and a complete admission, preserving the 
  assert.deepEqual(run(denial),[{type:'missedMate',parts:[[0,2,.2],[6,6,.16],[8,9,.1]],beat:6,name:denial[0].text}]);
  const [pick]=checkMate(denial);
  assert.equal(pick.kind,'missed-mate');
+ const assess=require('../lib/moment-value').assess;
+ assert.notEqual(assess(pick).tier,'strong');
+ assert.notEqual(assess({...pick,captions:pick.captions.slice(0,4)}).tier,'strong');
+ assert.notEqual(assess({...pick,sensitive:true}).tier,'strong');
  assert.equal(pick.peak,50);
  assert.deepEqual(pick.captions.map(c=>c.text),[0,1,2,6,8,9].map(i=>denial[i].text));
  assert.deepEqual(select(denial),[]);
@@ -57,6 +61,32 @@ test('a denial needs a matching review and a complete admission, preserving the 
  for(const patch of [{chapterStart:true},{chapterEnd:true},{private:true},{manual:true}]){
   assert.deepEqual(checkMate(change(denial,5,patch)),[]);
  }
+});
+test('a later general coaching tip cannot settle a specific claim, even with a clear opener',()=>{
+ const vague=denial.with(6,cue(50,'You’ve missed a few checkmates lately.'));
+ assert.deepEqual(checkMate(vague.with(0,cue(10,'Brother, you missed mate three times.'))),[]);
+ assert.deepEqual(checkMate(vague),[]);
+ rejectLines(denial,[[6,'You missed three checkmates this game.'],[6,'You missed a checkmate lately.'],
+  [6,'You missed a few checkmates this game.'],[0,'You missed mate in three.']],checkMate);
+});
+test('require context in played audio even with matching evidence, and recover an adjacent setup',()=>{
+ const isolated=denial.with(0,cue(10,'Brother, you missed mate three times.'))
+  .with(6,cue(50,'You missed three checkmates this game.'));
+ const reasons=[],trace={propose:x=>x,reject:(_,reason)=>reasons.push(reason)};
+ assert.deepEqual(checkMate(isolated,{trace}),[]);
+ assert.deepEqual(reasons,['missing_context']);
+ const setup=cue(8,'I just won that chess game.');
+ const [cut]=checkMate([setup,...isolated]);
+ assert.equal(cut.captions[0].text,setup.text);
+ assert.equal(cut.captions[1].text,isolated[0].text);
+ assert.equal(cut.segments.length,3);
+ assert.equal(cut.peak,50);
+ assert.equal(checkMate([setup,...denial])[0].captions[0].text,denial[0].text);
+ assert.deepEqual(checkMate([setup,...isolated.with(6,cue(50,'You missed mate in three this game.'))]),[]);
+ assert.deepEqual(checkMate([setup,...isolated.with(6,cue(50,'You missed two checkmates this game.'))]),[]);
+ for(const before of [cue(8,'I just won!'),cue(8,'I just won the football match.'),cue(4,setup.text),
+  cue(6.7,setup.text,3.1),{...setup,private:true},{...setup,chapterEnd:true}])
+  assert.deepEqual(checkMate([before,...isolated]),[],before.text);
 });
 test('never claim a reversal across a change of topic, different mistake or later retraction',()=>{
  rejectLines(denial,[[3,'You missed a goal.'],[5,'Just kidding.'],[6,'You missed a few shots.'],
@@ -67,8 +97,8 @@ test('never claim a reversal across a change of topic, different mistake or late
  assert.deepEqual(checkMate(denial.with(6,cue(51,'You missed a few checkmates.',4))),[]);
 });
 test('the same exchange works for non-chess footage with an immediate admission',()=>{
- const goals=[cue(4,'You missed a penalty.'),cue(6,'No I didn’t!'),
-  cue(21,'You missed two penalties.'),cue(23,'Wait, I did miss that.')];
+ const goals=[cue(4,'You missed a penalty kick this game.'),cue(6,'No I didn’t!'),
+  cue(21,'You missed a penalty this game.'),cue(23,'Wait, I did miss that.')];
  const [pick]=select(goals);
  assert.equal(pick.kind,'denied-mistake');
  assert.equal(pick.segments.length,2);
@@ -101,10 +131,15 @@ test('admission requires a complete answer and a first-person source for it',()=
  rejectLines(admission,[[1,'Moving on.']],select);
  assert.deepEqual(run(admission.slice(0,-1)),[]);
 });
-test('confidence opens on the boast and keeps the guesses and full reversal',()=>{
- const expected=[{type:'confidence',context:0,parts:[[1,4,.37],[5,6,.09]],beat:5,name:confidence[5].text}];
+test('confidence opens on the question and keeps the boast, guesses and full reversal',()=>{
+ const expected=[{type:'confidence',parts:[[0,4,.37],[5,6,.09]],beat:5,name:confidence[5].text}];
  assert.deepEqual(run(confidence),expected);
- assert.deepEqual(run(confidence.with(0,cue(10,'Name a stone fruit.'))),expected);
+ assert.equal(select(confidence)[0].captions[0].text,'Name a stone fruit.');
+ assert.deepEqual(select(confidence.with(0,cue(10,'Mame a stone fruit.'))),[]);
+ assert.deepEqual(select(confidence.with(0,cue(8.7,'Name a stone fruit.',3.1))),[]);
+ // The 140 ms of real pre-roll count too.
+ assert.deepEqual(select(confidence.with(0,cue(8.9,'Name a stone fruit.',2.95))),[]);
+ assert.equal(select(confidence.with(0,cue(8.9,'Name a stone fruit.',2.8))).length,1);
 });
 test('confidence requires guesses and a complete question and follow-up about the same object',()=>{
  rejectLines(confidence,[[0,'Name a citrus fruit.'],[1,'Oh, this is easy,'],[2,'Next question.'],

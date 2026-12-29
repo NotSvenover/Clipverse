@@ -8,7 +8,7 @@ const cut=require('../public/cut-order');
 // Same dialogue as repeated-attempt.test.js, 1,000 seconds into a VOD.
 // Each ASR pass sees the overlapping handles on its own local clock.
 const script=[
- [10,'One more.',.8],[10.8,'I swear I’m not addicted.'],
+ [10,'One more game.',.8],[10.8,'I swear I’m not addicted.'],
  [88,'Try that answer again.'],[178,'I one more, I’m not addicted, I swear.'],
  [256,'We can get this.'],[369,'One more.',1],[370,'I have to end it on a 600 plus.'],
  [372,'I’m sorry.',.8],[420,'Name a country.'],
@@ -73,6 +73,12 @@ test('callback keeps one owner per line, four playable parts and both 150-second
  assert.deepEqual(windows,before);
 });
 
+test('an isolated webcam montage needs the activity in the opening, not several cuts later',()=>{
+ const windows=fixture();
+ const row=windows[0].rows[0];
+ windows[0].rows[0]=cue(row.start,'One more.',.8);
+ assert.equal(plan(collect(windows)),undefined);
+});
 test('gather stops at ambiguous coverage, failed proof or different analysis settings',()=>{
  const windows=fixture();
  assert.deepEqual(collect(windows,r=>{r.vod='999'}),[]);

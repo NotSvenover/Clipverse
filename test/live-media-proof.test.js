@@ -89,7 +89,7 @@ async function worker(phase){
  const summary=()=>({phase,probes,requests:requests.length,
   monitors:rows('monitor').map(m=>({name:m.url.split('/').pop(),status:m.status,captured:m.capturedSeconds,
    analyzed:m.analyzedSeconds,missed:m.missedSeconds,detail:m.detail})),
-  jobs:rows('job').map(j=>[j.window?.start,j.window?.end,j.status,j.error]),
+  jobs:rows('job').map(j=>[j.window?.start,j.window?.end,j.status,j.error,j.window?.final]),
   gaps:recovery.list(rows).map(g=>[g.reason,g.end-g.start]),reviews:rows('live-review').length});
  const server=instance.createServer();
  let shutdown=false;
@@ -159,7 +159,10 @@ async function worker(phase){
   // of the remaining media, so stopping at the first final cancels the tail.
   await until(()=>{
    const current=monitor();
-   return current.status==='reconnecting'&&completed().some(({window:w})=>
+   // The local tail may finish after the next probe reports offline.
+   // Require the completed final window even if reconnecting was transient.
+   const rechecked=current.status==='offline'&&probes.some(p=>p.name==='captureproof'&&!p.mode);
+   return (current.status==='reconnecting'||rechecked)&&completed().some(({window:w})=>
     w.final&&!w.handoff&&Math.abs(w.end-current.capturedSeconds)<.01&&
     (phase!=='resume'||w.start>45));
   },'closed final window at capture end',65000);
@@ -210,7 +213,7 @@ async function worker(phase){
    assert.equal(frames.findIndex((v,i)=>v!==expected[i]),-1,'frame mismatch');
    clips.push({point:target.position,status:context.status,before:context.before,after:context.after,
     sourceRange:[start+shift,end+shift],duration:info.duration,matched:frames.length});
-   return {context,estimatedStartedAt,frames:frames.length};
+   return {context,estimatedStartedAt,frames:frames.length,position:target.position};
   }
   if(phase==='full'){
    const {context,frames}=await expand(180,0);
@@ -227,7 +230,10 @@ async function worker(phase){
    const left=await expand(140,0),right=await expand(180,10);
    assert.equal(left.frames,320);assert.equal(right.frames,380);
    assert.equal(left.context.status,'partial');assert.equal(right.context.status,'partial');
-   assert.ok(left.context.after<30&&right.context.before<30);
+   // The marker is 18 seconds from the end of a scan of variable length.
+   // Verify the exact gap edges regardless of the marker's distance.
+   assert.ok(Math.abs(left.position+left.context.after-160)<.1);
+   assert.ok(Math.abs(right.position-right.context.before-160)<.1);
    assert.ok(Math.abs(gap.start-left.estimatedStartedAt-160000)<100);
    assert.ok(Math.abs(gap.end-right.estimatedStartedAt)<1);
   }

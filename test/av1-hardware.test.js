@@ -10,7 +10,37 @@ const request={file:'C:\\local\\sample.mp4',start:5,length:10,width:384,height:2
 }};
 const args=['-ss','5','-i',request.file,'-t','10','-vf','fps=1,scale=64:36','-pix_fmt','gray','-an','-f','rawvideo',request.aux,
  '-t','10','-vf','fps=1:start_time=0,scale=384:224','-pix_fmt','bgr24','-an','-f','rawvideo','pipe:1'];
-test('NVDEC is restricted to offline 1 Hz UHD analysis and copies after the sampling step',()=>{
+test('only probed progressive 1080p Twitch analysis can use the bundled H.264 decoder',async()=>{
+ const {archiveVerified,record,eligible}=require('../lib/media-av1');
+ const h={...request,archive:true,info:{...request.info,canRemux:true,width:1920,height:1080}};
+ assert.equal(eligible(h),false);
+ const fast=acceleratedArgs(args,h,'balanced',{});
+ assert.equal(fast[7],'h264');
+ assert.equal(fast.filter(x=>x.startsWith('fps=')&&x.includes('hwdownload,format=nv12')).length,2);
+ for(const change of [{archive:false},{start:.5},{info:{...h.info,canRemux:false}},
+  {info:{...h.info,streams:{...h.info.streams,videoCount:2}}},{width:768}]){
+  assert.equal(acceleratedArgs(args,{...h,...change},'balanced',{}),undefined);
+ }
+ for(const env of [{CLIPVERSE_CPU_ONLY:'1'},{CLIPVERSE_NVDEC:'0'}])
+  assert.equal(acceleratedArgs(args,h,'balanced',env),undefined);
+ assert.equal(acceleratedArgs(args,h,'eco',{}),undefined);
+ assert.equal(!!await archiveVerified(h,async()=>structuredClone(h.info)),false);
+ const video='h264 (High) (avc1), yuv420p(tv, bt709, progressive), 1920x1080';
+ for(const [text,side] of [[video,'displaymatrix'],[video,'HDR'],[video.replace('709','2020'),''],[video.replace('progressive','top first'),'']]){
+  record(h.info,h.file,text,side,'');
+  assert.equal(await archiveVerified(h,assert.fail),false);
+ }
+ const restored=structuredClone(h);
+ assert.equal(await archiveVerified(restored,async file=>{
+  record(h.info,file,video,video,'');
+  return h.info;
+ }),true);
+ assert.equal(await archiveVerified(restored,assert.fail),true);
+ await assert.rejects(archiveVerified({...restored,file:'C:\\local\\next.mp4'},async()=>{
+  throw Object.assign(Error('no space'),{code:'ENOSPC'});
+ }),/no space/);
+});
+test('AV1 NVDEC is restricted to offline 1 Hz UHD analysis and copies after the sampling step',()=>{
  const original=args.slice();
  const fast=acceleratedArgs(args,request,'balanced',{});
  assert.deepEqual(fast.slice(0,10),['-ss','5','-hwaccel','cuda','-hwaccel_output_format','cuda','-c:v','av1','-i',request.file]);

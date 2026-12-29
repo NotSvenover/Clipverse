@@ -65,6 +65,10 @@ HLS uses same-origin HTTPS segment URLs and the shared network budget. The colle
 
 At most two archive analyses are admitted together. The underlying scheduler, existing live-capture protections and storage limits still apply. The quick search timeout is 20 minutes. Extended searches have a 24-hour ceiling. Neither duration predicts completion time.
 
+The paired offline 1 Hz visual pass can use the bundled FFmpeg NVIDIA decoder for progressive Twitch H.264 High, SDR BT.709, 1080p at 50–60 fps. A current track probe is required even when opening a saved project. Only sampled frames leave the decoder. Eco mode, gaming mode, active live monitors, a busy decoder and the existing CPU-only overrides disable this path. Failed or incomplete reads retry from clean scratch on the CPU. Speech analysis, edit timing and export settings remain independent of this choice.
+
+For a complete pass, check the exact VOD and range in the coverage response. Validate that review seconds cover the broadcast, pending seconds are zero, both gap lists are empty and the state is complete. Muted passages count toward picture coverage only. Retrieval can finish before the last analyses, and a stopped transfer leaves already admitted work running. Resume the entire interval with the same selection settings and no time marker.
+
 The local suite exercises mocked discovery, interrupted jobs, an eight-second synthetic HLS source, a deterministic audiovisual matching fixture and UI event handlers. It does not establish provider access, human approval, performance on long productions, lip sync, or real creator recall. Use separate held-out media and check each cut before relying on a match.
 
 ```powershell

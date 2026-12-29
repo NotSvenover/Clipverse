@@ -613,6 +613,7 @@ async function analyze(job,source,options,signal){
      });
      let visualReuse=0,speechReuse=0,transcriptUntil=Infinity;
      const readingAt=start=>positions.track(job,'Beeld en audio',start);
+     const archiveRead=!!source.radar?.scan&&source.platform==='Twitch'&&!source.liveWindow;
      const lowResolution=start=>readProgress.framesToClock(readingAt(start),64*36);
      async function readFrames(){
      if(cache){
@@ -622,7 +623,7 @@ async function analyze(job,source,options,signal){
          const raw=await media.run(['-ss',String(start),'-i',source.file,'-t',String(duration),'-vf','fps=1,scale=64:36','-pix_fmt','gray','-f','rawvideo','-an','pipe:1'],undefined,undefined,undefined,signal,false,lowResolution(start));
          return {frames:raw.data,samples:[]};
         }
-        const inputFrames=await faces.analysisFrames(source.file,source.media,start,duration,signal,false,readingAt(start));
+        const inputFrames=await faces.analysisFrames(source.file,source.media,start,duration,signal,false,readingAt(start),archiveRead);
         const samples=await faces.track(source.file,source.media,start,start+duration,signal,true,1,false,inputFrames);
         return {frames:inputFrames.frames,samples:samples||[]};
        },signal);
@@ -643,7 +644,7 @@ async function analyze(job,source,options,signal){
      }
      let prepared;
      if(!realtime&&faces.available()&&length>=30){
-      try{prepared=await faces.analysisFrames(source.file,source.media,offset,length,signal,realtime,realtime?undefined:readingAt(offset))}
+      try{prepared=await faces.analysisFrames(source.file,source.media,offset,length,signal,realtime,realtime?undefined:readingAt(offset),archiveRead)}
       catch(error){signal.throwIfAborted();if(error.code==='CLIPVERSE_STORAGE')throw error}
      }
      const frames=prepared?{data:prepared.frames}:await media.run([...input,'-vf','fps=1,scale=64:36','-pix_fmt','gray','-f','rawvideo','-an','pipe:1'],undefined,undefined,undefined,signal,false,realtime?undefined:lowResolution(offset));

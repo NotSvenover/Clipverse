@@ -302,6 +302,23 @@
    const source=group('Bron en montage');
    source.append(el('p',[origin.name,origin.creator,origin.platform,origin.url].filter(Boolean).join(' · ')||'Bron onbekend'));
    if(origin.derived)source.append(el('p','Afgeleide kopie. Verifieer de oorspronkelijke bron en toestemming.'));
+   if(data.twitchCuts){
+    const {vod,ranges}=data.twitchCuts;
+    const clock=n=>[Math.floor(n/3600),Math.floor(n/60)%60,Math.floor(n)%60].map(v=>String(v).padStart(2,'0')).join(':');
+    const times=group('Twitch-opname '+vod+' · tijdcodes');
+    for(const {start,end} of ranges){
+     const row=el('p',clock(start)+' – '+clock(end)+' ');
+     const copy=button('Kopieer link',async()=>{
+      const [h,m,s]=clock(start).split(':');
+      const url='https://www.twitch.tv/videos/'+vod+'?t='+h+'h'+m+'m'+s+'s';
+      try{await navigator.clipboard.writeText(url);copy.textContent='Gekopieerd'}
+      catch{copy.replaceWith(el('small',url))}
+     });
+     row.append(copy);
+     times.append(row);
+    }
+    source.append(times);
+   }
    source.append(el('p','Bronseconden · '+data.segments.map(s=>time(s.start)+' – '+time(s.end)).join(', ')),el('p','Beeldtitel in project · '+(data.hook||'geen')));
    const transcript=group('Transcript · '+data.cues.length+' regels');
    if(data.hidden)transcript.append(el('p','Ondertitels zijn verborgen in het project.'));
@@ -435,7 +452,7 @@
       for(const [key,name] of Object.entries(choices))basis.append(new Option(name,key));
       basis.value=value?.basis||'unknown';
       block.append(labelled('Wat voegt deze versie toe?',basis));
-      block.append(el('p','Bij eigen uitleg of een vergelijking markeer je ook het tijdvak. Ondertitels, effecten en extra knips alleen tellen niet als uitleg.'));
+      block.append(el('p','Een zelf geknipte stream van een ander blijft beeld van die maker. Markeer waar je uitleg of vergelijking iets nieuws laat zien. Alleen knippen, effecten of ondertitels zijn geen uitleg.'));
       if(suggestion){
        block.append(el('p',suggestion.note),seek(suggestion.start),
         button('Neem voorbeeld en tijdvak over',()=>{

@@ -31,6 +31,28 @@ async function fixture(t,real=false){
  }
  return {request,db,file};
 }
+test('Twitch provenance maps exported cuts from the verified source origin without changing the saved review',async t=>{
+ const {request,db}=await fixture(t);
+ const s=db.source[0];
+ const vod='2971388893',scan={start:310,end:315},version=require('../lib/archive').version;
+ const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'origin-'));
+ t.after(()=>fs.rm(tmp,{recursive:true,force:true}));
+ s.file=path.join(tmp,'source.mp4');
+ await fs.writeFile(s.file,'source');
+ s.sha256='b'.repeat(64);
+ s.media={duration:20};
+ s.platform='Twitch';
+ s.radar={version,vod,origin:300.25,mediaEnd:320.25,scan,identity:require('../lib/archive-file').identity(await fs.stat(s.file),s.sha256)};
+ db.clip[0].export.sourceSegments=[{start:12,end:14},{start:3,end:5}];
+ const first=await request();
+ assert.equal(first.twitchCuts,undefined);
+ db['archive-search']=[{id:'archive-v2-'+vod,vod,entries:[{sourceId:s.id,version,scan,sha256:s.sha256}]}];
+ const second=await request();
+ assert.deepEqual(second.twitchCuts,{vod,ranges:[{start:312.25,end:314.25},{start:303.25,end:305.25}]});
+ assert.equal(second.reports.tiktok.key,first.reports.tiktok.key);
+ await fs.appendFile(s.file,'replaced');
+ assert.equal((await request()).twitchCuts,undefined);
+});
 test('archived delivery hints invalidate a stale comparison but never replace signed evidence or transfer between platforms',async t=>{
  const {request,db}=await fixture(t);
  const publishedAt='2026-02-11T08:12:00.000Z';

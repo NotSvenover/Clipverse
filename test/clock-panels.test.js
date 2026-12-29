@@ -66,6 +66,11 @@ test('clock closeup, full board, checkmate card and isolated reaction use the so
  const board=placed(gameplay,16/9);
  assert.ok(board.sx<85/384&&board.sx+board.sw>=237/384&&board.sy<31/216&&board.sy+board.sh>=183/216-.00001);
  const [clock,dialog,face]=shots;
+ const wide=placed(camera,16/9),closing=placed(face.camera,16/9);
+ assert.ok(wide.sw*384>=94&&wide.sh*216>=74);
+ assert.ok(wide.sx*384>=269&&wide.sy*216>=130&&(wide.sy+wide.sh)*216<=206.01);
+ assert.ok(closing.sw*384>41&&closing.sh*216>=51);
+ assert.ok(Math.abs(2*closing.y+closing.h-1920)<=2);
  assert.equal(clock.start,1);
  assert.ok(clock.end<=5&&clock.end>=2.5);
  const timer=placed(clock.gameplay,16/9);
@@ -90,6 +95,7 @@ test('missing clock, unchanged clock, lost board, missing result and a returning
   sets=>{sets[2][19]=scene(19,'result')},
   sets=>{sets[1]=sets[1].slice(0,5)},
   sets=>{sets[2][20].fill(40,130*384)},
+  sets=>{for(let y=132;y<185;y++)sets[2][20].fill(40,y*384+315,y*384+323)},
   sets=>{sets[2][20]=sets[2][19]},
   sets=>{sets[0].fill(scene(0))},
  ]){
@@ -117,6 +123,8 @@ test('a player leaning inward on the verdict gets one stable recenter before ret
  const {frameLayers}=await proposeView(sets);
  const [,lean,back]=frameLayers.shots;
  assert.ok(lean.camera.sx<frameLayers.camera.sx);
+ assert.equal(placed(lean.camera,16/9).sw,placed(frameLayers.camera,16/9).sw);
+ assert.ok(lean.camera.sx*384>=269);
  assert.equal(lean.end-lean.start,2);
  assert.equal(lean.end,back.start);
  assert.deepEqual(lean.gameplay,back.gameplay);

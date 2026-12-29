@@ -14,6 +14,12 @@ For automatic English story analyses with mixed stories and speech, use a wide r
 
 The layouts currently support specific game interfaces and camera positions. Different board skins, mirrored cameras, changing page scales and moving overlays may be declined. Sampling can miss very short overlays or text behind a keyed webcam. It is not OCR. Review the picture, unclear words and guessed timings before sharing. Only the closing full-height chess portrait changes the automatic caption line. A manually chosen caption position wins. The rendered montage and the editor use the same cue placement with their respective shot clocks.
 
+Chess framing uses a small head sample for presence and a wider region for playback. The closing portrait is checked separately when the board disappears. Never widen into an unverified desktop. A camera crop cannot restore parts of the face that the broadcast itself omitted.
+
+When referencing an existing edit, go back to the original recording and verify a different viewer takeaway against it. A useful example is explaining which escape squares a second rook controls, using a diagram of the actual position. A new crop, subtitle track or title does not establish such an explanation. The TikTok review remains separate from the edit and cannot guarantee distribution.
+
+In export review, open **Bron en montage** to copy Twitch timestamps. The links use the verified archive file's origin plus the exported source cuts in playback order. They are omitted for missing or stale archive mappings, derived copies and privacy review. They identify the underlying source only. They neither certify the editor's contribution nor check whether Twitch still hosts the recording.
+
 ## Reproducible checks
 
 Run `node --test test/game-stories.test.js test/quiz-run.test.js test/clock-reversal.test.js test/clock-panels.test.js test/quiz-panels.test.js`. The inputs are synthetic. For a real comparison, use copies of a saved recording and its analysis in a separate test run. Keep the attempted and approved edits distinct. Review the first three seconds, every cut, score visibility, the spoken ending and the transition away from the game. Compare duration and audio presence with the planned edit. Do not treat a successful render as evidence of viewer retention.

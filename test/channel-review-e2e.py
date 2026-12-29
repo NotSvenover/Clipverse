@@ -68,6 +68,7 @@ def fixture():
 
 def run():
     data = fixture()
+    data['previous']['twitchCuts'] = {'vod':'2971388893', 'ranges':[{'start':2030.016,'end':2033.25}]}
     # The synthetic video supplies a valid metadata response without decoding real footage.
     with tempfile.TemporaryDirectory() as folder:
         mp4 = Path(folder) / 'silent.mp4'
@@ -105,6 +106,10 @@ def run():
             page.set_default_timeout(4500)
             page.route('**/*', intercept)
             page.on('pageerror', lambda e: failures.append(str(e)))
+            # Use a private test double. Never write to the system clipboard.
+            page.add_init_script("""Object.defineProperty(navigator,'clipboard',{value:{
+                writeText: async url=>{window.testCopied=url}
+            }})""")
             page.goto('http://clipverse.invalid/')
             dialog = page.locator('dialog.cv-preflight')
             for size in (320,390,1366):
@@ -113,6 +118,18 @@ def run():
                     page.evaluate("()=>window.cvPreflight.open('c')")
                     page.wait_for_function("document.querySelector('.cv-preflight video')?.readyState >= 1")
                     assert 'TikTok wacht' in dialog.inner_text()
+                    source = dialog.locator('summary:visible').filter(has_text='Bron en montage')
+                    source.click()
+                    cuts = dialog.locator('summary:visible').filter(has_text='Twitch-opname')
+                    if current == 'previous':
+                        cuts.click()
+                        assert '00:33:50' in dialog.inner_text()
+                        dialog.get_by_role('button',name='Kopieer link',exact=True).click()
+                        assert page.evaluate('window.testCopied') == 'https://www.twitch.tv/videos/2971388893?t=00h33m50s'
+                        assert dialog.evaluate('(d)=>d.scrollWidth<=d.clientWidth+1')
+                    else:
+                        assert not cuts.count()
+                    source.click()
                     detail = dialog.locator('summary:visible').filter(has_text='Eigen bijdrage').first
                     detail.click()
                     basis = dialog.locator('.pf-basis:visible')

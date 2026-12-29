@@ -29,7 +29,11 @@
  function analyses(page){
   const rows=new Map();
   for(const {source:s} of page){
-   if(s.id&&!s.liveWindow&&!s.radar&&!s.missing&&!s.mineHidden&&!s.temporary&&
+   const r=s.radar;
+   const window=s.platform==='Twitch'&&r?.version==='twitch-archive-2'&&r.identity?.stamp&&
+    r.identity.sha256===s.sha256&&Number.isFinite(r.scan?.start)&&r.scan.start<r.scan.end&&
+    r.origin>=0&&r.origin<=r.scan.start&&r.scan.end<=r.mediaEnd;
+   if(s.id&&!s.liveWindow&&(!r||window)&&!s.missing&&!s.mineHidden&&!s.temporary&&
       Number.isFinite(s.media?.duration)&&s.media.duration>0)rows.set(s.id,{source:s});
   }
   if(!rows.size)return rows;
@@ -38,8 +42,9 @@
    const row=rows.get(job.sourceId);
    if(!row)continue;
    if(['running','queued','paused'].includes(job.status))row.busy=true;
-   if(job.prepareOnly||job.archiveVersion||!['url','analyze'].includes(job.type))continue;
+   if(job.prepareOnly||job.extraStories||!['url','analyze'].includes(job.type))continue;
    const s=row.source,total=s.media.duration;
+   if(s.radar?(s.radar.version!==job.archiveVersion||!job.radarAudit||!job.analysisSource||job.type!=='analyze'):job.archiveVersion)continue;
    if(job.analysisSource&&s.sha256&&job.analysisSource!==s.id+':'+s.sha256)continue;
    if(job.comedyBatch){
     if(newer(job,row.selection))row.selection=job;
@@ -62,7 +67,7 @@
   const {source:s,complete:job}=row,{duration,width,height,audio}=s.media,o=job.options;
   if(s.retained||s.archive||s.trashedAt||s.privacyReview||s.sensitive||s.private||job.privacyReview||job.sensitive||
      s.blocked||s.locked||s.manual||s.loopAdjusted||s.repetitionDetected||s.translated||s.unresolved||s.quality<.5)return false;
-  return duration>240&&Number.isFinite(width)&&Number.isFinite(height)&&height>0&&width/height>1.45&&audio===true&&
+  return (duration>240||!!s.radar)&&!s.protected&&Number.isFinite(width)&&Number.isFinite(height)&&height>0&&width/height>1.45&&audio===true&&
    (!s.language||/^(en(-|$)|auto$)/i.test(s.language))&&
    o?.preset==='viral-streamer'&&o.selection==='auto'&&o.range==='story'&&o.storyMix&&o.asr&&!o.humorOnly&&!o.fastLive&&
    ['en','auto'].includes(o.language)&&job.checkpoint?.transcriptCount!==0;
@@ -95,7 +100,10 @@
    running:'bezig',queued:'in de wacht',paused:'gepauzeerd'})[job.status]||'onbekend';
   if(!row.scan)return '<p>Momentselectie '+esc(status)+'. Lokale analyse onbekend.</p>';
   const total=row.source.media.duration,end=job.analysisSeconds,point=job.checkpoint;
-  if(end===total&&job.status==='done')return '<p>Lokale analyse afgerond.</p>';
+  if(end===total&&job.status==='done'){
+   const part=row.source.radar?.scan;
+   return part?'<p>Twitch-fragment onderzocht van '+time(part.start)+' tot '+time(part.end)+'.</p>':'<p>Lokale analyse afgerond.</p>';
+  }
   const label=row.complete?'Eerdere analyse afgerond. Heranalyse ':'Lokale analyse ';
   const saved=end>0?'Voortgang · '+time(end)+' van '+time(total)+'.':'Geen voortgang opgeslagen.';
   // The last cue may extend past the resume point because windows overlap.

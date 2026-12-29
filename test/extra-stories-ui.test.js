@@ -27,6 +27,17 @@ function page({sources=[source],jobs=[scan],send}={}){
  return {html,click,button,status,location,calls,opened,updates};
 }
 
+test('completed Twitch windows can search the same footage again without claiming complete VOD coverage',()=>{
+ const version='twitch-archive-2';
+ const radar={version,origin:0,mediaEnd:210,scan:{start:0,end:60},identity:{sha256:'abc',stamp:'ok'}};
+ const sources=[{...source,platform:'Twitch',media:{...media,duration:210},radar}];
+ const job={...scan,type:'analyze',archiveVersion:version,analysisSeconds:210,totalAnalysisSeconds:210,radarAudit:{seconds:60},checkpoint:{offset:210,transcriptCount:80}};
+ const {html}=page({sources,jobs:[job]});
+ assert.match(html,/Twitch-fragment onderzocht van 0 tot 60/);
+ assert.match(html,/data-extra-stories="video"/);
+ for(const patch of [{archiveVersion:null},{radarAudit:null},{status:'running'},{analysisSource:'video:other'}])
+  assert.doesNotMatch(page({sources,jobs:[{...job,...patch}]}).html,/data-extra-stories/);
+});
 test('one shortcut per eligible source, even with repeated scans or a later failed attempt',()=>{
  const previous={...scan,id:'prior',type:'analyze',options:{...options,language:'en'}};
  const stopped={...scan,id:'partial',status:'failed',created:'2025-01-02'};

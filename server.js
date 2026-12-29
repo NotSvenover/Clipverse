@@ -950,7 +950,7 @@ async function analyze(job,source,options,signal){
         }
         if(!job.privacyReview&&!job.sensitive&&(!edgeWindow||!hostCamera)&&reveals.enabled(source,options)){
          const eligible=picks.filter(p=>p.score+require('./lib/viewer-check').preference(p)>=Math.max(58,options.threshold));
-         const more=reveals.scan(rows,{source,options,insets,trace:sourceTrace,blocked,used:[...used,...eligible]});
+         const more=reveals.scan(rows,{source,options,insets,trace:sourceTrace,blocked,used,provisional:eligible});
          for(const candidate of more)picks.push(candidate);
         }
        }
@@ -1430,7 +1430,8 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     if(require('./lib/stream-panels').requiresView(clip)){
      // Never turn a screen-dependent setup into a webcam-only export.
      // Keep its source times in the review queue, without browser contents.
-     if(clip.storyEdit?.kind==='chat-advice')trace.mark(candidate,'deferred','screen_unverified','visual');
+     if(clip.storyEdit?.kind==='chat-advice'||require('./lib/stream-panels').gameStory(clip))
+      trace.mark(candidate,'deferred','screen_unverified','visual');
      else trace.reject(candidate,'broken_scene','speech');
      continue;
     }

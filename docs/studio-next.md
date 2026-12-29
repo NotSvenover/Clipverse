@@ -112,6 +112,8 @@ Run `python test/compare-audio-e2e.py` in the same environment as the version te
 
 ## Automatic story selection for recordings
 
+See [complete games and follow-up questions](game-stories.md) for screen verification, first-three-second checks, late explanations and the limits of these layouts.
+
 Use the CLAUGH preset with automatic count, story length, speech and mixed stories. English recordings can now qualify through an ordered exchange even without an opening question. For example, a call needs a stated topic, a decision to call, a related question, an answer and a sign-off. Keep the answer in context through the end of the call. A personal story needs evidence of the setback and the changed circumstances. A handmade gift needs a specific appraisal after the reveal.
 
 These candidates enter the existing scene, overlap, speech and privacy checks. No change to the recording budget, live detection, manual edits or previous exports. Repeated greetings before the turn lose their duration bonus. A separate visual change with a response can survive a much higher scoring conversation elsewhere.

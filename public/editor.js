@@ -1713,7 +1713,7 @@ function drawFrame(docOverride,clipOverride){
  window.cvPreviewLayout?.colors(ctx,doc);
  window.cvLayers?.draw(ctx,doc,elapsed,relevant,Boolean(docOverride));
  if(!relevant)return;
- const {cutaway,soloCaptionY}=currentClip()??{};
+ const {cutaway,soloCaptionY,storyEdit}=currentClip()??{};
  const textFrame={layout,inputMedia:{width:video.videoWidth,height:video.videoHeight},shared,dialogueContrast:contrastWide,trimFooter};
  const key=JSON.stringify([doc.wideBackdrop,soloCaptionY,doc.layers?.filter(l=>l.kind==='text'),doc.noteText,doc.noteAt,layout,doc.frameLayers,video.videoWidth,video.videoHeight,shared,trimFooter,doc.titlePlacement,doc.titleScale,doc.titleY,...titlePreviewSettings(doc),doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionX,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.captionFlow,doc.captionFit,doc.captionCheckText,doc.emphasis,doc.captionProfile,doc.reducedMotion,doc.captionOutline,doc.captionFont,cutaway?.id,doc.hideCutaway]);
  if(key!==captionPreview.key){
@@ -1724,8 +1724,9 @@ function drawFrame(docOverride,clipOverride){
    clip.start=0;clip.end=durationOf(doc)/speed;
    const scale=cue=>({...cue,start:cue.start/speed,end:cue.end/speed});
    clip.captions=clipverseCaptions.montageCaptions(doc).map(cue=>({...scale(cue),words:cue.words?.map(scale)}));
+   clip.previewSourceAt=t=>sourceAt(t*speed,segments);
   }
-  const {preview,titleWarnings}=clipverseCaptions.captionsFor({...clip,cutaway,soloCaptionY});
+  const {preview,titleWarnings}=clipverseCaptions.captionsFor({...clip,cutaway,soloCaptionY,storyEdit});
   captionPreview={key,events:preview,titleBox:preview.find(c=>c.titleBox)?.titleBox};
   if(!docOverride){
    $('#titleSafety').textContent=titleWarnings.join(' ');

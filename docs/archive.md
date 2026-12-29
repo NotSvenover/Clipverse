@@ -1,5 +1,37 @@
 # Archive discovery and recovery
 
+## What a quick pass covers
+
+The quick pass checks the strongest viewer-marked sections first. Their
+popularity affects search order only. Coverage is the union of the scan
+intervals. Report this separately from downloaded footage, which also
+contains overlapping handles, and from the broadcast duration. The
+20-minute search budget pauses while both local analysis slots are in
+use. Cancellation and the outer one-day deadline remain active.
+
+Automatic story selection can retain two neighbouring exchanges when
+their only overlap is expendable padding. It looks for the missing setup
+or reply in the surrounding transcript and checks quiet visual changes
+against the recording. It can also identify a disputed number, a reluctant
+rating, a solo versus team comparison or the loss of a hard-earned score.
+These are evidence-based patterns with explicit language and layout
+limits. A clip count or a particular duration is never guaranteed.
+
+In **Mijn clips**, **Zoek extra momenten** can revisit the saved speech
+of a completed Twitch window. The server verifies the original scan,
+source identity, every transcript block and the selected audio intervals.
+Older windows without inset measurements require a local picture check.
+Protected edits and existing cuts retain their reservations. If a clip
+overlaps a story you already used, **Vergelijkbaar verhaal al gebruikt**
+records that separately from a negative vote.
+
+An eligible multi-part gaming story can use two editable layers when a
+stable corner camera and the chessboard or tier list can both be measured.
+Subtitles stay on the seam. Existing untouched wide cuts can request
+**Facecam apart zetten als kopie** under **Meer opties**. Ambiguous
+measurements preserve the wide edit. A measured emphasis or muted replay
+requires separate visual evidence and remains optional.
+
 ## Workflow
 
 Use **Opnames zoeken** in the existing studio. An explicit Twitch video link or ID pins one recording. The channel picker filters broadcast start dates in Europe/Amsterdam. **Opnames zoeken** reads provider metadata. **Start analyse** starts local processing. A missing or restricted recording offers the existing authorized file picker.

@@ -122,6 +122,9 @@ test('ready is reserved for a finished selection with current MP4s and no pendin
   open(ids);
   assert.equal(title(),'Je resultaten');
  }
+ open(['D','gone']);
+ assert.match($('#collectionScope').textContent,/^1 clip(?: ·|$)/);
+ assert.doesNotMatch($('#collectionScope').textContent,/niet beschikbaar/);
  open(['D']);
  state.jobs[2].status='running';
  api.render();assert.equal(title(),'Clips in bewerking');

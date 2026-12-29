@@ -234,6 +234,17 @@ body dialog#collectionPlayer.reviewReady .actions .reviewSaved button{min-height
 #collectionPlayer.reviewReady .reviewMore{padding:0;margin:0;grid-column:1/-1;background:none;border:0}
 #collectionPlayer.reviewReady .reviewMore summary{background:none;color:#cdbfff;text-align:left}
 #collectionPlayer.reviewReady .reviewMore button{margin:6px 6px 0 0}
+#collectionPlayer.reviewReady :is(.cvOpinions,.cvInspect){
+ grid-column:1/-1;border:1px solid #373645;border-radius:12px;padding:0;background:#1a1b24;margin:0;min-width:0
+}
+#collectionPlayer.reviewReady :is(.cvOpinions,.cvInspect) summary{background:none;text-align:left;color:#e2dafe}
+#collectionPlayer.reviewReady .cvInspect summary span{float:right;font-weight:500;font-size:13px;color:#c9bddf}
+#collectionPlayer.reviewReady :is(.cvOpinions,.cvInspect) p{margin:0 12px 10px;color:#c9c8d6;font-size:14px;line-height:1.45}
+#collectionPlayer.reviewReady .cvInspect p.cvInspectionIssue{color:#ffd39e}
+#collectionPlayer.reviewReady .cvVoteLine{display:grid;grid-template-columns:1fr .85fr 1.15fr;gap:6px;align-items:center;margin:6px 10px}
+#collectionPlayer.reviewReady .cvVoteLine button{padding:5px;font-size:14px}
+#collectionPlayer.reviewReady .cvVoteLine strong{font-size:14px}
+#collectionPlayer.reviewReady .cvVoteLine [data-choice=reject][aria-pressed=true]{color:#ffcbba;background:#432b30;box-shadow:inset 0 0 0 1px #ff9475}
 @media(max-width:820px){
  #collectionPlayer.reviewReady{width:min(500px,96vw);height:min(100dvh - 16px,940px);padding:12px}
  #collectionPlayer.reviewReady[open]{
@@ -248,7 +259,7 @@ body dialog#collectionPlayer.reviewReady .actions .reviewSaved button{min-height
  #collectionPlayer.reviewReady .reviewNav{padding:0;border:0}
  #collectionPlayer.reviewReady :is(button,summary){padding:8px;font-size:14px}
  #collectionPlayer.reviewReady .reviewNav button{min-width:90px}
- #collectionPlayer.reviewReady .actions{gap:7px}
+ #collectionPlayer.reviewReady .actions{gap:7px;max-height:49dvh;overflow-y:auto;align-content:start}
  #collectionPlayer.reviewReady .reviewDownload{min-height:56px;padding:8px 12px}
  #collectionPlayer.reviewReady .reviewSaved{grid-column:1}
  #collectionPlayer.reviewReady .reviewSaved button{width:100%;background:none;color:#cdbfff}
@@ -256,7 +267,7 @@ body dialog#collectionPlayer.reviewReady .actions .reviewSaved button{min-height
  #collectionPlayer.reviewReady .reviewSaved.differentName{display:contents}
  #collectionPlayer.reviewReady .reviewSaved.differentName span{display:block;grid-column:1/-1;grid-row:4;font-size:13px;text-align:center}
  #collectionPlayer.reviewReady .reviewSaved.differentName bdi{display:inline}
- #collectionPlayer.reviewReady .reviewMore{grid-column:2}
+ #collectionPlayer.reviewReady .reviewMore{grid-column:2;grid-row:3}
  #collectionPlayer.reviewReady .reviewMore summary{text-align:center}
  #collectionPlayer.reviewReady .reviewMore[open]{grid-column:1/-1}
 }

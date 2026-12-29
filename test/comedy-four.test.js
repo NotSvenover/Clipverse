@@ -68,6 +68,7 @@ test('4.0 keeps the counterexample and laugh but stops before the next topic',()
  assert.equal(assess(c).pass,true);
  assert.equal(select(source,exchange,[],[c]).length,0);
  assert.equal(select(source,exchange,[],[{editorialFeedback:{titleVerdict:'rejected'},hook:c.hook}]).length,0);
+ assert.ok(select(source,exchange,[],[{editorialFeedback:{titleVerdict:'rejected',titleReview:{revision:1}},hook:c.hook}]).length);
  assert.equal(assess({...c,peak:0}).pass,false);
  assert.equal(assess({...c,captions:[...c.captions,{start:7,end:8,text:'and because'}]}).pass,false);
 });

@@ -71,7 +71,7 @@
      ${clip.score==null?'':'<p>Selectiescore '+esc(clip.score)+'/100</p>'}
      <p>${esc(clip.explanation||clip.comedyReason||'')}</p>
      ${clip.selection5?'<p>Opening '+esc(clip.selection5.opening)+' · gesprekswaarde '+esc(clip.selection5.conversation)+(clip.selection5.preference?' · eigen voorkeur '+esc(clip.selection5.preference):'')+'</p>':''}
-     <div class="actions">${vote}</div>
+     ${ready?'<p>Open de video om het moment, de montage en de titel apart te beoordelen.</p>':'<div class="actions">'+vote+'</div>'}
      ${clip.reviewVersion===4?'<p>Wending op '+time(clip.peak-clip.start)+' · '+esc(clip.turnEvidence)+'</p>'+(clip.preference?'<p>Je eerdere beoordeling · '+esc(clip.preference)+' punten</p>':''):
       clip.components?reasons(clip)+'<dl><dt>Audioverandering</dt><dd>'+esc(clip.components.audioChange??'—')+'</dd><dt>Beeldverandering</dt><dd>'+esc(clip.components.visualChange)+'</dd><dt>Transcriptgelijkenis</dt><dd>'+esc(clip.components.semanticSimilarity??'—')+'</dd></dl>':''}
      <p>Titelvoorstel voor YouTube · ${esc(clip.title)}</p>${youtube?'':'<p>Titelvoorstel voor TikTok · '+esc(clip.title?.slice(0,75))+'</p>'}
@@ -117,6 +117,7 @@
    <h3 title="${name}">${name}</h3>
    <p class="cvBy">${esc([creator,platform].filter(Boolean).join(' · '))}${context?'<span class="cvRecording" title="'+esc(context)+'">Bron · '+esc(context)+'</span>':''}</p>
    ${ready&&editLabel(clip)?'<p class="cvBy">'+esc(editLabel(clip))+'</p>':''}
+   ${!compact&&clip.momentSummary?'<p class="cvBy cvMoment">'+esc(clip.momentSummary)+'</p>':''}
    ${issue?'<p class="cvIssue">'+esc(issue)+'</p>':''}
    ${compact?'':`<div class="cvCardActions">
      ${src?.missing?recover(src):'<button data-edit="'+id+'">Bewerken</button>'}
@@ -235,8 +236,12 @@
   const star=dialog.querySelector('[data-review-favorite]');
   if(current&&!star.disabled)star.setAttribute('aria-pressed',String(!!current.favorite));
   if(current&&exported(current)&&session.expected.revision===current.revision&&
-     session.expected.artifact===(current.export.artifact??'')&&session.expected.receipt===receiptFor(current)?.token)return;
+     session.expected.artifact===(current.export.artifact??'')&&session.expected.receipt===receiptFor(current)?.token){
+   if(!session.voting)showVotes(current.editorialFeedback,session);
+   return;
+  }
   session.changed=true;
+  for(const button of dialog.querySelectorAll('[data-opinion],[data-review-seek]'))button.disabled=true;
   star.disabled=true;
   dialog.querySelector('[data-library-check]').disabled=true;
   const download=dialog.querySelector('.reviewDownload');
@@ -300,6 +305,64 @@
   if(risks.some(s=>/spraakeinde/i.test(s)))return 'Beluister het einde van de laatste zin';
   return clip.narrative.warnings?.[0]||'Controleer de reactie';
  }
+ function opinions(clip){
+  const rows=[['moment','Moment'],['edit','Montage']];
+  if(clip.hookEnabled!==false&&/[\p{L}\p{N}]/u.test(clip.hook||''))rows.push(['title','Titel']);
+  return '<details class="cvOpinions"><summary>Wat vond je ervan?</summary>'+
+    '<p>Beoordeel elk onderdeel apart. Klik nog eens om je keuze te wissen.</p>'+
+    rows.map(([dimension,label])=>'<div class="cvVoteLine" role="group" aria-label="'+label+'"><strong>'+label+'</strong>'+
+     [['keep','Goed'],['reject','Afwijzen']].map(([value,text])=>'<button data-opinion="'+dimension+'" data-choice="'+value+
+      '" aria-pressed="false" aria-label="'+label+' · '+text+'">'+text+'</button>').join('')+'</div>').join('')+
+    '<p aria-live="polite" data-opinion-status></p></details>';
+ }
+ function showVotes(feedback,session){
+  for(const button of dialog.querySelectorAll('[data-opinion]')){
+   const d=button.dataset.opinion,ref=feedback?.[d+'Review'];
+   const active=!ref||(ref.revision===session.expected.revision&&ref.artifact===session.expected.artifact);
+   const value=feedback?.[d+'Verdict'];
+   button.setAttribute('aria-pressed',String(active&&(value==='rejected'?'reject':value)===button.dataset.choice));
+  }
+ }
+ async function saveOpinion(session,button){
+  if(session.changed||session.voting)return;
+  session.voting=true;
+  const dimension=button.dataset.opinion;
+  const verdict=button.getAttribute('aria-pressed')==='true'?'clear':button.dataset.choice;
+  const status=dialog.querySelector('[data-opinion-status]');
+  const buttons=dialog.querySelectorAll('[data-opinion]');
+  for(const item of buttons)item.disabled=true;
+  try{
+   const {revision,artifact}=session.expected;
+   const result=await post('/api/five/feedback',{id:session.clip,dimension,verdict,revision,artifact});
+   if(session===playback&&!session.changed){
+    showVotes(result.feedback,session);
+    status.textContent=verdict==='clear'?'Keuze gewist.':verdict==='keep'||!session.offline?'Bewaard.':({
+     moment:'Dit moment wordt bij een nieuwe analyse overgeslagen.',
+     edit:'Bij dit moment laat ik de extra effecten voortaan weg.',
+     title:'Deze titel wordt bij dit moment niet herhaald.'
+    })[dimension];
+   }
+   await refresh();
+  }catch(error){status.textContent=error.message||'Opslaan mislukt.'}
+  finally{
+   session.voting=false;
+   for(const item of buttons)item.disabled=!!session.changed;
+  }
+ }
+ function inspectionPanel(clip){
+  const check=clip.export?.inspection;
+  if(!check||check.revision!==clip.revision)return '';
+  const issues=check.issues||[],count=issues.length;
+  const caption=count?count+(count===1?' aandachtspunt':' aandachtspunten'):check.status==='partial'?'Deels gemeten':'Metingen bekijken';
+  return '<details class="cvInspect"><summary>MP4-controle <span>'+caption+'</span></summary>'+
+    issues.map(r=>'<p class="cvInspectionIssue">'+(Number.isFinite(r.at)?'<button data-review-seek="'+Math.max(0,r.at-1)+'">'+
+    r.at.toFixed(1).replace('.',',')+' s</button> ':'')+esc(r.message)+'</p>').join('')+
+    (check.subtitles?.listen?.length>1?'<p>'+check.subtitles.listen.slice(1).filter(Number.isFinite).map(t=>
+     '<button data-review-seek="'+Math.max(0,t-1)+'" aria-label="Spraak beluisteren op '+t+' seconden">'+
+     t.toFixed(1).replace('.',',')+' s</button>').join(' ')+'</p>':'')+
+    ['video','audio','subtitles','cuts'].map(key=>check[key]?.summary?'<p>'+esc(check[key].summary)+'</p>':'').join('')+
+    '<p>Deze steekproef kan fouten missen. Beoordeel zelf of het verhaal klopt.</p></details>';
+ }
  function reviewActions(clip,src){
   const id=esc(clip.id),receipt=receiptFor(clip),file=receipt?.desktop==='verified'&&receipt.filename;
   const ref=fileReference(clip);
@@ -313,6 +376,8 @@
    <div class="reviewSaved">
     <button data-reveal="${id}"${ref}>Toon in map</button>${file?'<span>Opgeslagen als <bdi>'+esc(file)+'</bdi></span>':''}
    </div>
+   ${opinions(clip)}
+   ${inspectionPanel(clip)}
    <details class="reviewMore"><summary>Meer opties</summary>
     ${reviewMarks(clip).map(([label,at])=>'<button data-review-seek="'+at+'">'+label+'</button>').join('')}
     <button data-delivery="${id}"${ref}>Bestandslocatie</button>
@@ -327,19 +392,32 @@
   dialog.classList.toggle('reviewReady',ready);
   dialog.innerHTML=`<div class="heading"><h2 id="collectionName">${esc(title(clip,src))}</h2><button data-library-close>Sluiten</button></div>
    <video controls playsinline></video>
-   <p class="reviewKind">${kind==='source'?'Bronfragment · zonder tekst of effecten':kind==='proof'?'Controlepreview · concept':'Geëxporteerd'} · ${duration(clip)}</p>
-   ${ready&&editLabel(clip)?'<p class="reviewKind">'+esc(editLabel(clip))+(clip.storyEdit?.reason?' · '+esc(clip.storyEdit.reason):'')+'</p>':''}
+   <p class="reviewKind">${kind==='source'?'Bronfragment · zonder tekst of effecten':kind==='proof'?'Controlepreview · concept':'Geëxporteerd'} · ${duration(clip)}
+   ${ready&&editLabel(clip)?' · '+esc(editLabel(clip))+(clip.storyEdit?.reason?' · '+esc(clip.storyEdit.reason):''):''}</p>
    <p role="status"></p>${ready?reviewActions(clip,src):`<div class="actions">
     ${src?.missing?recover(src):'<button class="primary" data-edit="'+id+'">Bewerken</button>'}
     <button data-delivery="${id}"${fileReference(clip)}>${destination(clip)}</button>
    </div>`}`;
   const video=dialog.querySelector('video'),status=dialog.querySelector('[role=status]');
-  const session=playback={video,status,clip:clip.id,series};
+  const session=playback={video,status,clip:clip.id,series,offline:clip.preset==='viral-streamer'&&!clip.monitorId&&!clip.protected};
   if(ready){
    session.expected={revision:clip.revision,artifact:clip.export.artifact??'',receipt:receiptFor(clip)?.token};
+   showVotes(clip.editorialFeedback,session);
+   for(const section of dialog.querySelectorAll('details')){
+    section.ontoggle=()=>{
+     if(!section.open||playback!==session||window.innerWidth>820)return;
+     for(const other of dialog.querySelectorAll('details[open]'))if(other!==section)other.open=false;
+     const panel=section.closest('.actions');
+     panel.scrollTop+=section.getBoundingClientRect().top-panel.getBoundingClientRect().top;
+    };
+   }
    for(const button of dialog.querySelectorAll('[data-review-seek]')){
     button.onclick=()=>{
-     if(playback!==session)return;
+     if(playback!==session||session.changed)return;
+     if(window.innerWidth<=820){
+      for(const section of dialog.querySelectorAll('details[open]'))section.open=false;
+      dialog.scrollTop=0;
+     }
      video.currentTime=Number(button.dataset.reviewSeek);
      video.play().catch(()=>{if(playback===session)status.textContent='Druk op afspelen om de video te starten.'});
     };
@@ -388,6 +466,7 @@
   const d=button.dataset;
   if(dialog.contains(button)){
    if(d.reviewSeek!==undefined)return;
+   if(d.opinion&&playback){void saveOpinion(playback,button);return;}
    if(d.reviewFavorite&&playback){void favorite(playback,button);return;}
    if(d.reviewStep){moveInSeries(Number(d.reviewStep));return;}
    if(button.hasAttribute('data-library-close')&&playback)playback.restore=true;

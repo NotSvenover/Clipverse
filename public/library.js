@@ -40,14 +40,16 @@
   }
   const current=items.filter(c=>!processing.has(c.id));
   const ready=current.filter(exported).length;
-  const unavailable=n-items.length+current.filter(c=>c.exportMissing).length;
-  const drafts=n-processing.size-unavailable-ready;
+  const unavailable=current.filter(c=>c.exportMissing).length;
+  const drafts=items.length-processing.size-unavailable-ready;
   const finished=origin?.status==='done'&&ready===n;
   const pending=processing.size||active(origin?.status);
   const heading=finished?(n===1?'Je clip is klaar':'Je '+n+' clips zijn klaar'):pending?'Clips in bewerking':'Je resultaten';
   const src=source(items[0]?.sourceId);
   const label=items.length&&items.every(c=>c.sourceId===src?.id)?window.cvCollection.recording(src):'';
-  const count=n+(n===1?' clip':' clips');
+  // Match the visible selection and queue button. Removed clips are not
+  // broken exports, even when their IDs remain in a historical task.
+  const count=items.length+(items.length===1?' clip':' clips');
   return {heading,description:[finished&&label?'':count,processing.size?processing.size+' bezig':'',
    unavailable?unavailable+' niet beschikbaar':'',drafts?drafts+(drafts===1?' concept':' concepten'):'',label].filter(Boolean).join(' · ')};
  }

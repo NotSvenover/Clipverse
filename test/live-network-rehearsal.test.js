@@ -207,7 +207,12 @@ test('scheduled YouTube session releases its slot, checks again after 12 s and s
  await c.advance(11999);
  assert.equal(calls.length,1);
  states.set(key,'abcdefghijk');
- await c.advance(101);
+ await c.advance(51);
+ assert.equal(monitor().status,'upcoming');
+ assert.equal(live.summary().manual[0].state,'upcoming');
+ assert.equal(f.env.availableMonitorSlots(),1);
+ assert.equal(network.snapshot().captures,0);
+ await c.advance(50);
  assert.deepEqual(calls.map(call=>call.at),[0,12100]);
  assert.equal(monitor().status,'live');
  assert.equal(network.snapshot().captures,1);

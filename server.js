@@ -2266,7 +2266,10 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
      }
     }
     monitor.lastProbeAttemptAt=new Date().toISOString();
-    status('connecting','Verbinding met de stream controleren.');
+    // A scheduled recheck is still waiting for the broadcaster. A probe
+    // must not briefly claim the last recorder or flicker to "Verbinden".
+    if(monitor.status==='upcoming')monitorStatus(monitor,'upcoming','Controleren of de geplande uitzending begonnen is.');
+    else status('connecting','Verbinding met de stream controleren.');
     // Reuse only the live group's fresh probe of this exact broadcast.
     // Signed stream URLs and headers must never be attached to a saved monitor.
     const age=Date.now()-opening?.at;

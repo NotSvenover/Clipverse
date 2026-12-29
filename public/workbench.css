@@ -68,6 +68,12 @@ body #edit .studioPane,#edit .wbRail{min-width:0;min-height:0;overflow:auto;back
 #edit .wbPanel,#edit .wbPrimary{display:flex;flex-direction:column;align-items:stretch;gap:14px;min-width:0}
 #edit .wbPanel>*,#edit .wbPrimary>*{margin:0;min-width:0;max-width:100%}
 #edit .wbPanel .wbIntro{margin:0;color:#bdbbcc;font-size:14px;line-height:1.5}
+#edit #dialogueControls:not([hidden]),#edit #dialogueControls details>div{display:grid;gap:6px;min-width:0}
+#edit #dialogueControls details[open]>:is(label,div){margin:0}
+#edit #dialogueControls details[open]>div:not(:empty){border-top:1px solid var(--wb-rule);padding-top:6px;margin-top:8px}
+#edit #dialogueControls .inline{display:flex;gap:9px;min-height:36px;line-height:1.4;font-variant-numeric:tabular-nums}
+#edit #dialogueControls>label.inline{color:#eee8ff;font-weight:600}
+#edit #dialogueControls label:has(input:disabled){color:#9795a8}
 #edit .wbPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #edit .wbPair label{display:grid;gap:7px}
 #edit .wbPair input{width:100%}

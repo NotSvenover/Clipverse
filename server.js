@@ -943,7 +943,11 @@ async function syncWords(captions,source,start,end,signal,warnings,refine,candid
   const timed=await onset.clock({captions,start,origin,samples:media.audioFeatures(data).samples,signal,align});
   const measured=automatic&&!candidate.fastLive&&!candidate.monitorId&&!candidate.sensitive&&!candidate.privacyReview?
    await require('./lib/selected-speech').recover(timed.rows,timed.samples,timed.start,signal):timed.rows;
-  const result=automatic?require('./lib/quiet-fragments').mark(measured,timed.samples,timed.start):timed.rows;
+  let result=automatic?require('./lib/quiet-fragments').mark(measured,timed.samples,timed.start):timed.rows;
+  if(automatic&&candidate.narrative?.episode==='call-answer'&&!candidate.fastLive&&!candidate.monitorId&&
+     !candidate.sensitive&&!candidate.privacyReview&&!source.temporary&&!source.privacyReview){
+   result=await require('./lib/dialogue-repair').recover(result,timed.samples,timed.start,signal);
+  }
   if(result.some(c=>c.sourceSpelling))warnings.push('Naam gespeld volgens de brontitel en op spraak getimed. Controleer de spelling.');
   if(result.some(c=>c.spokenRepeat))warnings.push('Een herhaalde zin is herkend in de audio. Controleer de extra ondertitel.');
   if(result.some(c=>c.timing==='estimated'||c.words?.some(w=>w.estimated)))warnings.push('Niet alle woorden konden aan de audio worden gekoppeld. Controleer de geschatte tijden.');
@@ -1281,6 +1285,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     signal.throwIfAborted();
     if(automatic.art)event(job,'Vergelijking','Twee illustraties toegevoegd bij de gesproken vergelijking.');
     if(automatic.bed)event(job,'Muziek','Muzieklaag toegevoegd met automatisch zachter geluid bij spraak.');
+    else if(automatic.bedReason)event(job,'Geluid',automatic.bedReason);
    }
    save('clip',clip);
    trace.mark(candidate,'rendering','render_started','render',{clipId:clip.id,warnings:clip.warnings?.length});
@@ -1327,8 +1332,26 @@ function sourceIssue(source){
 }
 function exportClip(clip,source,signal,preview=false,applyClaugh=false){
  const sourceSegments=clip.segments??[{start:clip.start,end:clip.end}];
+ const director=require('./lib/dialogue-director');
+ const first=!preview&&!applyClaugh&&!clip.dialoguePlan&&!clip.export&&clip.revision===1&&
+  (autoRenders.has(clip.id)||clip.recutOf&&clip.storyEdit?.chapter==='call');
+ const analysis=first&&clip.analysisJobId&&get(clip.analysisJobId,'job');
+ const generate=first&&!analysis?.sensitive&&!analysis?.privacyReview&&director.eligible(clip,source);
  return inspectSourceTracks(source,signal).then(()=>
-  withMontage(clip,source,path.join(DATA,'tmp'),signal,(cut,input)=>encodeClip(cut,input,signal,preview,sourceSegments,null,clip.speed??1,applyClaugh)));
+  withMontage(clip,source,path.join(DATA,'tmp'),signal,async(cut,input)=>{
+   let direction,generated;
+   if(generate||clip.dialoguePlan){
+    try{
+     if(generate)generated=await director.prepare(clip,cut,input,DATA,signal);
+     direction=await director.resolve(generated?{...clip,dialoguePlan:generated}:clip,DATA,signal);
+    }catch(error){
+     signal?.throwIfAborted();
+     if(!generate||error.code==='CLIPVERSE_STORAGE')throw error;
+     if(analysis)event(analysis,'Telefoonmontage','Beeldcontrole niet gelukt. Gewone uitsnede behouden.');
+    }
+   }
+   return encodeClip(cut,input,signal,preview,sourceSegments,null,clip.speed??1,applyClaugh,direction,direction&&generated);
+  }));
 }
 app.post('/api/clips/:id/style-preview',async(req,res)=>{
  const item=get(req.params.id,'clip'),id=req.body?.preset;
@@ -1353,7 +1376,7 @@ app.post('/api/clips/:id/style-preview',async(req,res)=>{
   }));
  });
 });
-async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,speed=1,applyClaugh=false){
+async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,speed=1,applyClaugh=false,direction,generated){
  // Stage a recolor without invalidating the current download or changing the edit.
  const baseRevision=clip.revision;
  if(applyClaugh)clip={...clip,titleTint:'claugh',revision:baseRevision+1};
@@ -1363,7 +1386,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
  const dir=path.join(DATA,'exports');
  // Ignore dormant manual layers before the automatic pass chooses a layout.
  if(clip.frameLayers&&!require('./public/framing').activeLayers(clip))clip={...clip,frameLayers:null};
- const adaptive=['speaker','viral','auto'].includes(clip.layout)?await framingFor(source.file,source.media,clip,signal):null;
+ const adaptive=!direction&&['speaker','viral','auto'].includes(clip.layout)?await framingFor(source.file,source.media,clip,signal):null;
  const suggestedY=!preview&&autoRenders.has(clip.id)&&adaptive?.soloCaptionY;
  if(suggestedY)clip={...clip,soloCaptionY:suggestedY};
  const firstCamera=!preview&&!applyClaugh&&autoRenders.has(clip.id)&&adaptive?.layout==='camera'&&analysisRecovery.untouched(clip);
@@ -1375,7 +1398,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
  if(clip.sourceComedy&&clip.layout==='track'&&!clip.stageTrack&&tracking&&/\b(?:photo|picture|poster|shirt|jersey)\b/i.test(clip.hook)){
   tracking=await comedySource.includeProp(source,clip,tracking,signal);
  }
- let layout=adaptive?.layout || clip.layout;
+ let layout=direction?'blur':adaptive?.layout || clip.layout;
  const stage=await fsp.mkdtemp(path.join(DATA,'tmp','render-'));
  const thumbnail=`${clip.id}-${revision}.jpg`;
  const video=`clip-${clip.id}-${revision}.mp4`;
@@ -1383,7 +1406,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
  let result,quality,tracked,trackingStage=false;
  const fixes=[...(adaptive?.warnings||[])];
  const encode=async()=>{
-  result=await media.render(source.file,{...clip,layout,tracking,shared:adaptive?.shared??(clip.dialogueContrast&&layout==='blur'?clip.shared:undefined),camera:adaptive?.camera??(layout==='camera'?clip.camera:undefined),inset:adaptive?.inset,inputMedia:source.media},stage,undefined,signal,get);
+  result=await media.render(source.file,{...clip,layout,tracking,shared:adaptive?.shared??(clip.dialogueContrast&&layout==='blur'?clip.shared:undefined),camera:adaptive?.camera??(layout==='camera'?clip.camera:undefined),inset:adaptive?.inset,inputMedia:source.media},stage,undefined,signal,get,direction);
   quality=await checkRender(path.join(stage,video),clip,result.addedAudio?{...source.media,audio:true}:source.media,signal);
  };
  try{
@@ -1396,7 +1419,8 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
   }
   try{await encode();}catch(error){
    signal?.throwIfAborted();
-   if(!adaptive || layout==='blur')throw error;
+   if(error.code==='CLIPVERSE_STORAGE'||!generated&&(!adaptive||layout==='blur'))throw error;
+   if(generated){direction=undefined;generated=undefined;}
    layout='blur';
    fixes.push('Uitsnede opnieuw opgebouwd met volledig bronbeeld.');
    await encode();
@@ -1428,6 +1452,10 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
    // Commit only one validated revision. Keep a previous export until the replacement is ready.
    const beforeTint=applyClaugh&&{...latest};
    const journalFirstExport=autoRenders.has(clip.id)&&!applyClaugh&&analysisRecovery.untouched(latest);
+   if(generated){
+    latest.dialoguePlan=generated;
+    latest.dialogueOptions={name:generated.badge?.name||''};
+   }
    if(suggestedY&&layout==='track')latest.soloCaptionY=suggestedY;
    if(journalFirstExport&&layout==='camera'){
     if(suggestedFocus)latest.gameFocus=suggestedFocus;

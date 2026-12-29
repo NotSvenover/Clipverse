@@ -388,8 +388,9 @@ function clearRecovery(entry){
   releaseRecoveredCopy(entry);
  }catch{}
 }
-function snapshot(item){
+function snapshot(item,plan=item.dialoguePlan){
  return {noteAt:item.editorial?.at,noteText:item.editorial?.text,...Object.fromEntries(settings.map(el=>[el.dataset.setting,item[el.dataset.setting]??defaults[el.dataset.setting]])),captionStyle:item.captionStyle,captionProfile:item.captionProfile,
+  ...(plan?{dialogueOptions:window.DialogueControls.options(plan,item.dialogueOptions)}:{}),
   ...cvTitles.options(item,item),locks:structuredClone(item.locks??{}),checkedSpeech:structuredClone(item.checkedSpeech??[]),
   frameLayers:structuredClone(item.frameLayers??null),stageTrack:structuredClone(item.stageTrack??null),
   layers:structuredClone(item.layers??[]),sourceAudio:structuredClone(item.sourceAudio??null),
@@ -627,7 +628,7 @@ async function restoreHistory(direction){
  const item=entry[direction].at(-1),before=entry.doc;
  entry.readingVersion=true;
  try{
-  const doc=item.doc??snapshot((await api('/api/clips/'+entry.id+'/versions/'+item.revision)).doc);
+  const doc=item.doc??snapshot((await api('/api/clips/'+entry.id+'/versions/'+item.revision)).doc,currentClip()?.dialoguePlan);
   if(entry!==current||entry.doc!==before||entry[direction].at(-1)!==item)return;
   entry[other].push(historyItem(entry,before));
   entry[direction].pop();
@@ -647,7 +648,7 @@ async function restoreHistory(direction){
  finally{entry.readingVersion=false}
 }
 window.cvVersionEditor={
- entry:()=>current,snapshot,
+ entry:()=>current,snapshot:item=>snapshot(item,currentClip()?.dialoguePlan),
  showFrame(){if(current)setMode('edit')},
  regenerate(key){
   if(!current||current.conflict||current.doc.locks?.[key])return;
@@ -669,7 +670,7 @@ window.cvVersionEditor={
  },
  async restore(item,element,entry,revision){
   if(current!==entry||entry.dirty||entry.pending||entry.conflict||entry.revision!==revision)return false;
-  const doc=snapshot(item.doc);
+  const doc=snapshot(item.doc,currentClip()?.dialoguePlan);
   selectedPart=0;
   commit(doc,undefined,{reason:'restore',restoreRevision:item.revision,element});
   paintEditor();

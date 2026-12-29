@@ -3,7 +3,8 @@
  // declarations and per-project locks out of both new and saved styles.
  function styleSettings(doc={}){
   const {segments,captions,hook,hookAccent,review,speed,layers,sourceAudio,locks,frameLayers,stageTrack,
-   titleDecision,titleMode,titleStart,titleEnd,noteText,noteAt,cutawayExtra,hideCutaway,cutawayStart,cutawayLimit,hideGroupShot,...settings}=doc;
+   titleDecision,titleMode,titleStart,titleEnd,noteText,noteAt,cutawayExtra,hideCutaway,cutawayStart,cutawayLimit,hideGroupShot,
+   dialoguePlan,dialogueOptions,...settings}=doc;
   return settings;
  }
  if(typeof module!=='undefined'&&module.exports){module.exports={styleSettings};return;}

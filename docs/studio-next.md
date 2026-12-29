@@ -2,6 +2,10 @@
 
 This revision keeps the existing desktop launcher, application directory, local service and media library. The service runs on loopback. A running window needs to reload the new client and connect to the updated service before the new interface appears. An upgrade must never start a second recorder.
 
+## Automatic conversation edits
+
+See [Automatic phone conversations](dialogue-editing.md) for the CLAUGH workflow, editable shots, original sound, local archive and verification limits.
+
 ## First use
 
 1. Open **Start**, select an authorized recording or paste a supported link and choose **Maak clips**. Use **Live volgen** for an ongoing channel. Search earlier broadcasts in **Meer → Opnames zoeken**.

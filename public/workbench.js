@@ -110,7 +110,7 @@
  camera.open=false;
  const layout=field('layout').closest('label');
  const preset=$('#studioPreset').closest('details');
- group('frame',layout,'#hvFrame','#frameControls',camera);
+ group('frame',layout,window.DialogueControls.create(editor),'#hvFrame','#frameControls',camera);
  const ratio=$('#outputControls')?.closest('details');
  const extras=ratio?.parentElement;
  group('title','#titleControls','#reactionNote');

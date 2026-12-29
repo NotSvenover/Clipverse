@@ -13,7 +13,7 @@ const groups={
  layout:['layout','blur','gameTop','trimFooter','preset','safeZone','safeInset'],
  timeline:['start','end','speed','segments'],
  audio:['normalizeAudio','denoise','sourceAudio'],
- inserts:['cutawayExtra','hideCutaway','cutawayStart','cutawayLimit','hideGroupShot','editorial'],
+ inserts:['cutawayExtra','hideCutaway','cutawayStart','cutawayLimit','hideGroupShot','editorial','dialogueOptions'],
  output:['outputRatio','outputSize','outputFps','bitrate','contrast','saturation','brightness'],
  review:['review']
 };

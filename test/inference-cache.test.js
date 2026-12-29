@@ -2,9 +2,44 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises'),path=require('node:path');
-const {wordEvidence,framingEvidence}=require('../lib/window-cache');
+const {wordEvidence,framingEvidence,faceEvidence}=require('../lib/window-cache');
 const audio=()=>new Float32Array(1600);
 const scores=()=>new Float32Array(128);
+
+test('raw boxes reuse only identical pixel views, resolution and model session',async()=>{
+ let n=0;
+ const input=Buffer.alloc(24,7),frame=input.subarray(6,18);
+ const read=faceEvidence(),infer=async()=>[{x:-0,mouthRatio:undefined,score:++n}];
+ const first=await read(frame,2,2,infer);
+ first[0].mouth=[42];
+ first[0].lipMotion=9;
+ input[0]++;
+ const again=await read(Buffer.from(frame),2,2,infer);
+ assert.deepEqual(again,[{x:-0,mouthRatio:undefined,score:1}]);
+ again.length=0;
+ assert.equal((await read(frame,2,2,infer)).length,1);
+ assert.equal((await read(frame,1,4,infer))[0].score,2);
+ frame[0]++;
+ assert.equal((await read(frame,2,2,infer))[0].score,3);
+ assert.equal((await faceEvidence()(frame,2,2,infer))[0].score,4);
+});
+
+test('cancelled and failed detections do not persist, empty frames are reusable within budget',async()=>{
+ const cancel=new AbortController(),frame=Buffer.alloc(12),read=faceEvidence();
+ const run=(infer,signal)=>read(frame,2,2,infer,signal);
+ await assert.rejects(run(async()=>{throw Error('offline')}),/offline/);
+ await assert.rejects(run(async()=>{cancel.abort();return []},cancel.signal),{name:'AbortError'});
+ let count=0;
+ const none=async()=>{count++;return []};
+ await run(none);
+ assert.deepEqual(await run(none),[]);
+ await assert.rejects(run(none,cancel.signal),{name:'AbortError'});
+ assert.equal(count,1);
+ const small=faceEvidence(1);
+ await small(frame,2,2,none);
+ await small(frame,2,2,none);
+ assert.equal(count,3);
+});
 
 test('reuse the exact normalised PCM view, never caller mutations or another model',async()=>{
  let runs=0;

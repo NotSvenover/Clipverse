@@ -1,5 +1,15 @@
 # Clipverse Studio • operating and verification notes
 
+## Reuse measurements at the same pixels
+
+The one-frame-per-second adaptive pass can see the same picture in two adjacent live windows. Each YuNet session keeps up to 512 KiB of raw detection results by dimensions and exact BGR content. A hit skips tensor conversion and inference. Motion, lip movement and inset classification still run against the current window. The existing four-fps grid cache remains separate. Switching sessions starts empty.
+
+The byte-bounded cache now stores one serialized value per entry. This preserves typed arrays, explicit undefined values and negative zero. A lookup copies the backing bytes before deserialization to isolate later edits. No persistent media or transcript store was added.
+
+Local comparison with `7bdd135` used 300 frames (384 × 224, two 150-second live windows, two CPU threads) and two measured runs in each configuration. The new route needed 210 model invocations. All 534 detections and motion samples matched. The pass averaged 496 ms versus 661 ms before. This excludes decoding, speech recognition and export. The result depends on exact pixel overlap and should not be extrapolated to a whole broadcast.
+
+Regression checks in `test/inference-cache.test.js` cover changed pixels, dimensions, data views, model instances, eviction, cancellation, failure, empty results and caller mutation. With the optional local switch fixture enabled, 2,083 tests passed with no skips. Before and after this optimization, the complete isolated replay produced byte-identical MP4s, matching cut points, captions and camera layers.
+
 ## Live reactions to a shared screen
 
 - Both ordinary and fast live story analysis can keep a solo screen reaction without a laugh or a reply from another speaker. A spoken setup, separate screen evidence, host movement, audio support and a connected response must coincide. Humor-only and non-live jobs do not use this route.

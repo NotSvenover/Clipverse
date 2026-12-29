@@ -62,6 +62,18 @@ for(const [kind,{rows,clip},count,ending] of stories){
   assert.equal(copy.title,edit.layers[0].text+' · Verhaal');
  });
 }
+test('a nearby warning beats a bystander setup and two witnesses get the reaction before the next sentence',()=>{
+ const {clip,rows}=fixture(4,26,[[6,'If they get close, hide.'],[12,'I hear the driver.'],[14,'I hear her.'],
+  [16,'This van is going to give me away.'],[55,'I hid in the van the whole time!'],[60,'No way!'],
+  [64,'I swear!'],[80,'You would never have found me.'],[82,'I walked right past him.'],
+  [84,'I walked past you twice!'],[87.2,'Another topic.']]);
+ const edit=build(clip,source,rows);
+ assert.equal(edit.captions[0].text,'I hear the driver.');
+ assert.equal(edit.captions.at(-1).text,'I walked past you twice!');
+ assert.equal(edit.end,87);
+ assert.ok(edit.start>8);
+});
+
 test('checked words cannot change the edit, mutate source cues, cross cuts or overwrite manual work',()=>{
  const {clip,rows}=stories[0][1],edit=build(clip,source,rows),before=structuredClone(edit);
  const fix={start:30,before:'No way!',after:'No way?'};

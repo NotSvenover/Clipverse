@@ -25,6 +25,27 @@ const change=()=>[
  ...lines(140,'What a lovely painting.','Look at the frame.','I caught you!'),
  ...lines(152,'How did you get here?','I thought you were going upstairs.')];
 const admission=()=>lines(180,'Can I tell you a secret?','What?','I am not really a wizard.','I am your neighbor.','No way!','Sorry.');
+test('Twitch scans may borrow context but never another window’s reveal or muted speech',()=>{
+ const origin=6300, rows=admission(),[p]=find(rows);
+ const radar={version:require('../lib/archive').version,vod:'123456789',origin,mediaEnd:origin+900};
+ const from=(start,end,patch={})=>find(rows,{source:{...source,platform:'Twitch',radar:{
+  ...radar,start,end,scan:{start:origin+start,end:origin+end},...patch}}});
+ assert.equal(from(p.peak,p.peak+1).length,1);
+ assert.deepEqual(from(0,p.peak),[]);
+ assert.deepEqual(from(p.peak,p.peak+1,{origin:origin+20}),[]);
+ assert.deepEqual(from(p.peak,p.peak+1,{muted:[{start:origin+p.start,end:origin+p.start+1}]}),[]);
+});
+test('quick archive order favours the strongest anchors without losing baseline coverage or changing full scans',()=>{
+ const a=require('../lib/archive');
+ const vod={range:{start:0,end:3600},duration:3600,mode:'quick',anchors:[
+  {offset:2700,duration:32},{offset:1200,duration:23}]};
+ const plan=a.plan(vod),before=structuredClone(plan),ordered=a.searchOrder(vod,plan);
+ assert.deepEqual(ordered.slice(0,2).map(p=>p.anchor.offset),[2700,1200]);
+ assert.deepEqual(plan,before);
+ assert.deepEqual(ordered.toSorted((x,y)=>x.start-y.start),plan);
+ assert.deepEqual(a.estimate(ordered),a.estimate(plan));
+ assert.equal(a.searchOrder({...vod,mode:'full'},plan),plan);
+});
 const forecast=()=>[
  ...lines(80,'If he checks one he will check another.','No he won’t.','He sees two and finds three.'),
  ...lines(252,'Somebody is behind these doors.','Look who it is!','Oh my!','The second door is moving.','Look what we found!','Are you serious?')];

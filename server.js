@@ -454,6 +454,7 @@ async function composeComedy(job,source,candidate,signal,warnings){
 const analysisRecovery=require('./lib/analysis-recovery');
 const analysisClock=require('./lib/analysis-clock');
 const reveals=require('./lib/reveal-stories');
+const vodContext=require('./lib/vod-context');
 // Read the saved, complete transcript of the original analysis. Never
 // silently substitute an incomplete retry, relinked file or retained piece.
 function savedStories(source,origin){
@@ -462,7 +463,7 @@ function savedStories(source,origin){
  const rows=localLines(source);
  const last=rows.at(-1)?.transcriptOrigin;
  const parent=last?.scanComplete&&get(last.jobId,'job');
- if(!parent||parent.sourceId!==source.id||!parent.analysisSource||parent.comedyBatch||
+ if(source.radar||!parent||parent.sourceId!==source.id||!parent.analysisSource||parent.comedyBatch||
     parent.privacyReview||parent.sensitive||parent.extraStories||origin&&origin!==parent.id||
     !parent.options||!reveals.enabled(source,parent.options))
   throw Error('Hiervoor is een volledige automatische verhaalanalyse van een brede Engelstalige video nodig.');
@@ -544,7 +545,7 @@ async function analyze(job,source,options,signal){
     const used=all('clip').filter(c=>c.sourceId===source.id);
     const blocked=p=>conflict(job,p);
     const picks=reveals.scan(rows,{source,options,used,trace,blocked});
-    const best=rankAll(picks,trace,blocked);
+    const best=rankAll(vodContext.complete(picks,rows,{job,source,options,blocked,trace,used}),trace,blocked);
     await renderHighlights(best,job,source,options,signal,source.transcriptWarnings||[],limit,false,rows,lookup);
    },job.id);
    job.highlights=job.clipIds.length;
@@ -825,10 +826,19 @@ async function analyze(job,source,options,signal){
       const arcs=options.language==='nl'?[]:narrative.scan(usable,length,{motion:visuals,audience,laughs:laughs||[],offset,levels,trace,
        episodes,sequenceRows:reviewSequence?segments:undefined,reactions:sound?.length?{sound,frames:frames.data,voices:reviewVoices,semantics}:undefined,
        openEnd:source.liveWindow?!source.liveWindow.final:offset+length<source.media.duration});
+      const visual=require('./lib/offline-visual');
+      const screen={frames:frames.data,motion:visuals,offset};
+      const discover=visual.enabled(source,job,options);
+      const verified=discover?trace.retain(arcs,arcs.filter(p=>visual.supported(p,screen)),'missing_turn'):arcs;
+      const changes=discover?visual.scan(segments,length,{
+       ...screen,levels,samples,openEnd:offset+length<source.media.duration,
+       breaks:[...(job.breaks||[]),...(source.breaks||[]),...(source.providerBreaks||[]),...(sourceSignals?.breaks||[])]
+      }):[];
       const extra=(options.storyMix?require('./lib/interest').detect(usable,length,{fullSearch,motion:visuals,audience,trace}):[])
+       .concat(changes)
        .concat(!source.liveWindow&&(!anchor||anchor.scan)&&options.asr&&options.selection==='auto'&&options.language!=='nl'&&options.range==='story'?
         require('./lib/reported-story').scan(segments,{episodes,offset,semantics,motion:visuals,openEnd:offset+length<source.media.duration}):[])
-       .concat(stories).map(p=>trace.propose(p)).concat(arcs)
+       .concat(stories).map(p=>trace.propose(p)).concat(verified)
        .filter(p=>{
         if(!inWindow(p))return false;
         if(used.some(([b,e])=>p.start<e&&p.end>b))return trace.reject(p,'already_used');
@@ -907,8 +917,9 @@ async function analyze(job,source,options,signal){
       if(offset+length>=source.media.duration){
        const {rows,picks,pending,insets}=offline.collect(get,job,source,offset,stride);
        const blocked=p=>conflict(job,p);
-       if(episodes&&options.language!=='nl'&&includeStories){
-        const used=all('clip').filter(c=>reserved(c)&&!c.trashedAt&&c.analysisJobId!==job.id);
+       const recoverStories=episodes&&options.language!=='nl'&&includeStories;
+       const used=recoverStories?all('clip').filter(c=>reserved(c)&&!c.trashedAt&&c.analysisJobId!==job.id):[];
+       if(recoverStories){
         const across=offline.joinStories(rows,{duration:source.media.duration,margin,stride,
          threshold:options.threshold,insets,anchor,trace:sourceTrace,blocked,used});
         for(const candidate of across)picks.push(candidate);
@@ -919,7 +930,10 @@ async function analyze(job,source,options,signal){
         }
        }
        // Older interrupted jobs stored a partial ranking in the job itself.
-       const best=rankAll([...(checkpoint.best||[]),...picks],sourceTrace,blocked);
+       const staged=[...(checkpoint.best||[]),...picks];
+       // Only the merged transcript can supply the other side of a block boundary.
+       const contextual=recoverStories?vodContext.complete(staged,rows,{job,source,options,insets,blocked,trace:sourceTrace,used}):staged;
+       const best=rankAll(contextual,sourceTrace,blocked);
        if(best.length)require('./lib/reported-story').plan(best,()=>rows);
        await renderHighlights(best,job,source,options,signal,[...new Set([...(source.transcriptWarnings||[]),...warnings])],limit,false,rows,lookup);
        delete checkpoint.best;
@@ -1362,6 +1376,10 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
      event(job,'Verhaalmontage',clip.storyEdit.reason+(clip.storyEdit.extra?' Extra bronbeeld gebruikt.':''));
     }
     checkSpokenNames(clip,source,job,spoken);
+    if(!source.temporary&&!source.privacyReview&&!job.sensitive&&!job.privacyReview&&
+       !clip.sensitive&&!clip.privacyReview&&!options.fastLive&&!options.reducedMotion&&
+       await require('./lib/automatic-reaction').apply(clip,source,signal))
+     event(job,'Verhaalmontage',clip.storyEdit.reason);
     const automatic=await require('./lib/automatic-layers').apply(clip,{
      private:source.temporary||source.privacyReview||job.sensitive||job.privacyReview,
      bedId:options.bedCleared?options.bedId:undefined

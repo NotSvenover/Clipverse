@@ -13,6 +13,28 @@ const one=(video,snapshots,extra={})=>summarize({
 });
 const report=(rows,h=1)=>tiktokReach(rows).reports.find(r=>r.h===h);
 
+test('follows per 1000 views use only paired values at the chosen age and do not train on them',()=>{
+ const a=one('a',[reading(71*60,400,{followers:6}),reading(72*60,500,{followers:2,excluded:{followers:1}})]);
+ const b=one('b',[reading(72*60,1500,{followers:0,excluded:{followers:0}})]);
+ const unknown=one('c',[reading(71*60,400,{followers:1}),reading(72*60,800)]);
+ const rows=[a,a,b,unknown,one('x',[reading(72*60,10,{followers:4,eligibility:'restricted'})]),
+  one('yt',[reading(72*60,200,{followers:10})],{platform:'youtube'})];
+ const original=structuredClone(rows);
+ const r=report(rows,72);
+ assert.deepEqual(r.follows,{n:2,views:2000,followers:2,per1000:1,adjustedPer1000:.5});
+ assert.deepEqual(r.readings.map(s=>s.followersPer1000),[4,0,null]);
+ assert.equal(report(rows,24).follows,undefined);
+ assert.deepEqual(original,rows);
+ assert.deepEqual(compare(rows),[]);
+});
+test('no denominator or incomplete exclusions are not reported as zero conversion',()=>{
+ const rows=[one('1',[reading(60,0,{followers:0})]),one('2',[reading(60,10,{followers:11})]),
+  one('3',[reading(60,9,{followers:-1})]),one('4',[reading(60,9,{followers:1.2})])];
+ assert.equal(report(rows).follows,undefined);
+ rows.push(one('5',[reading(60,125,{followers:1})]));
+ assert.deepEqual(report(rows).follows,{n:1,views:125,followers:1,per1000:8,adjustedPer1000:null});
+});
+
 test('First hour uses one observed count per public upload, separates unknown traffic and reported zero',()=>{
  const first=one('a',[reading(61,14,{forYou:0}),reading(56,12,{forYou:100})]);
  const flat=one('b',[reading(60,0,{eligibility:'unknown'})]);

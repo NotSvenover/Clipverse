@@ -817,6 +817,13 @@
     r.unknown&&'Status onbekend bij '+r.unknown+'.'
    ].filter(Boolean).join(' ')||'Het aandeel via Voor jou gaat over de hele periode.');
    if(r.readings?.length){
+    if(r.follows){
+     const f=r.follows;
+     node('h3',output,'Volgers via deze TikToks');
+     stats(output,[['Nieuwe volgers',fmt(f.followers)],['Per 1.000 views',fmt(f.per1000)],['Na correctie per 1.000',fmt(f.adjustedPer1000)]]);
+     node('p',output,fmt(f.views)+' views · '+f.n+' van '+r.reported+' video’s met minstens één view en een bekend aantal nieuwe volgers.'+
+      (f.adjustedPer1000==null?' De correctie ontbreekt zolang eigen acties of die van bekenden onbekend zijn.':' De correctie laat eigen acties en die van bekenden weg.'));
+    }else node('p',output,'Nog geen volgerscijfers bij deze views. Vul bij een meting het aantal nieuwe volgers via die video in.');
     const list=fold(output,'Cijfers per TikTok');
     node('p',list,'Naast het totaal zie je likes per 100 views. De correctie trekt bekende eigen likes en die van bekenden af. Een streepje betekent dat een cijfer ontbreekt of niet te berekenen is.');
     for(const s of r.readings){
@@ -824,6 +831,7 @@
      node('h3',item,s.title||s.video);
      node('small',item,'Gemeten na '+age(s)+' · '+date(s.at));
      stats(item,[['Views',fmt(s.views)],['Likes',fmt(s.likes)],['Per 100 views',fmt(s.likesPer100)],['Na correctie per 100',fmt(s.correctedPer100)]]);
+     if(s.followers!=null)node('p',item,'Nieuwe volgers via deze video · '+fmt(s.followers)+' · Per 1.000 views · '+fmt(s.followersPer1000));
      if(s.watch!=null||s.drop!=null)node('p',item,[s.watch!=null?'Gem. kijktijd '+fmt(s.watch)+' s':'',s.drop!=null?'Meeste uitval op '+fmt(s.drop)+' s':''].filter(Boolean).join(' · '));
     }
    }
@@ -832,6 +840,7 @@
   };
   ageSelect.onchange();
   const help=fold(section,'Wat telt mee?');
+  node('p',help,'We delen alle toegeschreven nieuwe volgers door alle bijbehorende views en vermenigvuldigen met 1.000. Dit is geen netto groei van het account. Vergelijk bij voorkeur rond 72 uur. Kleine aantallen kunnen sterk schommelen.');
   node('p',help,'Per TikTok telt de dichtstbijzijnde meting sinds plaatsing binnen 10% van het gekozen tijdstip, maximaal 3 uur ernaast. We houden video’s met een beperking of bezwaar apart, ook als het bezwaar later is goedgekeurd.');
   node('p',help,'Verkeer via Voor jou telt video’s met een positief aandeel. Een afgeronde 0% laat het exacte aantal open. De cijfers bewijzen geen limiet en geven geen uitsluitsel over de huidige aanbevelingen.');
  }

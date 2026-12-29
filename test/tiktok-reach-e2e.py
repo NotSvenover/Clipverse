@@ -42,6 +42,9 @@ def reach_check(page, api, _clip_id, _words):
             field('forYou').fill('78')
         form.locator('summary', has_text='Interacties en correcties').click()
         field('likes').fill(likes)
+        if num < 2:
+            field('followers').fill(str(1-num))
+            field('omit_followers').fill('0')
         if own:
             field('omit_likes').fill(own)
         assert form.evaluate('(x)=>x.scrollWidth<=x.clientWidth+1')
@@ -104,6 +107,8 @@ def reach_check(page, api, _clip_id, _words):
     section = scope.locator('.evReach')
     assert section.locator('select').input_value() == '0.5'
     assert section.locator('.evStats').first.locator('strong').all_text_contents() == ['92,5', '0', '1 van 2']
+    assert section.locator('.evStats').nth(1).locator('strong').all_text_contents() == ['1','5,41','5,41']
+    assert '185 views · 2 van 2' in section.inner_text()
     section.locator('summary',has_text='Cijfers per TikTok').click()
     cards=section.locator('article')
     assert cards.count() == 2
@@ -122,6 +127,7 @@ def reach_check(page, api, _clip_id, _words):
         cards.nth(0).evaluate("el=>el.scrollIntoView({block:'center',behavior:'instant'})")
         page.screenshot(path=str(OUT / ('tt-reach-'+str(width)+'.png')))
     section.locator('select').select_option('1')
+    assert 'Nog geen volgerscijfers' in section.inner_text()
     assert cards.count() == 1
     assert cards.locator('strong').all_text_contents()==['112','10','8,93','—']
     assert '8,7 s' not in cards.text_content()

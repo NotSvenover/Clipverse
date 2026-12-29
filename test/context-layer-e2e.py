@@ -132,9 +132,9 @@ def check_motion(page, clip, annotation):
         const doc=cvEditor.activeDraft(), c=document.createElement('canvas');
         c.width=540;c.height=960;
         const ctx=c.getContext('2d',{willReadFrequently:true});
-        function paint(t,comparison) {
+        function paint(t,comparison,draft=doc) {
             ctx.fillStyle='black';ctx.fillRect(0,0,c.width,c.height);
-            cvLayers.drawText(ctx,doc,t,comparison);
+            cvLayers.drawText(ctx,draft,t,comparison);
             if(ctx.globalAlpha!==1)throw Error('Opacity leaked into the next layer');
             const data=ctx.getImageData(0,110,540,180).data;
             let peak=0,moment=0,sum=0;
@@ -151,9 +151,21 @@ def check_motion(page, clip, annotation):
                 if(a[0]!==b[0]||a[1]!==b[1])throw Error('Different canvas at '+t);
                 return a;
             });
-            return {poses,samples};
+            const row={...doc.layers.find(l=>l.kind==='text'),headline:true,claughAccent:true,label:'',text:'My first violin'};
+            const draft={...doc,layers:[row]},plan=clipverseCaptions.contextTiming(row);
+            const base=paint(.9,true,draft)[1];
+            let drift=0;
+            for(let i=0;i<48;i++){
+                const t=.5+i/60,pose=clipverseCaptions.contextPose(plan,t);
+                const [opacity,y]=paint(t,true,draft);
+                if(Math.abs(opacity-pose.opacity)>.02)throw Error('Headline opacity at '+t);
+                if(opacity>.18)drift=Math.max(drift,Math.abs(y-base-pose.dy/2));
+            }
+            return {poses,samples,drift};
         } finally { cvEditor.drawFrame() }
     }""")
+    print('Headline maximum centre error at 60 fps',round(samples['drift'],3),'px')
+    assert samples['drift']<.2
     poses,samples=samples['poses'],samples['samples']
     values=[a for a,_ in samples]
     assert values[:2]==[0,0] and values[-1]==0, values

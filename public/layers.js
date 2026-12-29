@@ -1087,8 +1087,9 @@
   for(const id of bank.keys())if(!used.has(id))release(id,bank);
   if(!comparison&&trial)listenStatus(elapsed,relevant);
  }
- function drawText(ctx,doc,elapsed,comparison,framing){
-  const w=ctx.canvas.width,h=ctx.canvas.height,total=duration(doc);
+ let headlineStrip;
+ function drawText(output,doc,elapsed,comparison,framing){
+  const w=output.canvas.width,h=output.canvas.height,total=duration(doc);
   for(const item of doc.layers||[]){
    if(item.enabled===false||item.kind!=='text')continue;
    const row=!comparison&&item.id===preview?.id?{...item,...positioned(item,preview.changes)}:item;
@@ -1097,12 +1098,25 @@
    const b=clipverseCaptions.contextBox(row,{...doc,inputMedia:editor.srcInfo(),...framing},plan);
    const offset=pose.dy*h/1920;
    const frame={x:b.x*w/1080,y:b.y*h/1920+offset,w:b.w*w/1080,h:b.h*h/1920};
+   // Canvas snaps a moving text baseline to whole pixels. Paint at rest
+   // and translate the whole outlined headline by a fractional distance.
+   let ctx=output,origin=0;
+   if(plan.headline&&pose.dy){
+    const pad=Math.ceil(b.size*h/1920/2)+2;
+    origin=Math.floor(b.y*h/1920)-pad;
+    const height=Math.ceil(frame.h)+2*pad;
+    headlineStrip??=node('canvas');
+    if(headlineStrip.width!==w)headlineStrip.width=w;
+    if(headlineStrip.height!==height)headlineStrip.height=height;
+    ctx=headlineStrip.getContext('2d');
+    ctx.clearRect(0,0,w,height);
+   }
    ctx.save();
-   ctx.globalAlpha*=pose.opacity;
+   if(ctx===output)ctx.globalAlpha*=pose.opacity;
    ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.lineJoin='round';
    const face=clipverseCaptions.titleFont('Arial Black');
    for(const l of b.lines){
-    const x=l.x*w/1080,y=l.y*h/1920+offset;
+    const x=l.x*w/1080,y=l.y*h/1920+(ctx===output?offset:-origin);
     ctx.font=(l.size*h/1920/face.height)+'px "Arial Black", Arial';
     ctx.lineWidth=2*l.border*h/1920;ctx.strokeStyle='#040509';ctx.fillStyle='#'+l.color;
     const m=ctx.measureText(l.assOffset?l.text:'Mg');
@@ -1124,6 +1138,13 @@
     }
    }
    ctx.restore();
+   if(ctx!==output){
+    output.save();
+    output.globalAlpha*=pose.opacity;
+    output.imageSmoothingEnabled=true;
+    output.drawImage(headlineStrip,0,origin+offset);
+    output.restore();
+   }
    if(comparison)continue;
    // Keep the selected outline editable, including on the transparent first
    // frame. Unselected transparent cards must not steal a click from below.

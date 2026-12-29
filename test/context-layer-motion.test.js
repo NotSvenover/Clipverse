@@ -1,7 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {options}=require('../lib/layers');
-const {captionsFor,contextTiming,contextPose,contextBox,safeZone}=require('../lib/short-captions');
+const {captionsFor,contextTiming,contextPose,contextBox,safeZone,claughCaptions}=require('../lib/short-captions');
 const {inspectTimeline}=require('../lib/preflight');
 
 const plate={kind:'text',id:'rule',at:.5,duration:1.2,text:'FIRST TO SCORE',label:'CORE CHRISTMAS',keepClear:true,tint:'FFA001'};
@@ -50,6 +50,37 @@ test('one continuous, monotone 300/240 ms rise with a still hold and no pulse',(
  for(const t of [.5,.516,.65,.8,1.3,1.583,1.699])
   assert.deepEqual(contextPose(fade,t),{dy:0,opacity:at(t).opacity});
  assert.doesNotMatch(result({...plate,motion:'fade'}).ass,/\\move/);
+});
+
+test('CLAUGH headlines ease into the same hold with smaller frame steps and unchanged word cues',()=>{
+ const title={...smooth,label:'',headline:true,claughAccent:true};
+ const plan=contextTiming(title),legacy=contextTiming(smooth);
+ const peak=(p,hz)=>{
+  let step=0,fade=0,prev=contextPose(p,p.from);
+  for(let i=1;i<=p.ticks*hz/100;i++){
+   const now=contextPose(p,p.from+i/hz)||{dy:-p.up,opacity:0};
+   assert.ok(now.dy<=prev.dy);
+   step=Math.max(step,prev.dy-now.dy);
+   fade=Math.max(fade,Math.abs(now.opacity-prev.opacity));
+   prev=now;
+  }
+  return {step,fade};
+ };
+ assert.deepEqual(plan,{...legacy,down:9,up:6,headline:true});
+ for(const hz of [24,25,30,50,60]){
+  const before=peak(legacy,hz),after=peak(plan,hz);
+  assert.ok(after.step<before.step*.67&&after.fade<before.fade*.88);
+ }
+ assert.deepEqual(contextPose(plan,.8),{dy:0,opacity:1});
+ assert.deepEqual(contextPose(plan,1.46),{dy:0,opacity:1});
+ for(const motion of ['none','fade',undefined])
+  assert.deepEqual(contextTiming({...title,motion}),contextTiming({...plate,motion}));
+ assert.deepEqual(contextTiming({...title,claughAccent:undefined}),legacy);
+ const words=['Take','a','card'].map((text,i)=>({text,start:i/2,end:(i+1)/2}));
+ const clip={...claughCaptions,start:0,end:2,captions:[{start:0,end:1.5,text:'Take a card',words}]};
+ const cues=layers=>captionsFor({...clip,layers}).ass.split('\n').filter(l=>l.includes(',Caption,'));
+ assert.ok(cues([]).length>=3);
+ assert.deepEqual(cues([title]),cues([]));
 });
 
 test('finished-time rounding, very short text and trimmed tails retain readable frames',()=>{

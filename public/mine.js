@@ -50,10 +50,43 @@
    if(end==null&&job.totalAnalysisSeconds==null)continue;
    if(end!=null&&(!Number.isFinite(end)||end<0||end>total))continue;
    if(job.checkpoint&&job.checkpoint.offset!==end)continue;
-   if(end===total&&job.status==='done')row.complete=true;
+   if(end===total&&job.status==='done'&&newer(job,row.complete))row.complete=job;
    if(newer(job,row.scan))row.scan=job;
   }
   return rows;
+ }
+ // Only advertise the saved pass. The server verifies its private transcript
+ // and checks whether any unused scenes remain before it starts a job.
+ function canFindMore(row){
+  if(!row?.complete||row.busy)return false;
+  const {source:s,complete:job}=row,{duration,width,height,audio}=s.media,o=job.options;
+  if(s.retained||s.archive||s.trashedAt||s.privacyReview||s.sensitive||s.private||job.privacyReview||job.sensitive||
+     s.blocked||s.locked||s.manual||s.loopAdjusted||s.repetitionDetected||s.translated||s.unresolved||s.quality<.5)return false;
+  return duration>240&&Number.isFinite(width)&&Number.isFinite(height)&&height>0&&width/height>1.45&&audio===true&&
+   (!s.language||/^(en(-|$)|auto$)/i.test(s.language))&&
+   o?.preset==='viral-streamer'&&o.selection==='auto'&&o.range==='story'&&o.storyMix&&o.asr&&!o.humorOnly&&!o.fastLive&&
+   ['en','auto'].includes(o.language)&&job.checkpoint?.transcriptCount!==0;
+ }
+ const searching=new Set();
+ async function findMore(button,id){
+  if(searching.has(id))return;
+  searching.add(id);
+  button.disabled=true;
+  const status=button.closest('article').querySelector('[data-extra-status]');
+  status.textContent='Op zoek naar extra momenten…';
+  try{
+   const job=await post('/api/sources/'+encodeURIComponent(id)+'/analyze',{extraStories:true});
+   status.textContent='';
+   if(['#library','#mine','#projects'].includes(location.hash))queueView.openTask(job);
+   await freshState();
+  }catch(problem){
+   if(status.isConnected&&!problem.stateRead)status.textContent=/^HTTP \d+$/.test(problem.message)?
+    'Extra momenten zoeken is niet gelukt. Controleer de wachtrij en probeer het later opnieuw.':problem.message;
+   else error(problem);
+  }finally{
+   searching.delete(id);
+   button.disabled=false;
+  }
  }
  function analysisInfo(row){
   const job=row?.scan||row?.selection;
@@ -90,7 +123,9 @@
   const clips=count?'<button data-project-clips="'+id+'">'+count+' '+(count===1?'clip':'clips')+' bekijken</button>':'';
   const preview=!s.media?'<button data-linkpreview="'+id+'">Link bekijken</button>':s.missing?
     '<button data-replace="'+id+'">'+(s.sha256?'Bestand zoeken':'Apart importeren')+'</button>':'<button data-watchsource="'+id+'">Afspelen</button>';
-  return '<article>'+image+meta+analysisInfo(history)+'<div class="actions">'+preview+clips+'</div>'+
+  const extra=canFindMore(history)?'<button type="button" data-extra-stories="'+id+'" title="Zoek in de eerdere analyse naar scènes die nog geen clip hebben.">Zoek extra momenten</button>':'';
+  return '<article>'+image+meta+analysisInfo(history)+'<div class="actions">'+preview+clips+extra+'</div>'+
+    (extra?'<small role="status" data-extra-status></small>':'')+
     (s.media&&!s.missing?'<div class="actions">'+directButtons(s.id)+'</div>':'')+
     '<details data-key="'+id+'"><summary>Meer opties</summary>'+
     '<p>Toestemming · '+(s.authorization==='user-confirmed'||s.authorized===true?'Bevestigd door gebruiker':'Niet vastgelegd')+'</p>'+
@@ -285,6 +320,7 @@
  document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
+  if(d.extraStories)return findMore(b,d.extraStories);
   if(d.eraseMine){
    const id=d.eraseMine,src=source(id);
    const versions=[...state.clips,...state.trash].filter(c=>c.sourceId===id).map(c=>c.id+'@'+c.revision).sort();

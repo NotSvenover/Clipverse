@@ -1,5 +1,15 @@
 # Clipverse Studio • operating and verification notes
 
+## Find the setup from the payoff
+
+In the automatic English story pass, landscape recordings over four minutes also get a transcript-wide search for reversals. It checks for a repeated request with a different outcome, a prediction followed by distinct reveals, a contradicted plan, a confession and reply, a challenged claim or a score correction. The order and subject must match. These are language patterns, not visual recognition or proof of viewer interest. A purely visual joke can still be missed.
+
+Run **Mijn clips → Bronvideo’s → Zoek extra momenten** for an existing complete analysis. POST `/api/sources/:id/analyze` with `{"extraStories":true}` reuses the saved transcript and original analysis settings. It checks file identity, complete checkpoints and active jobs. It cannot search a missing source or reconstruct discarded footage. It skips existing and trashed clips, creates a new local job and leaves storage cleanup and publication alone. Historical transcripts lack the original per-second inset map. Check screen composition on archive results.
+
+The playback duration, overlap checks and word alignment follow the selected parts. A different story may exist in the gap between a setup and its payoff. Review the saved cuts for speaker identity, context and pronunciation. The selection API includes bounded counts for newly compacted rejection and deferral reasons. These count proposals, including variants. Previous logs cannot recover already discarded reasons.
+
+Run `node --test test/reveal-stories.test.js test/extra-stories-ui.test.js test/selection-trace.test.js`. For an integration check, replay a completed transcript in an isolated data directory, reject a concurrent request, and run again after export. Check no duplicate is created and earlier clip records are unchanged.
+
 ## Context before brevity
 
 The offline streamer path uses word-timed context up to 150 seconds on each side of an automatic candidate. It can assemble an English attempt and reveal, calls for help and discovery, a hidden passenger, a premature victory, a last player, a prop demonstration or a two-turn comparison. These are conservative dialogue patterns. They are not visual recognition of every possible game or proof of the speakers' identities. A short question without an answer should rank behind a demonstrated attempt with a reaction. There is no minimum playback time to fill.

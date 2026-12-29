@@ -2700,7 +2700,7 @@ document.addEventListener('click',async event=>{
  if(data.storyCopy)action=async()=>{
   const entry=drafts.get(data.storyCopy);
   if(entry&&(entry.dirty||entry.pending))throw Error('Sla de wijzigingen eerst op en open de clip opnieuw.');
-  await post('/api/clips/'+data.storyCopy+'/story-copy',{revision:Number(data.revision)});
+  await post('/api/clips/'+data.storyCopy+'/story-copy',{revision:Number(data.revision),...(data.splitScreen?{splitScreen:true}:{})});
   location.hash='queue';
  };
  if(data.recut)action=async()=>{

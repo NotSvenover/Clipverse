@@ -1396,6 +1396,19 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
      event(job,'Verhaalmontage',clip.storyEdit.reason+(clip.storyEdit.extra?' Extra bronbeeld gebruikt.':''));
     }
     checkSpokenNames(clip,source,job,spoken);
+    if(!options.fastLive&&!job.sensitive&&!job.privacyReview&&!sourceIssue(source)){
+     try{
+      const split=await require('./lib/stream-panels').propose(clip,source,signal);
+      if(split){
+       clip=split;
+       event(job,'Beeldindeling','Facecam en spelbeeld gescheiden met ondertiteling op de grens.');
+      }
+     }catch(error){
+      signal.throwIfAborted();
+      if(error.code==='CLIPVERSE_STORAGE')throw error;
+      clip.warnings.push('Afmetingen van het spelbeeld onzeker. Breedbeeld behouden.');
+     }
+    }
     if(!source.temporary&&!source.privacyReview&&!job.sensitive&&!job.privacyReview&&
        !clip.sensitive&&!clip.privacyReview&&!options.fastLive&&!options.reducedMotion&&
        await require('./lib/automatic-reaction').apply(clip,source,signal))
@@ -2733,7 +2746,8 @@ app.post('/api/clips/:id/rename',(req,res)=>{
 app.post('/api/clips/:id/story-copy',(req,res)=>{
  const original=get(req.params.id,'clip');
  if(!original||original.trashedAt)return res.sendStatus(404);
- if(original.revision!==req.body?.revision||original.storyEdit||original.analysisPending)
+ const reframe=original.storyEdit?.chapter==='sequence'&&req.body?.splitScreen===true;
+ if(original.revision!==req.body?.revision||original.storyEdit&&!reframe||original.analysisPending)
   return res.status(409).json({error:'De clip is gewijzigd of nog bezig. Open hem opnieuw.'});
  const source=get(original.sourceId,'source');
  if(!source||source.trashedAt||!source.file||!fs.existsSync(source.file))return res.status(404).json({error:'De bron ontbreekt.'});
@@ -2741,6 +2755,36 @@ app.post('/api/clips/:id/story-copy',(req,res)=>{
  const existing=clips.find(c=>c.storyEdit&&c.recutOf===original.id&&c.parentRevision===original.revision&&!c.trashedAt);
  if(existing)return res.status(409).json({error:'De verhaalversie staat al in Mijn clips.'});
  const analysis=get(original.analysisJobId||'','job');
+ if(reframe){
+  const panels=require('./lib/stream-panels');
+  if(!panels.eligible(original,source)||sourceIssue(source)||analysis?.sensitive||analysis?.privacyReview||
+     !analysis||analysis.status!=='done'||!original.export||original.export.revision!==original.revision)
+   return res.status(422).json({error:'Controleer eerst de bron en de opgeslagen montage.'});
+  if(all('job').some(j=>j.panelParent===original.id&&['running','queued','paused'].includes(j.status)))
+   return res.status(409).json({error:'De beeldcontrole loopt al.'});
+  const id=crypto.randomUUID();
+  const job=newJob({type:'export',sourceId:source.id,clipIds:[],panelParent:original.id});
+  schedule(job,async signal=>{
+   job.status='running';job.started=new Date().toISOString();
+   event(job,'Beeldindeling','Facecam en spelbeeld controleren.');
+   const prepared=await panels.propose(original,source,signal);
+   signal.throwIfAborted();
+   if(!prepared)throw Error('Geen stabiele scheiding gevonden. De bestaande montage blijft staan.');
+   const current=get(original.id,'clip'),fresh=get(source.id,'source');
+   if(!require('node:util').isDeepStrictEqual(current,original)||!require('node:util').isDeepStrictEqual(fresh,source)||
+      !panels.eligible(current,fresh)||sourceIssue(fresh)||
+      all('clip').some(c=>!c.trashedAt&&c.storyEdit&&c.recutOf===original.id&&c.parentRevision===original.revision))
+    throw Error('De bron of clip is veranderd. Open de montage opnieuw.');
+   const copy=require('./lib/story-edit').copyOf(prepared,original,id);
+   copy.title=original.title.slice(0,95)+' · Facecam';
+   save('clip',copy);
+   job.clipIds=[id];
+   event(job,'Verhaalmontage',copy.storyEdit.reason);
+   const ok=await exportClip(copy,source,signal);
+   job.status=ok?'done':'cancelled';event(job,ok?'Gereed':'Geannuleerd',ok?'Facecamversie in Mijn clips.':'De montage is gewijzigd.',100);
+  });
+  return res.status(202).json({id,jobId:job.id});
+ }
  const spoken=source.transcript?.length?source.transcript:localLines(source);
  const neighbours=clips.filter(c=>c.id!==original.id&&!c.recutOf&&c.sourceId===source.id&&c.analysisJobId===original.analysisJobId);
  const story=storyVersion({...original,protected:false,export:undefined,preview:undefined},source,analysis,spoken,undefined,neighbours);

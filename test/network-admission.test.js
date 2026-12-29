@@ -63,6 +63,34 @@ test('YouTube preflight and live probes recognize upcoming broadcasts without hi
  assert.equal((await probe('https://youtube.com/@fixture','Channel is offline')).meta.liveStatus,'offline');
 });
 
+test('YouTube split HLS uses one public master, both rates and the existing resolution budget',async()=>{
+ const watch='https://www.youtube.com/watch?v=abcdefghijk';
+ const item=(id,fields)=>({format_id:id,protocol:'m3u8_native',manifest_url:'private-master',
+  url:'https://fixture.googlevideo.com/private-'+id,has_drm:false,...fields});
+ const video=item('312',{height:1080,vcodec:'avc1.64002A',acodec:'none',tbr:7172});
+ const audio=item('234',{vcodec:'none'});
+ const small=item('311',{height:720,vcodec:'avc1.4D4020',acodec:'none',tbr:4370});
+ const pair=[video,small,audio,item('233',{vcodec:'none'})];
+ const probe=(formats,url=watch,gamingMode=false)=>{
+  const h=harness();
+  h.network.configure(()=>({channels:3,gamingMode,networkMbps:25}));
+  return ingest(h,{extractor:async()=>JSON.stringify({is_live:true,formats})}).inspect(url,undefined,true);
+ };
+ const {raw,meta}=await probe(pair);
+ assert.equal(raw.url,video.url);assert.equal(raw.splitAudioUrl,audio.url);
+ assert.equal(raw.tbr,7300);assert.equal(meta.height,1080);
+ assert.doesNotMatch(JSON.stringify(meta),/private-|googlevideo/);
+ assert.equal((await probe(pair,watch,true)).meta.height,720);
+ const muxed=item('muxed',{height:720,vcodec:'h264',acodec:'aac'});
+ assert.equal((await probe([...pair,muxed])).raw.splitAudioUrl,undefined);
+ assert.equal((await probe([muxed],'https://twitch.tv/fixture')).raw.url,muxed.url);
+ await assert.rejects(probe(pair,'https://twitch.tv/fixture'),/HLS/);
+ for(const change of [{has_drm:true},{manifest_url:'other'},{manifest_url:null},{url:'file:///audio'},
+  {url:'https://other.invalid/private'},{acodec:'none'},{format_id:'unknown'},{protocol:'https'}]){
+  await assert.rejects(probe([video,{...audio,...change}]),/HLS/);
+ }
+});
+
 test('live first, stalled metadata gives way, an older ticket makes progress under a live backlog',async()=>{
  const h=harness(),n=h.network,order=[];
  const submit=(id,bg=false)=>n.runProbe(undefined,()=>order.push(id),{background:bg});

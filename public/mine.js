@@ -42,7 +42,7 @@
    const row=rows.get(job.sourceId);
    if(!row)continue;
    if(['running','queued','paused'].includes(job.status))row.busy=true;
-   if(job.prepareOnly||job.extraStories||!['url','analyze'].includes(job.type))continue;
+   if(job.prepareOnly||job.extraStories||job.callback||!['url','analyze'].includes(job.type))continue;
    const s=row.source,total=s.media.duration;
    if(s.radar?(s.radar.version!==job.archiveVersion||!job.radarAudit||!job.analysisSource||job.type!=='analyze'):job.archiveVersion)continue;
    if(job.analysisSource&&s.sha256&&job.analysisSource!==s.id+':'+s.sha256)continue;

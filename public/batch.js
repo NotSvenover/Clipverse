@@ -298,7 +298,7 @@
  function archiveKey(){
   const radar=state.radar;
   return [radar?.active,radar?.stopped,radar?.results?.map(r=>[r.vod,r.jobs?.length,r.error,r.total]),
-   state.jobs.filter(j=>j.archiveVersion||j.extraStories).map(j=>[j.id,j.status]),
+   state.jobs.filter(j=>j.archiveVersion||j.extraStories||j.callback).map(j=>[j.id,j.status]),
    state.sources.filter(s=>s.radar).map(s=>[s.id,s.missing,s.trashedAt])];
  }
  function showGaps(monitorId){

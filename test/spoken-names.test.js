@@ -12,6 +12,17 @@ function cue(text){
  return {text,words,start:1,end:words.at(-1).end,language:'en',timing:'aligned'};
 }
 const lines=(text,source=group,rows=context)=>correct([cue(text)],rows,source)[0].text;
+test('a short restart is scoped to the repeated line and leaves the source clock intact',()=>{
+ const text="I one more, I'm not addicted, I swear.";
+ const src={id:'a',creator:'Jynxzi',platform:'Twitch'};
+ const clips=[cue('One more.'),cue(text),cue('One more.')];
+ clips[1].words[0].end=1.12;
+ const corrected=correct(clips,[],src);
+ assert.equal(corrected[1].words[0].text,'Aight,');
+ assert.equal(corrected[1].words[0].end,1.12);
+ assert.equal(correct(clips.slice(1),[],src)[0].text,text);
+ assert.equal(clips[1].text,text);
+});
 
 test('direct address needs distinct chat evidence and no competing Chad in the same broadcast',()=>{
  const text="Chad, I'm gonna be honest, I stole that from a movie.";

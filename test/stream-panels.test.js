@@ -58,6 +58,25 @@ test('browser advice never exposes desktop and keeps the optional setup aligned'
  assert.equal(requiresView(view),false);
  assert.equal(requiresView(clip),false);
 });
+test('a callback spanning sources requires a visible webcam on all four attempts',async()=>{
+ const api=require('../lib/stream-panels');
+ const parts=[12,195,374,516].map(start=>({start,end:start+3}));
+ const pieces=[0,180,360].map((origin,i)=>({source:{file:'window'+i,radar:{origin:origin+100}},
+  start:0,end:180}));
+ const data={callback:{from:100},pieces,pick:{segments:parts,kind:'last-try'}};
+ const seeks=[];
+ assert.equal(await api.beforeJoin(data,null,async args=>{
+  seeks.push([args[3],+args[1]]);return browser();
+ }),true);
+ assert.deepEqual(seeks,[['window0',12],['window1',15],['window2',14],['window2',156]]);
+ assert.equal(await api.beforeJoin(data,null,async args=>browser(+args[1]===156?'right':'left')),false);
+ const assembled={...source,radar:undefined,callback:{version:1},media:{...source.media,duration:540}};
+ const attempt=game('last-try',{segments:parts,end:519});
+ const edited=await propose(attempt,assembled,null,async()=>browser());
+ assert.equal(edited.storyEdit.visual,'webcam');
+ assert.equal(requiresView(attempt),true);
+ assert.equal(eligible(game('quiz-admission'),assembled),false);
+});
 test('unknown or changed corner, private source or missing quiz panel cannot fall back to desktop',async()=>{
  for(const kind of ['chat-advice','quiz-admission']){
   const c=game(kind);

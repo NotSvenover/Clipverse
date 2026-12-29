@@ -457,6 +457,9 @@ const analysisClock=require('./lib/analysis-clock');
 const reveals=require('./lib/reveal-stories');
 const vodContext=require('./lib/vod-context');
 const archiveStories=require('./lib/saved-archive-stories');
+const callbacks=require('./lib/callback-job').service({get,all,save,read:savedStories,DATA,newJob,event,schedule,enqueue,
+ render:renderHighlights,check:n=>disk.check(n),recover:recoverAnalysis,thumbnail:sourceThumbnail,
+ assemble:require('./lib/callback-media').assemble,beforeJoin:require('./lib/stream-panels').beforeJoin});
 // Read the saved, complete transcript of the original analysis. Never
 // silently substitute an incomplete retry, relinked file or retained piece.
 function savedStories(source,origin){
@@ -1412,7 +1415,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
       const split=portrait||await require('./lib/stream-panels').propose(clip,source,signal);
       if(split){
        clip=split;
-       event(job,'Beeldindeling',clip.storyEdit.visual==='webcam'?'Browsertip met alleen de webcam.':
+       event(job,'Beeldindeling',clip.storyEdit.visual==='webcam'?'Alleen de webcam in beeld.':
         portrait?'Spreker uitgelicht tijdens het antwoord aan de chat.':
         'Facecam en spelbeeld gescheiden met ondertiteling op de grens.');
       }
@@ -1748,7 +1751,7 @@ const radar=require('./lib/radar');
 let scanning=false,scanController;
 const radarState={results:[],active:false};
 require('./lib/archive-service').register(app,{get,save,all,DATA,ingest,radar,disk,schedule,analyze,optionsFor,newJob,controllers,
- storyPasses:()=>db.prepare(`SELECT body FROM records WHERE kind='job' AND instr(body,'"extraStories"')>0`).all().map(row=>JSON.parse(row.body)),
+ storyPasses:()=>db.prepare(`SELECT body FROM records WHERE kind='job' AND (instr(body,'"extraStories"')>0 OR instr(body,'"callback"')>0)`).all().map(row=>JSON.parse(row.body)),
  sourceThumbnail,radarState,network:resources.network,enqueue,localLines,
  begin(){scanning=true;scanController=new AbortController();return scanController.signal},
  stop(){scanController?.abort()},
@@ -1946,6 +1949,12 @@ function schedule(job,work,queued=true){
   try{
    if(controller.signal.aborted)return;
    await work(controller.signal);
+   if(!queued&&job.status==='done'&&(job.archiveVersion||job.extraStories)&&!controller.signal.aborted){
+    // This is a separate, optional local montage. It never invalidates
+    // finished archive coverage or retries a failed network import.
+    try{callbacks.onComplete(get(job.sourceId,'source'))}
+    catch{console.warn('Controle op terugkerende momenten overgeslagen. De vensters blijven bewaard.')}
+   }
    // Automatic analysis jobs enqueue their own work. Do not recurse into
    // the queue from a worker, or turn a storage failure into a failed export.
    if(!queued&&job.status==='done'&&['url','analyze'].includes(job.type)&&!job.prepareOnly&&!job.extraStories&&
@@ -3328,6 +3337,7 @@ async function recoverState(updating){
  }
  for(const job of all('job')){
   if(!['queued','running'].includes(job.status))continue;
+  if(job.callback&&job.type==='analyze'){callbacks.start(job);continue;}
   const source=get(job.sourceId,'source');
   if(source?.temporary&&!fs.existsSync(source.file)){
    const archive=path.join(DATA,'uploads',source.id+'.mp4');

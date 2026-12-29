@@ -31,6 +31,16 @@ function live(){
   advance:ms=>{now+=ms;clock?.()},...window.liveChannels};
 }
 
+test('a scheduled manual session is labelled as planned without claiming footage or a full queue',async()=>{
+ const x=live();
+ x.monitor.status='upcoming';delete x.monitor.capturedSeconds;
+ Object.assign(x.summary,{channels:[],names:[],recording:0,manual:[{name:'YouTube',monitorId:'m',state:'upcoming',manual:true}]});
+ await x.refresh();
+ assert.match(x.text(),/Gepland.*wacht tot de uitzending begint/);
+ assert.doesNotMatch(x.text(),/Neemt op|Opnieuw verbinden|opnameplek|Offline/);
+ assert.equal(x.el('liveCount52').textContent,'1 gevolgd · 0 in opname');
+});
+
 test('live claims need recent advancing footage and cannot count shared monitors twice',async()=>{
  const x=live();
  x.summary.names.push('alias');

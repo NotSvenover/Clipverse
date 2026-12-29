@@ -24,7 +24,7 @@ function showNetworkBudget(net){
 }
 
 const statuses={queued:'Wachtrij',running:'Bezig',done:'Gereed',failed:'Mislukt',cancelled:'Geannuleerd',offline:'Offline',connecting:'Verbinden',reconnecting:'Opnieuw verbinden',live:'Live',stopping:'Stoppen',stopped:'Gestopt',paused:'Opslagpauze',waiting:'Wacht op monitorslot',interrupted:'Onderbroken',replay:'Replay',video:'Video',upcoming:'Gepland',processing:'Replay in verwerking'};
-const active=value=>['queued','running','connecting','reconnecting','live','offline','paused','waiting','stopping'].includes(value);
+const active=value=>['queued','running','connecting','reconnecting','live','offline','upcoming','paused','waiting','stopping'].includes(value);
 const source=id=>state.sources.find(item=>item.id===id);
 const durationOf=clip=>clip.segments?.reduce((sum,p)=>sum+p.end-p.start,0)??(clip.end-clip.start);
 const clipUrl=(clip,asset)=>'/api/clips/'+clip.id+'/'+asset+(['thumbnail','download'].includes(asset)&&clip.export?'?v='+clip.export.revision:'');

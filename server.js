@@ -2242,7 +2242,7 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
   monitorStatus(monitor,value,detail);
   // An idle watcher keeps polling through the shared probe gate, but it
   // must not hold the last recording slot until somebody manually stops it.
-  if(!monitor.groupRun&&!active.aborted&&['offline','waiting','reconnecting'].includes(value))restoreWatchlist();
+  if(!monitor.groupRun&&!active.aborted&&['offline','upcoming','waiting','reconnecting'].includes(value))restoreWatchlist();
  };
  // A second interruption can arrive before the first local scan finishes.
  // Bound retained sessions independently of the single recording slot.
@@ -2285,7 +2285,9 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
      if(['video','replay','processing'].includes(meta.liveStatus)&&monitor.kind!=='channel'){
       status('done','De uitzending is afgelopen of de link verwijst naar een opname.');return;
      }
-     status('offline','Wachten tot de uitzending live gaat.');retry=12000;failures=0;
+     retry=12000;failures=0;
+     if(meta.liveStatus==='upcoming')status('upcoming','De uitzending is gepland. Clipverse controleert over '+retry/1000+' seconden opnieuw.');
+     else status('offline','Wachten tot de uitzending live gaat.');
     }else{
      acquired=meta.platform+':'+(meta.broadcastId||meta.originalUrl);
      if(broadcasts.has(acquired)){
@@ -2492,7 +2494,7 @@ function availableMonitorSlots(){
  // waiting row can describe an older request superseded by a new launch.
  let slots=settings.channels-monitors.size;
  for(const m of activeLiveRecords.values()){
-  if(monitors.has(m.id)&&['offline','waiting','reconnecting'].includes(m.status))slots++;
+  if(monitors.has(m.id)&&['offline','upcoming','waiting','reconnecting'].includes(m.status))slots++;
  }
  return slots;
 }

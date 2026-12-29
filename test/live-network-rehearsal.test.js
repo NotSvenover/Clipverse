@@ -68,7 +68,7 @@ function fixture(t){
  const disk={writable:()=>machine.disk,check(n=0){if(machine.disk<=n)throw Object.assign(Error('quota'),{code:'CLIPVERSE_STORAGE'})}};
  network.configure(()=>settings,disk.writable,()=>machine.ram,()=>machine.cpu);
  const states=new Map(),rates=new Map(),calls=[],starts=[],feeds=new Map(),routes={};
- const reader={Date:c.Wall,network,recognize,resolveLink:async u=>recognize(u),
+ const reader={Date:c.Wall,network,recognize,videoKey:require('../lib/ingest').videoKey,resolveLink:async u=>recognize(u),
   sourceFailure:require('../lib/transfer-meter').sourceFailure,process:{execPath:'node'},ffmpeg:'mock',
   async extractor(args,{signal}){
    const name=args.at(-1).split('/').pop();
@@ -76,6 +76,7 @@ function fixture(t){
    await c.sleep(machine.latency,undefined,{signal});
    if(!machine.online||states.get(name)==='outage')throw Error('Network unreachable');
    const id=states.get(name);
+   if(id instanceof Error)throw id;
    if(!id)throw Error('Channel is offline');
    return JSON.stringify({is_live:true,id,title:name,channel_id:name,
     formats:[{protocol:'m3u8',url:'https://fixture.invalid/private-sentinel',height:720,tbr:rates.get(name)||4000}]});
@@ -186,6 +187,52 @@ function fixture(t){
  return {DATA,rolling,scratch,settings,machine,c,live,feeds,starts,states,rates,network,calls,
   post,manual,stop,sweep,window,all,save,get,env,store,cold};
 }
+
+test('scheduled YouTube session releases its slot, checks again after 12 s and starts once',async t=>{
+ const f=fixture(t),{c,manual,get,states,calls,network,live}=f;
+ await f.cold();
+ const key='watch?v=abcdefghijk';
+ states.set(key,Error('ERROR: [youtube] abcdefghijk: This live event will begin in a few moments.'));
+ const {id}=manual('',{url:'https://youtube.com/live/abcdefghijk'});
+ const monitor=()=>get(id,'monitor');
+ await c.advance(100);
+ assert.equal(monitor().status,'upcoming');
+ assert.equal(monitor().meta.liveStatus,'upcoming');
+ assert.match(monitor().detail,/gepland.*12 seconden/);
+ assert.equal(monitorResume.restore(monitor(),null,'previous'),'interrupted');
+ assert.equal(network.snapshot().failedProbes,0);
+ assert.equal(network.snapshot().captures,0);
+ assert.equal(f.env.availableMonitorSlots(),1);
+ assert.equal(live.summary().manual[0].state,'upcoming');
+ await c.advance(11999);
+ assert.equal(calls.length,1);
+ states.set(key,'abcdefghijk');
+ await c.advance(101);
+ assert.deepEqual(calls.map(call=>call.at),[0,12100]);
+ assert.equal(monitor().status,'live');
+ assert.equal(network.snapshot().captures,1);
+ assert.equal(f.starts.length,1);
+});
+
+test('YouTube outage, scheduling, offline and access denial retain different retry behavior',async t=>{
+ const f=fixture(t),{c,manual,get,states,calls}=f;
+ await f.cold();
+ const key='watch?v=abcdefghijk';
+ states.set(key,'outage');
+ const {id}=manual('',{url:'https://www.youtube.com/'+key});
+ const status=()=>get(id,'monitor').status;
+ await c.advance(100);assert.equal(status(),'reconnecting');
+ states.set(key,Error('This live event is scheduled for tomorrow.'));
+ await c.advance(3100);assert.equal(status(),'upcoming');
+ states.set(key,'outage');
+ await c.advance(12100);assert.equal(status(),'reconnecting');
+ states.delete(key);
+ await c.advance(3100);assert.equal(status(),'offline');
+ states.set(key,Error('Sign in to view this private event.'));
+ await c.advance(12100);assert.equal(status(),'failed');
+ await c.advance(60000);
+ assert.deepEqual(calls.map(call=>call.at),[0,3100,15200,18300,30400]);
+});
 
 test('cold start with no internet lets a queued finite request use a slot after its neighbour goes offline',async t=>{
  const f=fixture(t),{c,save,get,states,machine,network,calls}=f;

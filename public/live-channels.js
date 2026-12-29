@@ -15,7 +15,7 @@
    if(gaps.sourceSeconds>0)details.push('Sprong in de brontijd van '+durationLabel(gaps.sourceSeconds));
    if((gaps.sourceSeconds||0)<gaps.seconds)details.push('Beeldverlies bij opnieuw verbinden onbekend');
   }
-  if(state==='offline')return details;
+  if(state==='offline'||state==='upcoming')return details;
   const lag=Number.isFinite(captured)&&Number.isFinite(m.analyzedSeconds)?captured-m.analyzedSeconds:c.lag??m.analysisLagSeconds;
   if(state==='live'&&Number.isFinite(lag))details.push('Analyse '+Math.max(0,Math.round(lag))+' s achter');
   const backlog=Math.round(m.deferredSeconds??c.backlog??0);
@@ -32,7 +32,7 @@
  }
  const field=el('liveUrl'),duration=el('minutes'),custom=el('customMinutes'),note=el('channelNote5');
  const endpoint='/api/live-five',draft='clipverse.live.draft';
- const words={offline:'Offline',waiting:'Wacht op opnameplek · limiet bereikt',connecting:'Verbinden',live:'Neemt op',error:'Controle mislukt · probeert opnieuw',reconnecting:'Opnieuw verbinden',paused:'Gepauzeerd',stopping:'Stopt',failed:'Opname mislukt',checking:'Controleren'};
+ const words={offline:'Offline',upcoming:'Gepland · wacht tot de uitzending begint',waiting:'Wacht op opnameplek · limiet bereikt',connecting:'Verbinden',live:'Neemt op',error:'Controle mislukt · probeert opnieuw',reconnecting:'Opnieuw verbinden',paused:'Gepauzeerd',stopping:'Stopt',failed:'Opname mislukt',checking:'Controleren'};
  let group,version=0,submitting=false,previousOptions=null,displayedRun=null,displayedUntil=0,reviewTiming=false;
  let reading,lastGood=null,failures=0,retryAt=0,ageTimer,recoveredUntil=0;
  const observed=new Map();

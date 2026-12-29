@@ -37,6 +37,32 @@ function ingest({network,log},extra={}){
  return box;
 }
 
+test('YouTube preflight and live probes recognize upcoming broadcasts without hiding failures',async()=>{
+ const watch='https://www.youtube.com/watch?v=abcdefghijk';
+ const live='https://youtube.com/live/abcdefghijk';
+ const probe=(url,result,liveFormat=true)=>ingest(harness(),{extractor:async()=>{
+  if(typeof result==='string')throw Error('ERROR: [youtube] abcdefghijk: '+result);
+  return JSON.stringify(result);
+ }}).inspect(url,undefined,liveFormat);
+ for(const url of [watch,live])for(const mode of [true,false]){
+  const {meta}=await probe(url,'This live event will begin in a few moments.',mode);
+  assert.equal(meta.liveStatus,'upcoming');assert.equal(meta.url,watch);assert.equal(meta.title,watch);
+  assert.equal((await probe(url,{live_status:'is_upcoming'},mode)).meta.liveStatus,'upcoming');
+ }
+ for(const [text,code] of [['HTTP Error 429','CLIPVERSE_RATE'],['Connection timed out','CLIPVERSE_TIMEOUT'],
+  ['This live event will begin soon. Sign in to watch.','CLIPVERSE_ACCESS'],['Network unreachable','CLIPVERSE_NETWORK']]){
+  await assert.rejects(probe(watch,text),{code});
+ }
+ for(const url of [watch,live]){
+  await assert.rejects(probe(url,'Scheduled maintenance'),/maintenance/);
+  assert.equal((await probe(url,'The stream is currently offline.')).meta.liveStatus,'offline');
+ }
+ await assert.rejects(probe(watch,'Video unavailable'),/unavailable/);
+ await assert.rejects(probe(watch,{is_live:true,formats:[]}),/HLS/);
+ assert.equal((await probe(watch,{live_status:'was_live'})).meta.liveStatus,'replay');
+ assert.equal((await probe('https://youtube.com/@fixture','Channel is offline')).meta.liveStatus,'offline');
+});
+
 test('live first, stalled metadata gives way, an older ticket makes progress under a live backlog',async()=>{
  const h=harness(),n=h.network,order=[];
  const submit=(id,bg=false)=>n.runProbe(undefined,()=>order.push(id),{background:bg});

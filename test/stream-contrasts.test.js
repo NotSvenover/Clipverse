@@ -65,6 +65,24 @@ test('two readings, a matching numerical correction and a chat cue form one stor
  }
  const locked=label();locked[2].manual=true;assert.equal(run(locked).length,0);
 });
+test('a complete correction lands before a delayed progress recap but keeps a real reply',()=>{
+ function tail(text,delay){
+  const q=label().slice(0,8);
+  q[7].start+=delay;q[7].end+=delay;q[7].text=text;
+  const tokens=text.split(' '),step=1.8/tokens.length;
+  q[7].words=tokens.map((text,j)=>({text,start:q[7].start+step*j,end:q[7].start+step*(j+1)}));
+  return q;
+ }
+ const r=tail("I'm two wins away from 460.",.8);
+ const [cut]=run(r);
+ assert.equal(cut.captions.at(-1).text,r[6].text);
+ assert.equal(cut.end,r[6].end+.3);
+ assert.equal(cut.segments.at(-1).end,cut.end);
+ for(const [text,delay] of [["I'm two wins away from 460.",0],["We were two wins away from 460 but now we're done.",.8],["No, they gave us 460.",.8]]){
+  const q=tail(text,delay);
+  assert.equal(run(q)[0].captions.at(-1).text,text);
+ }
+});
 test('stream spelling needs corroboration. Keep provenance, word times and protected edits',()=>{
  const transcript=rows("What's the title, High Vise?",'Hi Vice, really?','Can I reach 320 low in chess?','I would D rank 100 Elo?');
  const input=structuredClone(transcript);

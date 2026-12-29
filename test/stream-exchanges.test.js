@@ -85,8 +85,13 @@ test('require context in played audio even with matching evidence, and recover a
  assert.deepEqual(checkMate([setup,...isolated.with(6,cue(50,'You missed mate in three this game.'))]),[]);
  assert.deepEqual(checkMate([setup,...isolated.with(6,cue(50,'You missed two checkmates this game.'))]),[]);
  for(const before of [cue(8,'I just won!'),cue(8,'I just won the football match.'),cue(4,setup.text),
+  cue(8,'I won a chess game last week.'),cue(8,'I usually win at chess.'),cue(8,'I hope I win this chess game.'),
+  cue(8,'I won this chess game last year.'),cue(8,'We would have won this chess game.'),cue(8,'I wish I had won this chess game.'),
+  cue(8,'I just got this chess game.'),cue(8,'I just won at chess?'),cue(8,'“I just won that chess game?”'),
   cue(6.7,setup.text,3.1),{...setup,private:true},{...setup,chapterEnd:true}])
   assert.deepEqual(checkMate([before,...isolated]),[],before.text);
+ for(const intro of ['We won this chess match.','I lost this chess game.','He just won at chess.'])
+  assert.equal(checkMate([cue(8,intro),...isolated])[0]?.captions[0]?.text,intro);
 });
 test('never claim a reversal across a change of topic, different mistake or later retraction',()=>{
  rejectLines(denial,[[3,'You missed a goal.'],[5,'Just kidding.'],[6,'You missed a few shots.'],

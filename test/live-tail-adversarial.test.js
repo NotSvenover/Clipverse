@@ -29,6 +29,7 @@ function fixture(t){
  const drop=(kind,id)=>db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind,id);
  const context=vm.createContext({DATA,db,get,save,all,drop,rolling,crypto,path,fs,fsp:fs.promises,
   analysisClock:require('../lib/analysis-clock'),
+  require:key=>{assert.equal(key,'./lib/live-context');return require('../lib/live-context')},
   liveRecovery,retention,monitorResume,AbortController,AbortSignal,activeAnalysis:new Map(),
   controllers:new Map(),monitors:new Map(),liveAudience:new Map(),broadcasts:new Map(),
   liveFive:{exclude(){}},app:{post(_,handler){context.stop=handler}},

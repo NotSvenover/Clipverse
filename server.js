@@ -808,8 +808,10 @@ async function analyze(job,source,options,signal){
      const sourceTrace=require('./lib/selection-trace').tracker(job);
      for(let i=0;i<pool.length;i++)pool[i]=trace.propose(pool[i]);
      let used=[];
+     const {screenMoments,screenFrom}=require('./lib/live-context');
+     const screenStart=screenFrom(options,source,startLimit);
      const inWindow=p=>{
-      if(!(p.peak>=Math.max(startLimit,offset?margin:0)&&p.peak<Math.min(endLimit,offset+length<source.media.duration?length-margin:length)))return trace.reject(p,'outside_window');
+      if(!(p.peak>=Math.max(p.screenReaction?screenStart:startLimit,offset?margin:0)&&p.peak<Math.min(endLimit,offset+length<source.media.duration?length-margin:length)))return trace.reject(p,'outside_window');
       if(!(p.score>=options.threshold))return trace.reject(p,'below_threshold');
       if(conflict(job,shifted(p)))return trace.reject(p,'interruption');
       return true;
@@ -891,6 +893,23 @@ async function analyze(job,source,options,signal){
        }
       }
      }
+     if(source.liveWindow){
+      const reactions=screenMoments(options,source,job,{
+       segments,samples,visuals,levels,duration:length,from:startLimit,until:endLimit,
+       openEnd:!source.liveWindow.final,proposals:picked,
+       breaks:(job.breaks||[]).map(b=>({...b,start:b.start-offset,end:b.end-offset}))
+      }).map(p=>trace.propose(p)).filter(inWindow);
+      for(const p of reactions){
+       if(used.some(([b,e])=>p.start<e&&p.end>b)){trace.reject(p,'already_used');continue}
+       if(offset){
+        p.screenReaction.anchor+=offset;
+        p.screenReaction.response+=offset;
+       }
+       pool.push(p);
+      }
+      const total=pool.filter(p=>p.screenReaction).length;
+      if(total)event(job,'Schermreacties',total+' keer een aanleiding en een reactie van de streamer herkend.');
+     }
      if(options.fastLive&&model)for(const p of pool){
       p.learningAdjustment=model(durationOf(p),!!p.components?.laughter,segments,p.start);
       p.score+=p.learningAdjustment;
@@ -905,14 +924,17 @@ async function analyze(job,source,options,signal){
        if(hint)proposal.portraitHint=hint;
       }
      }
-     if(options.fastLive&&source.liveWindow){
+     if(source.liveWindow&&(options.fastLive||candidates.some(p=>p.screenReaction))){
       if(source.temporary&&!long){
        source.reviewHints=liveReview.candidates({lines:usable,transcript:segments,
-        visual:options.storyMix?require('./lib/interest').visualTurns(visuals,levels,usable,source.signals?.audience,frames.data):[],hits:laughs||[],picks:[...candidates,...reactionsFound,...picked],
-        from:startLimit,duration:length,breaks:job.breaks});
+        visual:options.fastLive&&options.storyMix?require('./lib/interest').visualTurns(visuals,levels,usable,source.signals?.audience,frames.data):[],
+        hits:options.fastLive?laughs||[]:[],picks:options.fastLive?[...candidates,...reactionsFound,...picked]:candidates.filter(p=>p.screenReaction),
+        from:startLimit,screenFrom:screenStart,duration:length,breaks:job.breaks});
       }
+     }
+     if(options.fastLive&&source.liveWindow){
       const {contextualize}=require('./lib/live-context');
-      const scoped=candidates.filter(c=>c.peak>=startLimit+offset).map(c=>c.interest||c.narrative?c:contextualize(c,usable.map(shifted),levels,visuals)).filter(Boolean);
+      const scoped=candidates.filter(c=>c.peak>=(c.screenReaction?screenStart:startLimit)+offset).map(c=>c.interest||c.narrative||c.screenReaction?c:contextualize(c,usable.map(shifted),levels,visuals)).filter(Boolean);
       event(job,'Contextcontrole',scoped.filter(c=>c.contextAdded).length+' keer de aanleiding teruggehaald. '+(candidates.length-scoped.length)+' onduidelijke of oudere momenten overgeslagen.');
       candidates.splice(0,candidates.length,...sourceTrace.retain(candidates,scoped,'missing_context'));
      }
@@ -1328,7 +1350,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     clip.titleStyle='vault';
     clip.titlePlacement='overlay';
     Object.assign(clip,require('./lib/short-video').screenLayout(clip,source.media));
-    if(clip.hostCamera){
+    if(clip.hostCamera&&!clip.screenReaction){
      try{
       const duration=clip.end-clip.start;
       const {data}=await media.run(['-ss',String(clip.start),'-t',String(duration),'-i',source.file,
@@ -1347,7 +1369,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     color:'FFFFFF',accent:'FFDE38',emphasis:true,wordsPerGroup:5,captionSize:options.style==='minimal'?50:62,
     reducedMotion:options.reducedMotion});
    }
-   if(live&&options.fastLive){
+   if(live&&(options.fastLive||clip.screenReaction)){
     if(candidate.fastTitle){
      Object.assign(clip,{hook:candidate.fastTitle,title:candidate.fastTitle,hookAccent:candidate.hookAccent});
      if(candidate.dialogueContrast&&source.media.width/source.media.height>1.45){
@@ -1361,7 +1383,20 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
       reason:privacyReview.message,quoteStatus:'check',quote:'',rank:0});
     }
     if(clip.sensitive||clip.unresolved){trace.reject(candidate,clip.sensitive?'sensitive':'unresolved');continue;}
-    Object.assign(clip,{fastLive:true,...require('./lib/short-captions').claughCaptions,review:'pending'});
+    Object.assign(clip,{fastLive:options.fastLive,...require('./lib/short-captions').claughCaptions,review:'pending'});
+    if(clip.screenReaction){
+     let frames;
+     try{
+      const duration=clip.end-clip.start;
+      ({data:frames}=await media.run(['-ss',String(clip.start),'-t',String(duration),'-i',source.file,
+       '-vf','fps=3,scale=384:216','-frames:v','540','-pix_fmt','gray','-f','rawvideo','-an','pipe:1'],undefined,46*1024*1024,undefined,signal));
+     }catch(error){
+      signal.throwIfAborted();
+      if(error.code==='CLIPVERSE_STORAGE')throw error;
+     }
+     applyScreenLayout(clip,source.media,frames?.length?{fps:3,data:frames}:undefined);
+     event(job,'Beeldindeling',clip.frameLayers?'Camera en scherm in aparte lagen.':'Controleer de schermuitsnede in de editor.');
+    }
     if(clip.narrative?.preserveScreen)Object.assign(clip,require('./lib/short-video').screenLayout(clip,source.media));
    }
    if(clip.narrative?.report&&candidate.replyEvidence?.length<=90)clip.title=candidate.replyEvidence;
@@ -1642,7 +1677,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
    }
    if(applyClaugh)Object.assign(latest,{titleTint:'claugh',revision});
    latest.export={...meta,file:video,thumbnail,titleTint:clip.titleStyle==='vault'?clip.titleTint??'claugh':undefined};
-   if(latest.radar||latest.preset==='viral-streamer')latest.checkBeforeUse=!!latest.narrative?.episode||!!latest.narrative?.narrated||!!latest.narrative?.sequence||latest.sensitive||(!latest.hook&&latest.hookEnabled!==false)||latest.uncertainCamera||latest.uncertainSpeech||radar.review(meta);
+   if(latest.radar||latest.preset==='viral-streamer')latest.checkBeforeUse=!!latest.screenReaction||!!latest.narrative?.episode||!!latest.narrative?.narrated||!!latest.narrative?.sequence||latest.sensitive||(!latest.hook&&latest.hookEnabled!==false)||latest.uncertainCamera||latest.uncertainSpeech||radar.review(meta);
    if(journalFirstExport){
     save('clip',analysisRecovery.journal({...latest,export:null},stage,latest.export,latest.checkBeforeUse));
     if(!fs.lstatSync(dir).isDirectory()||[captions,thumbnail,video].some(name=>fs.existsSync(path.join(dir,name))))
@@ -1832,7 +1867,12 @@ app.post('/api/sources/:id/draft',(req,res)=>{
  if(!Number.isFinite(end)||end<1)return res.status(400).json({error:'Video is te kort voor de editor.'});
  res.status(201).json({id:createDraft(s,start,end,req.body?.fromReview).id});
 });
-function createDraft(s,start,end,fromReview,peak,suggestion,exposure){
+function applyScreenLayout(clip,media,frames){
+ Object.assign(clip,{titleMode:'off',hookEnabled:false,hook:'',checkBeforeUse:true});
+ Object.assign(clip,require('./lib/screen-reaction-layout').layout(clip,media,frames));
+ clip.warnings.push('Controleer de reactie, het getoonde scherm en het geluid voordat je deelt.');
+}
+function createDraft(s,start,end,fromReview,peak,suggestion,exposure,screenReaction){
  const clip={id:crypto.randomUUID(),sourceId:s.id,created:new Date().toISOString(),directDraft:true,...presetSettings('viral-streamer'),titleY:330,titleMode:'auto',hookEnabled:false,revision:1,start,end,
   title:s.name||'Nieuwe montage',captions:[],warnings:[],review:'pending',hook:'',score:null,explanation:'Handmatig geïmporteerd',export:null,
   preset:'context',layout:s.media.width/s.media.height<.61?'fit':'blur',safeZone:'tiktok',color:'FFFFFF',outputRatio:'9:16'};
@@ -1848,6 +1888,10 @@ function createDraft(s,start,end,fromReview,peak,suggestion,exposure){
     warnings:[reason],review:'pending',titleMode:'off',hookEnabled:false});
   }
   if(exposure)clip.privacyReview=exposure;
+  else if(screenReaction&&!suggestion){
+   clip.screenReaction=screenReaction;
+   applyScreenLayout(clip,s.media);
+  }
  }
  privacy.markPrivacy(clip,s.transcript);
  save('clip',clip);return clip;
@@ -2395,7 +2439,7 @@ async function monitorStream(monitor,signal,opening,probe=ingest.inspect){
        if(!capacity.hold&&liveLane.busy())capacity.hold='analysis';
        return capacity;
       }:undefined,
-      protectOpening:fast&&base===0,lookback:fast?39:0,recordingDeadline:clock.signal,stride,check:disk.check,bufferSeconds:()=>fast?85:settings.bufferMinutes*60,
+      protectOpening:fast&&base===0,lookback:require('./lib/live-context').lookback(monitor.options),recordingDeadline:clock.signal,stride,check:disk.check,bufferSeconds:()=>fast?85:settings.bufferMinutes*60,
       skipped(seconds){if(!detached){monitor.skippedSeconds+=seconds;save('monitor',monitor);}},
       progress(buffer,end,backlog){
       if(detached)return;

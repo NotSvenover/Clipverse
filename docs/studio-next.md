@@ -1,5 +1,12 @@
 # Clipverse Studio • operating and verification notes
 
+## Live reactions to a shared screen
+
+- Both ordinary and fast live story analysis can keep a solo screen reaction without a laugh or a reply from another speaker. A spoken setup, separate screen evidence, host movement, audio support and a connected response must coincide. Humor-only and non-live jobs do not use this route.
+- Fast mixed-story jobs use up to 75 seconds of local lookback before segment rounding. A delayed ending may finish in the next window. Earlier completed responses stay behind the cutoff. The same interruption, privacy, score and duplicate checks apply. No extra network stream is opened.
+- A new clip opens without a headline. The editor keeps the webcam and shared screen on separate editable layers when the panel can be measured. A stable portrait following a desktop can replace the desktop in the lower panel. An ambiguous switch keeps the wide view. Review potential desktop text, audio, word timing and the actual speaker before sharing. The reaction boundary does not promise complete coverage of the content being watched.
+- Recheck with `node --test --test-isolation=none test/screen-reaction*.test.js test/live-screen-review.test.js`. An isolated 150-second replay on the regular English story route produced one 55.66-second candidate and no duplicate review entry. A second overlapping detector input yielded no extra candidate. The rendered file was 1080 × 1920 at 60 fps with audio. Manual submissions and previous exports are untouched.
+
 ## Find the setup from the payoff
 
 In the automatic English story pass, landscape recordings over four minutes also get a transcript-wide search for reversals. It checks for a repeated request with a different outcome, a prediction followed by distinct reveals, a contradicted plan, a confession and reply, a challenged claim or a score correction. The order and subject must match. These are language patterns, not visual recognition or proof of viewer interest. A purely visual joke can still be missed.

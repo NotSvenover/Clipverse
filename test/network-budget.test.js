@@ -410,6 +410,7 @@ test('monitor releases the live reservation, checks available capacity and reuse
    save(key,state){assert.doesNotMatch(JSON.stringify(state),/private-sentinel/)},rolling:'rolling',fsp:{mkdtemp:async()=>''},path,crypto:require('node:crypto'),
    liveRetention:{session:()=>({close(){}})},retention:{target:150},
    liveRecovery:require('../lib/live-recovery'),liveLane:{busy:()=>scenario==='fresh'},
+   require:key=>{assert.equal(key,'./lib/live-context');return require('../lib/live-context')},
    ingest:{
     inspect:async()=>{probes++;return {meta,raw:{tbr:6000}}},
     async capture(raw,dir,signal,seconds,fn,size,step,controls){

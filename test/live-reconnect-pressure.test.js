@@ -95,7 +95,10 @@ async function trial({count=3,scanMs=96000,restMs=250,total=2,stopAt,restart=fal
   disk:{check(){}},broadcasts:new Map(),restartReason,restoreWatchlist(){},
   resources:{...resources,network,retryDelay:n=>resources.retryDelay(n,()=>0),
    monitoringClock:min=>resources.monitoringClock(min,c.Wall.now,c)},
-  require:key=>{assert.equal(key,'./lib/interest');return require('../lib/interest');},
+  require:key=>{
+   if(key==='./lib/live-context')return require('../lib/live-context');
+   assert.equal(key,'./lib/interest');return require('../lib/interest');
+  },
   fsp:{
    async mkdtemp(prefix){maxOpen=Math.max(maxOpen,++open);return prefix+(++folders);},
    async readFile(p){return take(p);},async writeFile(p,v){put(p,v);},

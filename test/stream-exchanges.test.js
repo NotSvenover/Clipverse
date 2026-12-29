@@ -36,6 +36,45 @@ const confidence=[
  cue(26,'Do you just put a stone into it?')
 ];
 
+const denial=[
+ cue(10,'Brother, you missed mate three times.'),cue(12,'Cap!',.7),cue(13,'Cap.',.7),
+ cue(14.5,'You missed mate in one.'),cue(16.2,'Cap!',.7),cue(24,'We did it.'),
+ cue(50,'You’ve missed a few checkmates lately.'),cue(52,'Slow down and focus on your attacks.'),
+ cue(56,'Oh my god, I did miss it.'),cue(58,'I did miss it.')
+];
+const radar={...source,platform:'Twitch',radar:{version:require('../lib/archive').version,vod:'1234567890',
+ origin:100,scan:{start:120,end:190},start:20,end:90,mediaEnd:300}};
+const checkMate=(x,changes={})=>scan(x,{source:radar,options,...changes});
+test('a denial needs a matching review and a complete admission, preserving the repeated reaction',()=>{
+ assert.deepEqual(run(denial),[{type:'missedMate',parts:[[0,2,.2],[6,6,.16],[8,9,.1]],beat:6,name:denial[0].text}]);
+ const [pick]=checkMate(denial);
+ assert.equal(pick.kind,'missed-mate');
+ assert.equal(pick.peak,50);
+ assert.deepEqual(pick.captions.map(c=>c.text),[0,1,2,6,8,9].map(i=>denial[i].text));
+ assert.deepEqual(select(denial),[]);
+ assert.deepEqual(checkMate(denial,{insets:new Set([51])}),[]);
+ assert.deepEqual(checkMate(denial,{used:[pick]}),[]);
+ for(const patch of [{chapterStart:true},{chapterEnd:true},{private:true},{manual:true}]){
+  assert.deepEqual(checkMate(change(denial,5,patch)),[]);
+ }
+});
+test('never claim a reversal across a change of topic, different mistake or later retraction',()=>{
+ rejectLines(denial,[[3,'You missed a goal.'],[5,'Just kidding.'],[6,'You missed a few shots.'],
+  [6,'You missed mate.'],[7,'No I didn’t.'],[7,'New round.']],checkMate);
+ rejectLines(denial.slice(0,-1),[[8,'Oh my god.']],checkMate);
+ assert.deepEqual(checkMate([...denial,cue(60,'But I was joking.')]),[]);
+ assert.deepEqual(checkMate(denial.slice(0,8)),[]);
+ assert.deepEqual(checkMate(denial.with(6,cue(51,'You missed a few checkmates.',4))),[]);
+});
+test('the same exchange works for non-chess footage with an immediate admission',()=>{
+ const goals=[cue(4,'You missed a penalty.'),cue(6,'No I didn’t!'),
+  cue(21,'You missed two penalties.'),cue(23,'Wait, I did miss that.')];
+ const [pick]=select(goals);
+ assert.equal(pick.kind,'denied-mistake');
+ assert.equal(pick.segments.length,2);
+ rejectLines(goals,[[0,'You missed a free throw.'],[1,'Sure.'],[2,'You missed three goals.'],[3,'I didn’t.']],select);
+});
+
 test('advice keeps the tip, problem and matching complaint through the final callback',()=>{
  assert.deepEqual(run(advice),[{type:'advice',parts:[[0,1,.22],[3,4,.24],[6,8,.28]],
   beat:6,name:advice[1].text,title:'Chat suggested incognito'}]);

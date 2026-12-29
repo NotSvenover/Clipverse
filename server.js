@@ -1416,6 +1416,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
       if(split){
        clip=split;
        event(job,'Beeldindeling',clip.storyEdit.visual==='webcam'?'Alleen de webcam in beeld.':
+        clip.storyEdit.visual==='review'?'Eerst het bord, daarna het advies en de reactie.':
         portrait?'Spreker uitgelicht tijdens het antwoord aan de chat.':
         'Facecam en spelbeeld gescheiden met ondertiteling op de grens.');
       }

@@ -24,6 +24,45 @@ function scene(i,mode='chess',side='right'){
 }
 const grid=(mode,side)=>Array.from({length:16},(_,i)=>scene(i,mode,side));
 const game=(kind,patch={})=>({...clip,storyEdit:{...clip.storyEdit,kind},...patch});
+function coach(){
+ const frames=grid('chess');
+ for(const f of frames){
+  for(let y=36;y<=56;y++)f.fill(232,y*384+255,y*384+328);
+  for(let y=44;y<48;y++)f.fill(45,y*384+260,y*384+301);
+ }
+ return frames;
+}
+const afterReview=game('missed-mate',{segments:[{start:12,end:20},{start:52,end:54},{start:57,end:60}]});
+const review=(opening=grid('chess'),proof=coach(),answer=grid('chess'))=>{
+ const shots=[opening,proof,answer];
+ return propose(afterReview,source,null,async()=>({data:Buffer.concat(shots.shift())}));
+};
+test('the result, coach card and reaction remain independent editable shots on the source clock',async()=>{
+ const v=await review();
+ assert.ok(requiresView(afterReview));
+ assert.equal(requiresView(v),false);
+ assert.equal(v.storyEdit.visual,'review');
+ assert.equal(v.frameLayers.camera.hidden,true);
+ assert.ok(v.frameLayers.gameplay.sy>.10);
+ const [proof,answer]=v.frameLayers.shots;
+ assert.equal(proof.start,52);
+ assert.ok(proof.gameplay.sx>.61&&proof.gameplay.sy>.14);
+ assert.equal(proof.camera.hidden,false);
+ assert.equal(answer.gameplay.hidden,true);
+ assert.equal(answer.camera.hidden,false);
+ assert.deepEqual(montageLayers(v).shots.map(s=>[s.start,s.end]),[[8,10],[10,13]]);
+ assert.equal(afterReview.frameLayers.shots,undefined);
+});
+test('an absent board, changed window, unreadable review or uncertain camera vetoes the crop',async()=>{
+ assert.equal(await review(grid('blank')),undefined);
+ assert.equal(await review(undefined,grid('chess')),undefined);
+ assert.equal(await review(undefined,coach().with(4,scene(4,'blank'))),undefined);
+ assert.equal(await review(undefined,undefined,grid('chess','both')),undefined);
+ assert.equal(await review(undefined,undefined,grid('chess','left')),undefined);
+ const empty=coach();
+ for(const f of empty)for(let y=44;y<48;y++)f.fill(232,y*384+255,y*384+328);
+ assert.equal(await review(undefined,empty),undefined);
+});
 function browser(side='left',mode='dark'){
  const group=grid('blank',side);
  for(const f of group){

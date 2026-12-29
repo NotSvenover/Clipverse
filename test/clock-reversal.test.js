@@ -100,3 +100,24 @@ test('one proposal per play, preserving independent later games and real source 
  const compact=game.map((r,i)=>cue(10+2*i,r.text));
  assert.deepEqual(run(compact)[0].parts.map(p=>p.slice(0,2)),[[0,0],[2,6]]);
 });
+test('a repeated clock promise can lead directly to danger, the played move and a full reaction',()=>{
+ const rows=silent.with(12,cue(57,'I promise you this player cannot win with 18 seconds.',3.1))
+  .with(13,cue(60.1,'There is no way she wins.'))
+  .with(18,cue(85,'She cannot checkmate me with 18 seconds.'));
+ const [cut]=select(rows);
+ assert.equal(cut.hook,rows[12].text);
+ assert.equal(cut.segments.length,2);
+ assert.equal(cut.start,rows[12].start);
+ assert.equal(cut.segments[0].end,rows[13].end+.18);
+ assert.equal(cut.segments[1].start,rows[19].start-.14);
+ assert.equal(cut.captions.at(-1).text,rows[23].text);
+ assert.equal(cut.peak,rows[21].start);
+ assert.doesNotMatch(cut.discovery.reason,/eigen fout/);
+ assert.deepEqual(select(rows.with(9,{...rows[9],private:true})),[]);
+ assert.deepEqual(select(rows,{used:[cut]}),[]);
+ assert.deepEqual(select(rows,{insets:new Set([94])}),[]);
+ // A revised claim or a late premise needs the original context.
+ assert.equal(select(change(rows,18,'She cannot checkmate me with 12 seconds.'))[0].hook,silent[0].text+' '+silent[1].text);
+ const late=rows.with(12,cue(56,rows[12].text,4.1));
+ assert.equal(select(late)[0].start,select(silent)[0].start);
+});

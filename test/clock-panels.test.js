@@ -35,6 +35,20 @@ const proposeView=async sets=>{
  let i=0;
  return propose(clip,source,null,async()=>({data:Buffer.concat(sets[i++])}));
 };
+test('a clock reader failure preserves the verified native zoom while cancellation still propagates',async()=>{
+ const prediction={...clip,captions:[{...clip.captions[0],words:[{text:'seconds.',start:2.4,end:2.7}]}]};
+ const testRead=err=>{
+  const frames=sections();
+  return propose(prediction,source,null,async()=>{
+   if(!frames.length)throw err;
+   return {data:Buffer.concat(frames.shift())};
+  });
+ };
+ const native=await testRead(Error('decoder'));
+ assert.equal(native.layers,undefined);
+ assert.ok(native.frameLayers.shots.some(s=>s.gameplay?.sw<native.frameLayers.gameplay.sw));
+ await assert.rejects(testRead(Object.assign(Error('cancelled'),{name:'AbortError'})),/cancelled/);
+});
 test('the board introduces the game, and only the closing portrait moves automatic captions below the eyes',async()=>{
  const sets=sections();
  const row={...clip.captions[0],words:[{text:'time.',start:2.4,end:2.7}]};

@@ -111,3 +111,33 @@ test('a standalone introduction needs supporting cast evidence, never rewrite or
  assert.deepEqual(correct(input,[],team),input);
  assert.deepEqual(correct(input,context,{creator:'Other'}),input);
 });
+
+test('repair an independently heard answer only inside the same aligned part',async()=>{
+ const {alignReactions}=require('../lib/alignment');
+ const alphabet="....|ETAONIHSRDLUMWCFGYPBVK'XJQZ";
+ function pass(phrase,confidence=12,shift=false){
+  return async(cues,samples,offset,signal,single,inspect)=>{
+   const scores=new Float32Array(200*32);
+   let frame=79;
+   for(const letter of phrase){
+    scores[frame*32+alphabet.indexOf(letter)]=confidence;
+    frame+=3;
+   }
+   inspect(cues[0],null,scores,0,alphabet);
+   return shift?[{...cues[0],end:1.75},cues[1]]:cues;
+  };
+ }
+ const cues=[row(0,'The door was open.'),row(2.35,'Check again.')];
+ const run=(model,lines=cues)=>alignReactions(lines,null,0,null,model);
+ const out=await run(pass('|NOWAY|'));
+ assert.equal(out[1].text,'No way!');
+ assert.deepEqual(out[1].words.map(w=>w.text),['No','way!']);
+ assert.ok(out[1].recovered&&out[1].start>=out[0].end&&out[1].end<=out[2].start);
+ for(const path of ['|NOWAY','|NOWAVE|','|NOWAY|A|','|NO|','NOWAY|'])assert.deepEqual(await run(pass(path)),cues);
+ assert.deepEqual(await run(pass('|NOWAY|',2)),cues);
+ assert.equal((await run(pass('|NOWAY|',12,true))).length,2);
+ for(const patch of [{manual:true},{private:true},{chapterEnd:true},{locks:{captions:true}},{language:'nl'}]){
+  assert.equal((await run(pass('|NO|WAY|'),[{...cues[0],...patch},cues[1]])).length,2);
+ }
+ assert.equal((await run(pass('|NO|WAY|'),[cues[0],row(2.35,'No way!')])).length,2);
+});

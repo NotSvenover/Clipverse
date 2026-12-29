@@ -8,6 +8,8 @@ Run **Mijn clips → Bronvideo’s → Zoek extra momenten** for an existing com
 
 The playback duration, overlap checks and word alignment follow the selected parts. A different story may exist in the gap between a setup and its payoff. Review the saved cuts for speaker identity, context and pronunciation. The selection API includes bounded counts for newly compacted rejection and deferral reasons. These count proposals, including variants. Previous logs cannot recover already discarded reasons.
 
+For these new drafts only, the local English word aligner checks gaps between two nearby cues for short missing responses. It uses character evidence from the same audio window, requires a complete response with confident letters and retains the original timestamps on either side. An ambiguous sound, a cut, a manual edit or a sentence without a clear boundary leaves the gap alone. This is a limited set of short phrases. It does not repair arbitrary dropped speech.
+
 Run `node --test test/reveal-stories.test.js test/extra-stories-ui.test.js test/selection-trace.test.js`. For an integration check, replay a completed transcript in an isolated data directory, reject a concurrent request, and run again after export. Check no duplicate is created and earlier clip records are unchanged.
 
 ## Context before brevity

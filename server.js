@@ -979,7 +979,7 @@ async function syncWords(captions,source,start,end,signal,warnings,refine,candid
   for(const part of candidate.segments){
    signal?.throwIfAborted();
    const lines=captions.filter(r=>r.start>=part.start-.001&&r.end<=part.end+.001);
-   aligned.push(...await syncWords(lines,source,part.start,part.end,signal,warnings));
+   aligned.push(...await syncWords(lines,source,part.start,part.end,signal,warnings,undefined,{reactionPass:true}));
   }
   return aligned;
  }
@@ -989,11 +989,11 @@ async function syncWords(captions,source,start,end,signal,warnings,refine,candid
   const {data}=await media.run(['-ss',String(origin),'-i',source.file,'-t',String(end-origin),'-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],undefined,undefined,undefined,signal);
   // Only new, continuous source selections opt into held-word refinement.
   // Manual synchronisation calls have no candidate and retain the original clock.
-  const automatic=candidate&&!candidate.segments?.length;
+  const automatic=candidate&&!candidate.segments?.length&&!candidate.reactionPass;
   const alignment=require('./lib/alignment');
   const align=automatic&&candidate.narrative?(rows,samples,at,abort)=>
    require('./lib/speech-names').match(rows,source.title,samples,at,abort,alignment.alignAutomaticStory)
-   :automatic?alignment.alignAutomatic:undefined;
+   :automatic?alignment.alignAutomatic:candidate?.reactionPass?alignment.alignReactions:undefined;
   const timed=await onset.clock({captions,start,origin,samples:media.audioFeatures(data).samples,signal,align});
   const measured=automatic&&!candidate.fastLive&&!candidate.monitorId&&!candidate.sensitive&&!candidate.privacyReview?
    await require('./lib/selected-speech').recover(timed.rows,timed.samples,timed.start,signal):timed.rows;

@@ -13,6 +13,16 @@ function cue(text){
 }
 const lines=(text,source=group,rows=context)=>correct([cue(text)],rows,source)[0].text;
 
+test('a direct question to the verified channel host can supply the spelling, not a homophone elsewhere',()=>{
+ const source={creator:'@Jynxzi'},text='Hey Jinxie, how do you rank these players?';
+ assert.equal(lines(text,source),'Hey Jynxzi, how do you rank these players?');
+ assert.equal(lines(text,group),text);
+ assert.equal(lines(text,{...source,title:'Playing with Jinxie'}),text);
+ assert.equal(lines('Is your cat Jinxie?',source),'Is your cat Jinxie?');
+ const manual={...cue(text),manual:true};
+ assert.equal(correct([manual],[],source)[0],manual);
+});
+
 test('requires a source spelling or corroboration from this group recording',()=>{
  for(const text of ['Hey Lazy!', 'I saw Marlin.', 'Jason Dewey.']){
   assert.equal(lines(text,{creator:'A different channel'}),text);

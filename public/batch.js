@@ -259,6 +259,9 @@
  function historyRow(r){
   const {seconds:s,range}=r,total=range.end-range.start;
   const heading=r.mode==='quick'?'Steekproef':r.state==='complete'?'Tijdvak beoordeeld':'Tijdvak';
+  const percent=total>0?Math.max(0,Math.min(s.review<total?99:100,Math.floor(s.review*100/total))):0;
+  const m=r.remainingMinutes;
+  const estimate=Number.isInteger(m)&&m>0?' · nog ongeveer '+(m>=60?Math.floor(m/60)+' uur ':'')+(m%60?m%60+' min':''):'';
   const labels={media:'Beeld bewaard',speech:'Herkende spraak',visual:'Beeldsteekproeven',review:'Momenten beoordeeld',render:'Gemonteerd',rejected:'Zonder passend moment',pending:'In analyse',failed:'Analyse mislukt',stale:'Bestand gewijzigd of weg'};
   const details=Object.entries(labels).map(([k,label])=>'<div><b>'+label+'</b> · '+clock(s[k])+(s[k]?' · '+spans(r.stages[k]):'')+'</div>').join('');
   const waiting=r.gaps.length&&r.status!=='fetching';
@@ -271,7 +274,8 @@
   const url='https://www.twitch.tv/videos/'+encodeURIComponent(r.vod)+'?t='+Math.floor(range.mark??range.start)+'s';
   const known={limit:'Kijkersclips tijdelijk begrensd.',partial:'Een deel van de kijkersclips ontbreekt.',empty:'Geen kijkersclips gevonden.',unavailable:'Kijkersclips niet beschikbaar.'};
   return '<article class="archiveRow"><header><b>'+esc(r.name)+' · '+stamp(r.date)+'</b>'+pick+resume+'</header>'+
-   '<p>'+heading+' · '+span(range)+' · '+clock(s.review)+' beoordeeld · '+clock(s.pending)+' in analyse · '+clock(Math.max(0,total-s.review-s.pending))+' open</p>'+
+   '<p>'+heading+' · '+span(range)+' · '+percent+'% beoordeeld'+estimate+'</p>'+
+   '<p>'+clock(s.review)+' beoordeeld · '+clock(s.pending)+' in analyse · '+clock(Math.max(0,total-s.review-s.pending))+' open</p>'+
    '<progress aria-label="Beoordeeld tijdvak" max="'+total+'" value="'+Math.min(total,s.review)+'"></progress>'+warning+
    '<details data-key="archive-'+esc(r.vod)+'"><summary>Bekijk tijdvakken en ontbrekend beeld</summary><div class="archiveDetails">'+
    '<a href="'+url+'" target="_blank" rel="noopener noreferrer">Open de oorspronkelijke opname ↗</a>'+
@@ -294,7 +298,7 @@
  function archiveKey(){
   const radar=state.radar;
   return [radar?.active,radar?.stopped,radar?.results?.map(r=>[r.vod,r.jobs?.length,r.error,r.total]),
-   state.jobs.filter(j=>j.archiveVersion).map(j=>[j.id,j.status]),
+   state.jobs.filter(j=>j.archiveVersion||j.extraStories).map(j=>[j.id,j.status]),
    state.sources.filter(s=>s.radar).map(s=>[s.id,s.missing,s.trashedAt])];
  }
  function showGaps(monitorId){

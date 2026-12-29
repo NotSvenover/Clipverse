@@ -11,6 +11,38 @@ const {transcript}=require('../lib/duration-transcript');
 const {decodeSpeech}=require('../lib/speech');
 const windows=require('../lib/window-cache');
 
+test('encoder capacity follows the CPU budget and drops to one during gaming, live or eco mode',()=>{
+ const {encoderThreads}=require('../lib/parakeet');
+ const settings={mode:'balanced',cpuThreads:4};
+ assert.equal(encoderThreads(settings,false,12),3);
+ assert.equal(encoderThreads({...settings,cpuThreads:2},false,32),2);
+ assert.equal(encoderThreads(settings,false,4),1);
+ assert.equal(encoderThreads(settings,true,12),1);
+ assert.equal(encoderThreads({...settings,gamingMode:true},false,12),1);
+ assert.equal(encoderThreads({...settings,mode:'eco'},false,12),1);
+ assert.equal(encoderThreads({},false,12),1);
+});
+test('mode changes wait for the in-flight window, close once and respect free memory',async()=>{
+ let budget=3,free=6,order=[];
+ const started=Promise.withResolvers(),finish=Promise.withResolvers();
+ const engine=pool({free:()=>free*1024**3,threads:()=>budget,open:async(signal,n)=>{
+  order.push('open'+n);
+  return {run:async x=>{if(x==='first'){started.resolve();await finish.promise}order.push(x);return x},close:async()=>order.push('close'+n)};
+ }});
+ const first=engine.decode('first');
+ await started.promise;
+ budget=1;
+ const second=engine.decode('second');
+ finish.resolve();
+ assert.deepEqual(await Promise.all([first,second]),['first','second']);
+ await engine.decode('third');
+ free=2;
+ budget=3;
+ assert.equal(await engine.decode('low'),undefined);
+ assert.deepEqual(order,['open3','first','close3','open1','second','third','close1']);
+ await engine.close();
+});
+
 const input=Float32Array.from({length:16000},(_,i)=>i%6700<4350?.06*Math.sin((i%900)*i/16000):0);
 function mock(frames,predict){
  class Tensor { constructor(type,data,dims){Object.assign(this,{type,data,dims})} }

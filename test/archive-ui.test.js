@@ -182,6 +182,20 @@ test('archive picker keeps the exact link time, previews before import and escap
  assert.equal(actions[1].path,'/api/radar');assert.equal(actions[1].payload.source,'5678');assert.equal(actions[1].payload.from,1200);
  assert.equal(actions[1].payload.mode,'full');
 });
+test('history reports reviewed time separately from downloaded footage and an optional estimate',async()=>{
+ const item={vod:'12345',name:'A',state:'pending',status:'fetching',mode:'full',range:{start:0,end:3600},
+  windows:[],gaps:[],mediaGaps:[],stages:{},seconds:{review:3599.8,pending:.2,media:3600},remainingMinutes:65};
+ const {$,events,state}=studio({api:async route=>route==='/api/radar/coverage'?[item]:[]});
+ await new Promise(resolve=>setImmediate(resolve));
+ const html=()=>$('#archiveHistory').innerHTML;
+ assert.match(html(),/99% beoordeeld · nog ongeveer 1 uur 5 min/);
+ item.state='complete';item.seconds.review=3600;item.seconds.pending=0;delete item.remainingMinutes;
+ state.jobs.push({id:'recheck',status:'done',extraStories:'parent'});
+ events['cv-state']();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.match(html(),/100% beoordeeld/);
+ assert.doesNotMatch(html(),/nog ongeveer/);
+});
 test('default picker explains full coverage and cost and still offers explicit sampling',async()=>{
  const {$,window,actions}=studio();
  assert.equal($('#archiveMode').value,'full');

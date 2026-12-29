@@ -63,6 +63,7 @@ function removeScratch(parent,dir){
 
 media.configure({mode:()=>workSettings().mode,analysisMode:()=>monitors.size?'eco':workSettings().mode,threads:()=>workSettings().mode==='eco'?Math.min(2,settings.cpuThreads):settings.cpuThreads,check:disk.check});
 faces.configure(()=>workSettings().cpuThreads);
+parakeet.configure(workSettings,()=>monitors.size>0);
 const newest=(a,b)=>String(b.created||'').localeCompare(String(a.created||'')) || String(b.id).localeCompare(String(a.id));
 const {presets,presetSettings}=require('./lib/short-presets');
 const finishing=require('./lib/finishing');
@@ -1252,9 +1253,12 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
    const guided=['context','speaker'].includes(options.preset);
    if(options.preset==='viral-streamer'){
     event(job,'Woordtiming','Engelse woorden vergelijken met de opname.');
-    captions=await syncWords(captions,source,candidate.start,candidate.end,signal,clipWarnings,candidate.narrative?(rows,samples,begin)=>{
-     const restored=require('./lib/story-onset').move(candidate,begin);
-     const adjusted=require('./lib/narrative').refine(restored,rows,samples);
+    const compareOpening=!live&&!source.temporary&&!source.privacyReview&&!source.protected&&
+     !job.privacyReview&&!job.sensitive&&require('./lib/episode').automatic(options,source);
+    captions=await syncWords(captions,source,candidate.start,candidate.end,signal,clipWarnings,candidate.narrative||compareOpening?(rows,samples,begin)=>{
+     const adjusted=candidate.narrative?
+      require('./lib/narrative').refine(require('./lib/story-onset').move(candidate,begin),rows,samples):
+      require('./lib/opening-cut').refine(candidate,rows,samples,begin);
      if(adjusted.candidate!==candidate){
       candidate=adjusted.candidate;
       trace.mark(candidate,'selected','aligned_edges','speech');
@@ -1399,15 +1403,19 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     checkSpokenNames(clip,source,job,spoken);
     if(!options.fastLive&&!job.sensitive&&!job.privacyReview&&!sourceIssue(source)){
      try{
-      const split=await require('./lib/stream-panels').propose(clip,source,signal);
+      const portrait=clip.storyEdit?.kind==='chat-response'&&
+       await require('./lib/chat-portrait').propose(clip,source,signal);
+      const split=portrait||await require('./lib/stream-panels').propose(clip,source,signal);
       if(split){
        clip=split;
-       event(job,'Beeldindeling','Facecam en spelbeeld gescheiden met ondertiteling op de grens.');
+       event(job,'Beeldindeling',portrait?'Spreker uitgelicht tijdens het antwoord aan de chat.':
+        'Facecam en spelbeeld gescheiden met ondertiteling op de grens.');
       }
      }catch(error){
       signal.throwIfAborted();
       if(error.code==='CLIPVERSE_STORAGE')throw error;
-      clip.warnings.push('Afmetingen van het spelbeeld onzeker. Breedbeeld behouden.');
+      clip.warnings.push(clip.storyEdit?.kind==='chat-response'?'Uitsnede van de spreker onzeker. Breedbeeld behouden.':
+       'Afmetingen van het spelbeeld onzeker. Breedbeeld behouden.');
      }
     }
     if(!source.temporary&&!source.privacyReview&&!job.sensitive&&!job.privacyReview&&
@@ -1423,7 +1431,14 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     if(automatic.bed)event(job,'Muziek','Muzieklaag toegevoegd met automatisch zachter geluid bij spraak.');
     else if(automatic.bedReason)event(job,'Geluid',automatic.bedReason);
    }
-   if(clip.vodEditDuration!=null)clip.vodEditDuration=durationOf(clip);
+   if(clip.vodEditDuration!=null){
+    clip.vodEditDuration=durationOf(clip);
+    if(!live&&!job.sensitive&&!job.privacyReview&&!source.temporary&&!source.privacyReview&&
+       require('./lib/episode').automatic(options,source)){
+     const hint=require('./lib/opening-read').hint(clip);
+     if(hint)clip.openingHint=hint;
+    }
+   }
    save('clip',clip);
    trace.mark(candidate,'rendering','render_started','render',{clipId:clip.id,warnings:clip.warnings?.length});
    job.renderStarted ||= Date.now();
@@ -1724,6 +1739,7 @@ const radar=require('./lib/radar');
 let scanning=false,scanController;
 const radarState={results:[],active:false};
 require('./lib/archive-service').register(app,{get,save,all,DATA,ingest,radar,disk,schedule,analyze,optionsFor,newJob,controllers,
+ storyPasses:()=>db.prepare(`SELECT body FROM records WHERE kind='job' AND instr(body,'"extraStories"')>0`).all().map(row=>JSON.parse(row.body)),
  sourceThumbnail,radarState,network:resources.network,enqueue,localLines,
  begin(){scanning=true;scanController=new AbortController();return scanController.signal},
  stop(){scanController?.abort()},

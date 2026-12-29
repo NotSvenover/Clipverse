@@ -18,6 +18,23 @@ function fixture(start,end,lines){
   start,end,captions:rows.filter(r=>r.start>=start&&r.end<=end)};
  return {rows,clip};
 }
+test('a late named plea can open immediately with a legible game premise and the whole response',()=>{
+ const {clip,rows}=fixture(1,14,[[1,'Where is my ride?'],[3,"I'm coming guys!"],[10,'Nico I need help!'],
+  [23,'Say it again please.'],[26,'Help me!'],[29,'What?'],[82,'Nico help me!'],[86,'I need help!'],[89,'There you are!']]);
+ const before=structuredClone({clip,rows});
+ const long=build({...clip,editorialPreference:{noTitle:true}},source,rows);
+ const direct=build(clip,source,rows);
+ assert.equal(direct.captions[0].text,'Nico I need help!');
+ assert.equal(direct.layers[0].text,'Hide and seek with Nico');
+ assert.deepEqual(direct.segments,long.segments.slice(1));
+ assert.equal(direct.end,long.end);
+ assert.equal(direct.storyEdit.turnAt,position(direct.segments,direct.peak).elapsed);
+ assert.equal(direct.vodEditDuration,durationOf(direct));
+ assert.deepEqual({clip,rows},before);
+ assert.deepEqual(build({...clip,visualLead:true},source,rows).segments,long.segments);
+ rows[2].words[0].estimated=true;
+ assert.deepEqual(build(clip,source,rows).segments,long.segments);
+});
 const stories=[
  ['discovery',fixture(10,32,[[10,'Where is the locker?'],[15,'Other conversation.'],[24,'Look at this.'],
   [26,'I am kidding.'],[28,"I'm going in the locker!"],[30,'No way!'],[32,"That's amazing."],

@@ -1389,7 +1389,10 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
  const adaptive=!direction&&['speaker','viral','auto'].includes(clip.layout)?await framingFor(source.file,source.media,clip,signal):null;
  const suggestedY=!preview&&autoRenders.has(clip.id)&&adaptive?.soloCaptionY;
  if(suggestedY)clip={...clip,soloCaptionY:suggestedY};
- const firstCamera=!preview&&!applyClaugh&&autoRenders.has(clip.id)&&adaptive?.layout==='camera'&&analysisRecovery.untouched(clip);
+ const firstAuto=!preview&&!applyClaugh&&autoRenders.has(clip.id)&&analysisRecovery.untouched(clip);
+ const firstCamera=firstAuto&&adaptive?.layout==='camera';
+ let answerFrame=firstAuto&&require('./lib/answer-framing').onSource(adaptive?.answerFrame,sourceSegments,speed);
+ const answer=frameLayers=>({frameLayers,layout:'blur',captionBottom:540});
  const suggestedFocus=firstCamera&&adaptive.gameFocus;
  const suggestedFrame=firstCamera&&adaptive.frameLayers;
  if(suggestedFocus)clip={...clip,gameFocus:suggestedFocus};
@@ -1406,7 +1409,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
  let result,quality,tracked,trackingStage=false;
  const fixes=[...(adaptive?.warnings||[])];
  const encode=async()=>{
-  result=await media.render(source.file,{...clip,layout,tracking,shared:adaptive?.shared??(clip.dialogueContrast&&layout==='blur'?clip.shared:undefined),camera:adaptive?.camera??(layout==='camera'?clip.camera:undefined),inset:adaptive?.inset,inputMedia:source.media},stage,undefined,signal,get,direction);
+  result=await media.render(source.file,{...clip,...(answerFrame?answer(adaptive.answerFrame):{}),layout,tracking,shared:adaptive?.shared??(clip.dialogueContrast&&layout==='blur'?clip.shared:undefined),camera:adaptive?.camera??(layout==='camera'?clip.camera:undefined),inset:adaptive?.inset,inputMedia:source.media},stage,undefined,signal,get,direction);
   quality=await checkRender(path.join(stage,video),clip,result.addedAudio?{...source.media,audio:true}:source.media,signal);
  };
  try{
@@ -1419,7 +1422,8 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
   }
   try{await encode();}catch(error){
    signal?.throwIfAborted();
-   if(error.code==='CLIPVERSE_STORAGE'||!generated&&(!adaptive||layout==='blur'))throw error;
+   if(error.code==='CLIPVERSE_STORAGE'||!generated&&!answerFrame&&(!adaptive||layout==='blur'))throw error;
+   if(answerFrame)answerFrame=undefined;
    if(generated){direction=undefined;generated=undefined;}
    layout='blur';
    fixes.push('Uitsnede opnieuw opgebouwd met volledig bronbeeld.');
@@ -1457,6 +1461,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
     latest.dialogueOptions={name:generated.badge?.name||''};
    }
    if(suggestedY&&layout==='track')latest.soloCaptionY=suggestedY;
+   if(journalFirstExport&&answerFrame)Object.assign(latest,answer(answerFrame));
    if(journalFirstExport&&layout==='camera'){
     if(suggestedFocus)latest.gameFocus=suggestedFocus;
     if(suggestedFrame)Object.assign(latest,{layout:'camera',frameLayers:suggestedFrame});

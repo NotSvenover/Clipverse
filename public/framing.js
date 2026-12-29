@@ -99,7 +99,7 @@
    const crop=layout==='manual'?coverBox(ratio,9/16,doc.zoom??1,doc.cropX??.5,doc.cropY??.5):coverBox(ratio,9/16);
    gameplay=layer({...gameplay,...crop,fit:false});
   }
-  return {camera,gameplay,background:layout==='blur'||split&&inset?'blur':'black'};
+  return {camera,gameplay,background:layout==='blur'&&doc.wideBackdrop!=='ink'||split&&inset?'blur':'black'};
  }
  function placed(value,ratio){
   const p={...value},src=ratio*p.sw/p.sh,dst=p.w/p.h;

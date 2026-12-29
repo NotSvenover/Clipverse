@@ -98,13 +98,95 @@ test('Story headlines use the screen centre on both sides of the cut, in the edi
    assert.equal(b.x+b.w/2,540);
    assert.ok(b.x>=zone.left&&b.x+b.w<=1080-zone.right);
    assert.ok(b.size>=75);
-   assert.equal(b.lines[0].color,'FFFFFF');
+   assert.equal(row.claughAccent,true);
+   assert.equal(b.lines[0].color,'FEFEFE');
+   assert.deepEqual(b.lines[0].runs,[{text:'My first ',color:'FEFEFE'},{text:'violin',color:'FE7C6A'}]);
+   assert.match(titles[i].text,/My first \{\\1c&H6A7CFE&\}violin$/);
    assert.match(titles[i].text,/\\pos\(540,/);
   }
   const lines=ass.split('\n').filter(l=>l.startsWith('Dialogue:')&&l.includes(',Explanation,'));
   assert.ok(lines.length>2);
-  for(const l of lines)assert.match(l,/\\(?:pos\(540,|move\(540,[\d.]+,540,)/);
+  for(const l of lines){
+   assert.match(l,/\\(?:pos\(540,|move\(540,[\d.]+,540,)/);
+   assert.match(l,/\\1c&HFEFEFE&\}My first \{\\1c&H6A7CFE&\}violin$/);
+  }
  }
+});
+test('only new story cards opt into automatic words, and changing their text or tint keeps the source and timing intact',()=>{
+ const clip=introEdit(),original=clip.layers[0];
+ const save=patch=>studioOptions({layers:[{...original,...patch}]},clip).layers[0];
+ const edited=save({text:'The $12,000 watch!',tint:'12Ac6D'});
+ const box=row=>contextBox(row,clip);
+ const main=row=>box(row).lines.at(-1);
+ assert.deepEqual(main(edited).runs,[{text:'The ',color:'FEFEFE'},{text:'$12,000',color:'12AC6D'},{text:' watch!',color:'FEFEFE'}]);
+ assert.equal(original.text,'My first violin');
+ const source=captionsFor({...clip,layers:[edited]});
+ assert.match(source.ass,/The \{\\1c&H6DAC12&\}\$12,000\{\\1c&HFEFEFE&\} watch!/);
+ const plain=save({claughAccent:false}),old=save({claughAccent:undefined,tint:'FFFFFF'});
+ assert.ok(!Object.hasOwn(old,'claughAccent'));
+ assert.equal(main(old).color,'FFFFFF');
+ assert.equal(main(old).runs,undefined);
+ assert.equal(main(plain).runs,undefined);
+ assert.equal(main(plain).color,'FE7C6A');
+ assert.equal(box(plain).w,box(original).w);
+ assert.deepEqual(box(plain).travel,box(original).travel);
+ assert.match(captionsFor({...clip,layers:[old]}).ass,/\\1c&HFFFFFF&\}My first violin/);
+ assert.throws(()=>save({claughAccent:'false'}));
+});
+test('new setup layers follow the actual upper picture edge and stay within the safe area',()=>{
+ const clip={...introEdit(),inputMedia:{width:1920,height:1080}};
+ const row=clip.layers[0],box=(changes={},fields={})=>contextBox({...row,...fields},{...clip,...changes});
+ const y=(...args)=>box(...args).lines[0].y;
+ assert.equal(row.alignImageEdge,true);
+ assert.equal(y(),656);
+ assert.equal(y({layout:'blur',shared:{x:.08,w:.75}}),555);
+ assert.equal(y({layout:'fit',inputMedia:{width:1440,height:1080,sar:4/3}}),656);
+ assert.equal(y({layout:'blur',dialogueContrast:true,trimFooter:.1}),687);
+ assert.equal(y({layout:'blur',inputMedia:{width:1440,height:1080}}),555);
+ assert.match(captionsFor(clip).ass,/\\pos\(540,647\).*My first /);
+ const fallback=Math.round(row.y*1920);
+ for(const layout of ['manual','track','crop','camera','split'])assert.equal(y({layout}),fallback);
+ assert.equal(y({inputMedia:{width:1080,height:1920}}),fallback);
+ assert.equal(y({outputRatio:'1:1'}),fallback);
+ assert.equal(y({layout:'blur',frameLayers:{layout:'blur'}}),fallback);
+ assert.equal(y({},{alignImageEdge:undefined}),fallback);
+ assert.equal(y({},{alignImageEdge:false,y:.45}),864);
+ const safe=box({safeInset:120,inputMedia:{width:1080,height:1080}});
+ assert.ok(safe.y-safe.travel.up>=308+120);
+ assert.throws(()=>studioOptions({layers:[{...row,alignImageEdge:'true'}]},clip));
+});
+test('manual vertical moves stop edge alignment and survive reopening without changing other layers',()=>{
+ const code=require('node:fs').readFileSync(require.resolve('../public/layers'),'utf8');
+ const apply=require('node:vm').runInNewContext(code.slice(code.indexOf('function positioned('),code.indexOf('function change(update,'))+'\napply');
+ const clip={...introEdit(),inputMedia:{width:1920,height:1080}};
+ const row=clip.layers[0];
+ apply(clip,row.id,{x:.44,size:.7});
+ assert.equal(contextBox(row,clip).lines[0].y,656);
+ apply(clip,row.id,{x:.46,y:.42});
+ const [saved]=studioOptions({layers:JSON.parse(JSON.stringify(clip.layers))},clip).layers;
+ assert.equal(saved.alignImageEdge,false);
+ assert.equal(contextBox(saved,clip).lines[0].y,806);
+ assert.equal(contextBox(saved,{...clip,shared:{w:.75}}).lines[0].y,806);
+ apply(clip,row.id,{alignImageEdge:true});
+ assert.equal(contextBox(row,clip).lines[0].y,656);
+});
+test('canvas follows the edited keyword colors without moving the centred outline',()=>{
+ const code=require('node:fs').readFileSync(require.resolve('../public/layers'),'utf8');
+ const draw=require('node:vm').runInNewContext(code.slice(code.indexOf('function drawText('),code.indexOf('const point=event=>',code.indexOf('function drawText(')))+'\ndrawText',
+  {clipverseCaptions:require('../lib/short-captions'),editor:{srcInfo:()=>({})},duration:durationOf});
+ const fills=[],strokes=[],positions=[];
+ const ctx={canvas:{width:1080,height:1920},globalAlpha:1,save(){},restore(){},measureText:text=>({width:text.length*10}),
+  strokeText(text,x,y){strokes.push([text,x]);positions.push(y)},fillText(text,x){fills.push([text,x,this.fillStyle])}};
+ const clip=introEdit();
+ const frame={layout:'blur',inputMedia:{width:1920,height:1080}};
+ draw(ctx,clip,1,true,frame);
+ assert.equal(positions[0],656);
+ assert.deepEqual(strokes,[['My first violin',540]]);
+ assert.deepEqual(fills,[['My first ',465,'#FEFEFE'],['violin',555,'#FE7C6A']]);
+ Object.assign(clip.layers[0],{text:'The $12,000 watch!',tint:'12AC6D'});
+ draw(ctx,clip,1,true,{...frame,shared:{w:.75}});
+ assert.equal(positions[1],555);
+ assert.deepEqual(fills.slice(2),[['The ',450,'#FEFEFE'],['$12,000',490,'#12AC6D'],[' watch!',560,'#FEFEFE']]);
 });
 test('Editing a headline keeps its width stable, respects manual positioning and preserves old layers',()=>{
  const clip=introEdit(),row=clip.layers[0];
@@ -166,21 +248,32 @@ test('Painted setup text stays centred through its entrance, hold and exit in th
  const dir=path.join(__dirname,'..','test-output','optical-'+require('node:crypto').randomUUID());
  await fs.mkdir(dir,{recursive:true});
  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
- const {ass}=captionsFor({...introEdit(),start:0,end:4,captions:[]});
+ const {ass}=captionsFor({...introEdit(),start:0,end:4,captions:[],inputMedia:{width:1920,height:1080}});
  await fs.writeFile(path.join(dir,'optical.ass'),ass);
  const {data}=await media.run(['-filter_threads','1','-f','lavfi','-i','color=black:s=1080x1920:r=20:d=4',
-  '-vf','ass=optical.ass,crop=1080:200:0:480,format=gray','-threads','1','-f','rawvideo','pipe:1'],undefined,undefined,dir,undefined,true);
+  '-vf','ass=optical.ass,crop=1080:200:0:556,format=rgb24','-threads','1','-f','rawvideo','pipe:1'],undefined,undefined,dir,undefined,true);
  const size=1080*200;
- assert.equal(data.length,size*80);
- let samples=0;
+ assert.equal(data.length,size*80*3);
+ let samples=0,base=0,accent=0;
  for(let f=0;f<80;f++){
-  let first=1080,last=-1;
-  for(let i=0;i<size;i++)if(data[f*size+i]>48){
+  let first=1080,last=-1,top=200,bottom=-1;
+  // Both colors have the same red channel (FE). Luminance alone hides
+  // the darker accent earlier in the fade even when the words align.
+  for(let i=0;i<size;i++){
+   const k=(f*size+i)*3;
+   if(data[k]<=48)continue;
+   if(f===20&&data[k]>230){
+    if(i%1080<540&&data[k+1]>230&&data[k+2]>230)base++;
+    if(i%1080>580&&Math.abs(data[k+1]-124)<16&&Math.abs(data[k+2]-106)<16)accent++;
+   }
    first=Math.min(first,i%1080);last=Math.max(last,i%1080);
+   top=Math.min(top,Math.floor(i/1080));bottom=Math.max(bottom,Math.floor(i/1080));
   }
   if(last<0)continue;
   assert.ok(Math.abs((first+last)/2-539.5)<=4,'optical centre at '+f+': '+first+'..'+last);
+  if(f>=6&&f<=75)assert.ok(Math.abs((top+bottom)/2-99.5)<=2,'painted edge at '+f+': '+top+'..'+bottom);
   samples++;
  }
  assert.ok(samples>=71);
+ assert.ok(base>500&&accent>500,'base '+base+' and coral '+accent+' pixels');
 });

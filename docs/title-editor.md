@@ -19,6 +19,12 @@ The current recommendation rules look for supported English dialogue. They canno
 
 The preview and ASS export share layout metrics, timing and colors. Side margins use the selected safe zone. The editor flags small type, unsafe placement, missing approved emoji and possible overlap with CLAUGH subtitles. The overlap check estimates text bounds. It cannot recognize faces, scores, baked-in subtitles or platform changes. Inspect the render proof on a phone.
 
+## Automatic emphasis on wide footage
+
+New CLAUGH setup cards can emphasize one or two key words in coral. The main title and short setup cards share the same selection logic. Explicit accent choices and the all-white option take precedence. Price and duration tokens retain their punctuation.
+
+When possible, the last title line straddles the top edge of the visible picture with the first line above it. This requires known picture geometry and clearance from the top controls. Manual placement, split layouts and legacy cards retain their own positioning rules. The speech highlight stays independent of title colors.
+
 ## Verification
 
 Run the following command from the project directory with the project's FFmpeg binary installed.

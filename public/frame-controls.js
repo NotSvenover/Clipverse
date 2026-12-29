@@ -281,7 +281,7 @@
  by('frameHide').onclick=()=>update('hidden',!state.layers[state.selected].hidden);
  by('frameReset').onclick=()=>apply({[state.selected]:scope.value==='all'?state.frame.initial[state.selected]:null});
  by('frameGroup').onclick=()=>{
-  const layers=F.initialLayers({layout:'blur'},state.ratio);
+  const layers=F.initialLayers({layout:'blur',wideBackdrop:state.doc.wideBackdrop},state.ratio);
   apply({...layers,camera:{...state.layers.camera,hidden:true}});
   pick('gameplay');
  };

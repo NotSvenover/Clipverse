@@ -204,10 +204,13 @@
  let currentId,selection,preview,drag,picker,signature,tracks=[],busy=false,sourcePanel;
  const editingRow=(doc,row=selectedLayer(doc))=>row??doc.sourceAudio??sourceDefaults(doc);
  const editable=(doc,row)=>!doc.locks?.[row&&row.kind!=='sound'?'inserts':'audio'];
+ function positioned(row,changes){
+  return row.alignImageEdge&&changes.y!==undefined?{...changes,alignImageEdge:false}:changes;
+ }
  function apply(doc,id,changes){
   const row=doc.layers?.find(item=>item.id===id);
   if(row){
-   Object.assign(row,changes);
+   Object.assign(row,positioned(row,changes));
    if(row.crop===undefined)delete row.crop;
   }
   else if(!id)doc.sourceAudio={...editingRow(doc,null),...changes};
@@ -626,10 +629,13 @@
     motion.value=row.motion??'none';
     motion.onchange=()=>change({motion:motion.value},id);
     node('small','‘Ga naar laag’ toont de tekst op volle sterkte. Speel iets eerder af om de animatie te zien.',fields);
-    for(const [key,name,limit] of [['label','Kopje (optioneel)',40],['text','Tekst',56],['tint','Tekstkleur',6]]){
+    if(row.headline&&row.claughAccent!==undefined)toggle(fields,'claughAccent','Alleen kernwoorden kleuren');
+    const accent=row.headline&&row.claughAccent===true;
+    const color=row.tint||(accent?clipverseCaptions.titleColor('claugh'):clipverseCaptions.titleInks(doc.titleTint,doc).accent);
+    for(const [key,name,limit] of [['label','Kopje (optioneel)',40],['text','Tekst',56],['tint',accent?'Accentkleur':'Tekstkleur',6]]){
      const label=node('label',name,fields),input=node('input',null,label),tint=key==='tint';
      input.type=tint?'color':'text';input.dataset.layerField=key;
-     input.value=tint?'#'+(row.tint||clipverseCaptions.titleInks(doc.titleTint,doc).accent):row[key];
+     input.value=tint?'#'+color:row[key];
      if(!tint)input.maxLength=limit;
      const read=()=>tint?input.value.slice(1).toUpperCase():input.value.trim().replace(/\s+/gu,' ');
      const valid=()=>tint||!(key==='text'&&!read()||/[\\{}\p{Cc}\p{Cf}\p{Extended_Pictographic}]/u.test(input.value));
@@ -642,7 +648,7 @@
       preview=null;change({[key]:read()},id);
      };
      input.onkeydown=e=>{
-      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();input.value=tint?'#'+(row.tint||clipverseCaptions.titleInks(doc.titleTint,doc).accent):row[key];preview=null;message('');editor.drawFrame();}
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();input.value=tint?'#'+color:row[key];preview=null;message('');editor.drawFrame();}
       if(!tint&&e.key==='Enter'){e.preventDefault();input.blur();}
      };
     }
@@ -652,6 +658,7 @@
     const position=pair();
     number(position,'x','Links / rechts',0,1,true);
     number(position,'y','Boven / onder',0,1,true);
+    if(row.alignImageEdge===false)action('Terug op de bovenrand',()=>change({alignImageEdge:true},id),fields);
    }else{
     if(row.assetId){
      const credit=node('label','Maker of bron',fields),input=node('input',null,credit);
@@ -1080,14 +1087,14 @@
   for(const id of bank.keys())if(!used.has(id))release(id,bank);
   if(!comparison&&trial)listenStatus(elapsed,relevant);
  }
- function drawText(ctx,doc,elapsed,comparison){
+ function drawText(ctx,doc,elapsed,comparison,framing){
   const w=ctx.canvas.width,h=ctx.canvas.height,total=duration(doc);
   for(const item of doc.layers||[]){
    if(item.enabled===false||item.kind!=='text')continue;
-   const row=!comparison&&item.id===preview?.id?{...item,...preview.changes}:item;
+   const row=!comparison&&item.id===preview?.id?{...item,...positioned(item,preview.changes)}:item;
    const plan=clipverseCaptions.contextTiming(row,total),pose=clipverseCaptions.contextPose(plan,elapsed);
    if(!pose)continue;
-   const b=clipverseCaptions.contextBox(row,{...doc,inputMedia:editor.srcInfo()},plan);
+   const b=clipverseCaptions.contextBox(row,{...doc,inputMedia:editor.srcInfo(),...framing},plan);
    const offset=pose.dy*h/1920;
    const frame={x:b.x*w/1080,y:b.y*h/1920+offset,w:b.w*w/1080,h:b.h*h/1920};
    ctx.save();
@@ -1098,9 +1105,23 @@
     const x=l.x*w/1080,y=l.y*h/1920+offset;
     ctx.font=(l.size*h/1920/face.height)+'px "Arial Black", Arial';
     ctx.lineWidth=2*l.border*h/1920;ctx.strokeStyle='#040509';ctx.fillStyle='#'+l.color;
-    const m=ctx.measureText('Mg');
-    const baseline=y+((m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2||0);
-    ctx.strokeText(l.text,x,baseline);ctx.fillText(l.text,x,baseline);
+    const m=ctx.measureText(l.assOffset?l.text:'Mg');
+    const baseline=y+(l.assOffset&&Number.isFinite(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)?
+     (m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2:
+     (m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2-(l.assOffset||0)*h/1920||0);
+    ctx.strokeText(l.text,x,baseline);
+    if(!l.runs)ctx.fillText(l.text,x,baseline);
+    else{
+     const left=x-ctx.measureText(l.text).width/2;
+     let prefix='';
+     ctx.textAlign='left';
+     for(const run of l.runs){
+      ctx.fillStyle='#'+run.color;
+      ctx.fillText(run.text,left+ctx.measureText(prefix).width,baseline);
+      prefix+=run.text;
+     }
+     ctx.textAlign='center';
+    }
    }
    ctx.restore();
    if(comparison)continue;
@@ -1108,6 +1129,13 @@
    // frame. Unselected transparent cards must not steal a click from below.
    if(pose.opacity||selection===row.id&&root.open)hits.push({row,frame,offset});
    if(selection===row.id&&root.open&&video.paused&&editable(doc,row)){
+    if(row.alignImageEdge){
+     const slider=by('Edit').querySelector('[data-layer-field="y"]');
+     if(slider){
+      slider.value=(b.y+b.h/2)/19.2;
+      slider.nextElementSibling.textContent=slider.value+'%';
+     }
+    }
     Object.assign(outline.style,{left:100*frame.x/w+'%',top:100*frame.y/h+'%',width:100*frame.w/w+'%',height:100*frame.h/h+'%'});
     outline.hidden=false;
    }

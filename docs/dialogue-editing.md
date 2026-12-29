@@ -17,6 +17,16 @@ Follow the phone relative to the assembled edit. Split the picture for a distant
 
 The stored plan uses relative times and local range identifiers. Moving the retained source by a constant offset is safe. Changes to trims, speed, titles, layout or conflicting visual controls can suspend the old direction. A saved clip with a different clock must never silently show a shot from another sentence. A failed automatic direction can fall back to a normal export. Cancellation and storage failures propagate.
 
+## Short exchanges and sound tests
+
+For new CLAUGH clips, use **Achtergrond bij breed beeld** to change the flat dark surround or restore the blurred video. Saved projects without a background choice retain their original surround. A custom layout owns its own background.
+
+Word boundaries can separate a question from a short answer, a repeated call from a realization, and the realization from a reveal. These are editable breaks on the clip copy. The recording and the source transcript stay intact. The optional closing crop uses the existing face samples. It requires a brief timed reply, a single visible face and no significant action outside the crop. A missing sample, a conflicting layout or a failed render leaves the wide view available.
+
+The sound-test case needs an acoustic claim, a request to speak, repeated replies and an explanation in order. When there is one clear request to enter and a complete affirmative reply within the preceding 18 seconds, the edit can include that exchange. The question disappears before the explanation. The editor keeps the source audio. A clear closing statement followed by a pause and a separate topic may shorten the end. Unclear transitions stay intact. This is a narrow English and Dutch rule. It does not generate bespoke illustrations or infer missing dialogue.
+
+Run `node --test test/answer-framing.test.js test/wide-backdrop-editor.test.js test/story-edit.test.js` in the isolated test workspace to reproduce these cases.
+
 ## Local archive
 
 The operator may provide a private `approved-dialogue-archive.json` in the active data directory. Keep it out of Git. The supported schema and rejection cases are in `lib/dialogue-archive.js` and `test/dialogue-archive.test.js`. Each approved source consists of a local relative MP4, a digest and byte size, two entities, relationship phrases, one or two reviewed clean ranges with source pixel crops, and optionally an exact question and reply for the second range. Up to 64 sources are accepted. Use only material authorized for this purpose.

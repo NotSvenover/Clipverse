@@ -466,6 +466,9 @@ async function saveDraft(entry){
  if(!entry.dirty)return true;
  const doc=structuredClone(entry.doc), revision=entry.revision;
  const {restoreRevision,reason,element,target}=entry.operation||{};
+ // Undo can return to an implicit (legacy) blur while an ink save is in
+ // flight. Only send that default if the previous save actually set ink.
+ if(!restoreRevision&&doc.wideBackdrop==null&&state?.clips.find(c=>c.id===entry.id)?.wideBackdrop==='ink')doc.wideBackdrop='blur';
  const body=restoreRevision?{revision,element,reason}:
   {...doc,...cvCut.bounds(doc.segments),sourceId:entry.sourceId,revision,editReason:reason,historyTarget:target};
  const url='/api/clips/'+entry.id+(restoreRevision?'/versions/'+restoreRevision+'/restore':'');
@@ -707,6 +710,13 @@ function paintCaptionPlacement(doc,layout){
  help.textContent=placement.reserved?'De titel staat op de grens. De ondertiteling blijft automatisch apart.':
   split?'Op de grens blijft de tekst tussen camera en spel. Sleep voor een eigen plek.':'';
 }
+function wideLayout(layout){return ['blur','viral','speaker'].includes(layout)}
+function automaticCall(doc,clip){
+ return doc.layout==='auto'&&!!clip?.dialoguePlan&&!DialogueLayout.reason({...clip,...doc,...cvCut.bounds(doc.segments)});
+}
+function canChooseBackdrop(doc,clip){
+ return (!doc.outputRatio||doc.outputRatio==='9:16')&&!clipFraming.activeLayers(doc)&&(wideLayout(doc.layout)||automaticCall(doc,clip));
+}
 function paintEditor(rebuildCaptions=true){
  const doc=activeDraft();if(!doc)return;
  pairLinks.hidden=!!pairLinks.dataset.clip&&pairLinks.dataset.clip!==current.id;
@@ -717,6 +727,11 @@ function paintEditor(rebuildCaptions=true){
  window.dispatchEvent(new Event('cv-editor-paint'));
  for(const el of settings){
   const key=el.dataset.setting,value=doc[key]??defaults[key];
+  if(key==='wideBackdrop'){
+   el.closest('label').hidden=!canChooseBackdrop(doc,currentClip());
+   el.value=value==='ink'?'ink':'blur';
+   continue;
+  }
   if(key==='captionCheckText')el.closest('label').hidden=doc.captionStyle!=='claugh'||doc.captionFlow!=='focus';
   if(key==='captionFlow'||key==='captionFit')el.closest('label').hidden=doc.captionStyle!=='claugh';
   if(document.activeElement===el)continue;
@@ -777,7 +792,10 @@ for(const el of settings){
     else next.captionSize=value==='minimal'?50:76;
    }
    if(['cropX','cropY','zoom'].includes(key)&&next.layout!=='camera')next.layout='manual';
-   if(key==='blur'&&next.layout!=='headline')next.layout='blur';
+   if(key==='blur'&&next.layout!=='headline'){
+    if(!wideLayout(next.layout)&&!automaticCall(next,currentClip()))next.layout='blur';
+    if(next.wideBackdrop==='ink')next.wideBackdrop='blur';
+   }
   };
   if(el.type==='range'){
    before??=structuredClone(activeDraft());
@@ -1607,7 +1625,10 @@ function drawFrame(docOverride,clipOverride){
  const output=window.cvPreviewLayout?.prepare(doc,canvas,srcInfo(),Boolean(docOverride))??{w:540,h:960,sx:1,sy:1};
  const alternate=Boolean(doc.outputRatio&&doc.outputRatio!=='9:16');
  const custom=!alternate&&doc.frameLayers&&clipFraming.activeLayers(doc);
- const layout=alternate?'fit':custom?doc.layout:useFraming?framingAsset.layout:autoBox?'camera':doc.layout;
+ const layout=alternate?'fit':custom?doc.layout:automaticCall(doc,clip)?'blur':useFraming?framingAsset.layout:autoBox?'camera':doc.layout;
+ const contrastWide=!custom&&layout==='blur'&&clip.dialogueContrast;
+ const trimFooter=contrastWide&&clip.trimFooter>0&&clip.trimFooter<.2?clip.trimFooter:0;
+ const shared=useFraming?framingAsset.shared:contrastWide?clip.shared:undefined;
  if(!docOverride&&doc.layout!==layout)paintCaptionPlacement(doc,layout);
  const selector=$('#showSafe');
  const phone=!alternate&&(!doc.safeZone||doc.safeZone==='tiktok');
@@ -1655,10 +1676,14 @@ function drawFrame(docOverride,clipOverride){
    ctx.filter='blur(36px) brightness(.65)';ctx.drawImage(video,...rect,-40,panelY-40,620,gameHeight+80);
    ctx.restore();fit(0,panelY,540,gameHeight,...rect);
   }else cover(0,panelY,540,gameHeight,doc.gameFocus??.5,doc.gameY??.5,doc.gameZoom??1);
- }else if(layout==='blur'||layout==='headline'||layout==='viral'||layout==='speaker'){
-  ctx.filter='blur('+(doc.blur??22)+'px) brightness(.77)';cover(-24,-24,588,1008);ctx.filter='none';
+ }else if(wideLayout(layout)||layout==='headline'){
+  if(layout!=='headline'&&doc.wideBackdrop==='ink'){
+   ctx.fillStyle='#0b0c10';ctx.fillRect(0,0,540,960);
+  }else{
+   ctx.filter='blur('+(doc.blur??22)+'px) brightness(.77)';cover(-24,-24,588,1008);ctx.filter='none';
+  }
   if(layout==='headline')fit(0,240,540,480);
-  else if(useFraming&&framingAsset.shared)fit(0,0,540,960,video.videoWidth*framingAsset.shared.x,0,video.videoWidth*framingAsset.shared.w,video.videoHeight);
+  else if(shared||trimFooter)fit(0,0,540,960,video.videoWidth*(shared?.x??0),0,video.videoWidth*(shared?.w??1),video.videoHeight*(1-trimFooter));
   else fit(0,0,540,960);
  }else if(layout==='split'){
   fit(0,0,540,540);fit(0,540,540,420,video.videoWidth/2,video.videoHeight/2,video.videoWidth/2,video.videoHeight/2);
@@ -1672,7 +1697,9 @@ function drawFrame(docOverride,clipOverride){
   else cover(0,0,540,960,available>0?clamp((video.videoWidth*center-width/2)/available,0,1):.5);
  }else if(layout==='crop')cover(0,0,540,960);
  else fit(0,0,540,960);
- if(gold){
+ if(gold&&!custom&&layout==='blur'&&doc.wideBackdrop==='ink'){
+  ctx.save();ctx.fillStyle='#0b0c10';ctx.fillRect(0,0,540,99);ctx.fillRect(0,861,540,99);ctx.restore();
+ }else if(gold){
   ctx.save();ctx.filter='blur(18px) brightness(.46)';
   ctx.beginPath();ctx.rect(0,0,540,99);ctx.rect(0,861,540,99);ctx.clip();
   ctx.drawImage(video,0,0,video.videoWidth,video.videoHeight*.25,-32,-32,604,163);
@@ -1686,10 +1713,11 @@ function drawFrame(docOverride,clipOverride){
  window.cvLayers?.draw(ctx,doc,elapsed,relevant,Boolean(docOverride));
  if(!relevant)return;
  const {cutaway,soloCaptionY}=currentClip()??{};
- const key=JSON.stringify([soloCaptionY,doc.layers?.filter(l=>l.kind==='text'),doc.noteText,doc.noteAt,layout,doc.frameLayers,video.videoWidth,video.videoHeight,useFraming&&framingAsset.shared,doc.titlePlacement,doc.titleScale,doc.titleY,...titlePreviewSettings(doc),doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionX,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.captionFlow,doc.captionFit,doc.captionCheckText,doc.emphasis,doc.captionProfile,doc.reducedMotion,doc.captionOutline,doc.captionFont,cutaway?.id,doc.hideCutaway]);
+ const textFrame={layout,inputMedia:{width:video.videoWidth,height:video.videoHeight},shared,dialogueContrast:contrastWide,trimFooter};
+ const key=JSON.stringify([doc.wideBackdrop,soloCaptionY,doc.layers?.filter(l=>l.kind==='text'),doc.noteText,doc.noteAt,layout,doc.frameLayers,video.videoWidth,video.videoHeight,shared,trimFooter,doc.titlePlacement,doc.titleScale,doc.titleY,...titlePreviewSettings(doc),doc.gameTop,doc.titleStyle,doc.titleTint,doc.titlePoster,doc.hideCaptions,doc.wordsPerGroup,doc.accent,doc.outputRatio,doc.preset,doc.segments,doc.captions,doc.hook,doc.hookEnabled,doc.hookAccent,doc.speed,doc.safeZone,doc.safeInset,doc.captionX,doc.captionBottom,doc.captionSize,doc.captionStyle,doc.captionFlow,doc.captionFit,doc.captionCheckText,doc.emphasis,doc.captionProfile,doc.reducedMotion,doc.captionOutline,doc.captionFont,cutaway?.id,doc.hideCutaway]);
  if(key!==captionPreview.key){
   const first=segments[0],last=segments.at(-1),cut=segments.some((p,i)=>i&&p.start!==segments[i-1].end);
-  const clip={...doc,editorial:{text:doc.noteText,at:doc.noteAt},layout,start:first.start,end:last.end,inputMedia:{width:video.videoWidth,height:video.videoHeight},shared:useFraming?framingAsset.shared:null};
+  const clip={...doc,...textFrame,editorial:{text:doc.noteText,at:doc.noteAt},start:first.start,end:last.end};
   if(cut||(doc.speed??1)!==1){
    const speed=doc.speed??1;
    clip.start=0;clip.end=durationOf(doc)/speed;
@@ -1834,7 +1862,7 @@ function drawFrame(docOverride,clipOverride){
   });
   ctx.restore();
  }
- window.cvLayers?.drawText?.(ctx,doc,elapsed,Boolean(docOverride));
+ window.cvLayers?.drawText?.(ctx,doc,elapsed,Boolean(docOverride),textFrame);
  if(!docOverride&&video.paused){
   const hit=captionHits[0],note=$('#captionPositionNote');
   if(note)note.textContent=hit?'In beeld op '+hit.x+' px van links en '+(1920-hit.y)+' px van onder. 0 volgt de stijl.':'0 volgt de stijl. De veilige zone begrenst de positie.';

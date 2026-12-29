@@ -10,7 +10,7 @@ const groups={
   'captionFont','reducedMotion','emphasis','hideCaptions','eraseSubtitles','eraseY','eraseH'],
  camera:['cropX','cropY','zoom','camera','tracking','stageTrack'],
  gameplay:['gameFocus','gameY','gameZoom','fitInset'],
- layout:['layout','blur','gameTop','trimFooter','preset','safeZone','safeInset'],
+ layout:['layout','blur','wideBackdrop','gameTop','trimFooter','preset','safeZone','safeInset'],
  timeline:['start','end','speed','segments'],
  audio:['normalizeAudio','denoise','sourceAudio'],
  inserts:['cutawayExtra','hideCutaway','cutawayStart','cutawayLimit','hideGroupShot','editorial','dialogueOptions'],
@@ -181,7 +181,7 @@ function frame(){
  try{
   if(ready&&inRange(old)){
    const clip=editor.currentClip();
-   editor.drawFrame(old,{...preview.doc,groupScene:clip.groupScene,hostCamera:clip.hostCamera,cutaway:clip.cutaway});
+   editor.drawFrame(old,{...preview.doc,groupScene:clip.groupScene,hostCamera:clip.hostCamera,cutaway:clip.cutaway,dialoguePlan:clip.dialoguePlan});
   }
   copy(then,inRange(old));
  }finally{

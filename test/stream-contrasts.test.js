@@ -18,6 +18,18 @@ const label=()=>rows('Everybody is saying check the scoreboard.','Let me look.',
  'What is on the scoreboard?','We earned 160 points.','The scoreboard originally said we earned 460 points.',
  'Are you saying we lost 300 points?','We had 460 points!','On to the next thing.');
 const run=(lines,extra={})=>scan(lines,{source,options,...extra});
+test('a brief milestone needs matching values, an attempted save and a confirmed loss',()=>{
+ const milestone=()=>rows('We finally hit','nine hundred points','after three months.',
+  'Can we please draw?', 'Come on.', 'I need 900 points.', 'Come on!',
+  'We sent the offer.', 'Will they take the draw?', 'You lost.', 'There goes 900 points.', 'We held it for ten seconds!');
+ const [p]=run(milestone());
+ assert.equal(p.kind,'lost-milestone');
+ assert.equal(p.captions.at(-1).text,'We held it for ten seconds!');
+ assert.equal(p.captions.some(c=>c.text==='Come on!'),false);
+ for(const [i,t] of [[1,'eight hundred points'],[2,'yesterday.'],[7,'Maybe later.'],[9,'You won.'],[11,'Next item.']]){
+  const tmp=milestone();tmp[i].text=t;assert.equal(run(tmp).length,0,t);
+ }
+});
 test('a solo versus team story retains the two grades and their explanation',()=>{
  const pair=()=>rows('Your randoms in solo queue are not ready.','Try playing Viper.',
   'I have a clip somewhere.','With friends Viper is S tier.','In solo queue she is F tier.',

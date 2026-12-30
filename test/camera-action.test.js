@@ -12,6 +12,28 @@ const info={width:1280,height:720};
 const left={x:0,y:.15,w:.24,h:.31};
 const local={x:.1,y:.3,w:.07,h:.15,score:.94};
 
+test('a seated speaker stays locked through head movement and a missed detection',()=>{
+ const seq=batch(main);
+ for(const [i,s] of seq.entries())s.faces[0].x=.52+.035*Math.sin(i);
+ seq[5].faces=[];
+ const before=structuredClone(seq);
+ const {points}=portraitTrack(seq,16/9).tracking;
+ assert.equal(new Set(points).size,1);
+ assert.ok(Math.abs(points[0]-.52)<.003);
+ assert.deepEqual(seq,before);
+});
+
+test('a real lean pans inside the safe face margin and settles without hunting',()=>{
+ const seq=batch(main);
+ for(const [i,s] of seq.entries())s.faces[0].x=i<10?.39+.02*i:.59;
+ const {points}=portraitTrack(seq,16/9).tracking;
+ assert.ok(points.at(-1)-points[0]>.15);
+ for(const [i,p] of points.entries()){
+  assert.ok(!i||p>=points[i-1]);
+  assert.ok(Math.abs(p-seq[i].faces[0].x)+main.w*.68<=9/32/(16/9)+1e-8);
+ }
+});
+
 test('a solo portrait may not hide the card shown beyond either shoulder',async t=>{
  const seq=batch(main);
  t.mock.method(faces,'track',async()=>seq);

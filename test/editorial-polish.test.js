@@ -113,7 +113,7 @@ test('one low local click on a quiet requested replay, never over speech, activi
  const result=await automatic.apply(c,{},storage);
  assert.equal(result.click,true,JSON.stringify(c.warnings));
  const row=c.layers.at(-1),item=records.get(row.assetId);
- assert.equal(row.kind,'sound');assert.equal(row.at,7.675);assert.equal(row.duration,.06);
+ assert.equal(row.kind,'sound');assert.ok(Math.abs(row.at-7.625)<1e-6);assert.match(row.credit,/frosty ham/);assert.equal(row.duration,.06);
  assert.ok(item.file.endsWith('.wav')&&fs.existsSync(item.file));
  assert.ok(row.volume<.2);
  const extra=[],mix=compose({...c,layers:[row]},source.media,['-vf','null'],extra,[],storage.get,[]);

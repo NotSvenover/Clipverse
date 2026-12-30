@@ -156,3 +156,16 @@ These candidates enter the existing scene, overlap, speech and privacy checks. N
 For a completed call, check the editable cuts in the story version. The opening can jump from the subject to the decision to call. The automated cut preserves the call through the goodbye. An immediate reaction in the same scene can extend the ending, with a second cut when the speaker repeats an earlier phrase before the reaction. No archival footage or music is selected by this rule. Keep the uncut source and verify what the speakers actually said. Run `node --test test/call-edit.test.js test/story-edit.test.js`.
 
 Check with `node --test test/story-threads.test.js test/episode.test.js test/viewer-check.test.js`. For an offline comparison, replay the saved speech windows against the original clock and include existing candidates only once. Report retained media coverage separately. Missing footage, new transcript boundaries and visual checks can all change the final export count. Review calls for overlapping speech, especially names and stutters. A closed exchange does not verify claims made by the speakers.
+
+## Screen reactions and dialogue in automatic CLAUGH edits
+
+Review the source and the finished cut together. The original Lacy and Ron edit is a reference for the story and layout. Its manual timing is not an expected automatic output.
+
+1. Discovery checks a first listen, a visual reveal or a chat report followed by a specific response. A quiet reaction can qualify. These cues do not authenticate a claim or identify a recording.
+2. Story editing can restore a missing question and shorten a detour between a report and a check. It uses the original clock and keeps editable cuts. A conflicting selection, missing context or a privacy flag can prevent a cut.
+3. For supported side-camera scenes, inspect the camera, chat and player on both sides of the switch. Check the seam for black gaps. When the crop could hide a second subject or scoreboard, preserve the wider view.
+4. Dialogue balance measures quieter turns in eligible automatic edits before the final limiter. Check the export metadata for dialogueBalance. This changes gain on the mixed track and cannot isolate overlapping speakers. Audio locks and disabled normalization opt out.
+5. The first caption group may appear in white before speech. Replies wait for their own onset. Only one measured word can be yellow. Check uncertain names and spelling separately. Original transcript rows stay editable.
+6. Supported focus moves use matching easing in the editor and export. Reduced motion disables the move. A requested replay can receive a removable 60 ms click when both channels pass the silence check. No music is added by this rule.
+
+Run the screen-context, story-dialogue, story-screen, reaction-panels, dialogue-balance, speech-contract, caption-turns and editorial-polish tests together. On real broadcasts report footage coverage, muted intervals and reviewable exports separately. A green test suite cannot establish that a new clip is worth publishing.

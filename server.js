@@ -1395,6 +1395,16 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     if(clip.sensitive||clip.unresolved){trace.reject(candidate,clip.sensitive?'sensitive':'unresolved');continue;}
     Object.assign(clip,{fastLive:options.fastLive,...require('./lib/short-captions').claughCaptions,review:'pending'});
     if(clip.screenReaction){
+     // Keep the frame sampler on the continuous source clock. Shot changes
+     // and captions follow the same cut list when the export is assembled.
+     if(!job.sensitive&&!job.privacyReview&&!job.private&&!job.protected){
+      const blocked=part=>!!conflict(job,part)||privacy.privacyRisk(spoken,part,privacyChecks);
+      const edit=require('./lib/story-screen').build(clip,candidate,source,{blocked,spoken});
+      if(edit){
+       clip=edit;
+       event(job,'Verhaalmontage',clip.storyEdit.reason);
+      }
+     }
      let frames;
      try{
       const duration=clip.end-clip.start;
@@ -1485,11 +1495,13 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
        await require('./lib/automatic-reaction').apply(clip,source,signal))
      event(job,'Verhaalmontage',clip.storyEdit.reason);
     const automatic=await require('./lib/automatic-layers').apply(clip,{
+     signal,
      private:source.temporary||source.privacyReview||job.sensitive||job.privacyReview,
      bedId:options.bedCleared?options.bedId:undefined
     },{get,save,DATA,disk});
     signal.throwIfAborted();
     if(automatic.art)event(job,'Vergelijking','Twee illustraties toegevoegd bij de gesproken vergelijking.');
+    if(automatic.click)event(job,'Geluid','Zachte klik bij de herhaling. Je kunt deze geluidslaag aanpassen of uitzetten.');
     if(automatic.bed)event(job,'Muziek','Muzieklaag toegevoegd met automatisch zachter geluid bij spraak.');
     else if(automatic.bedReason)event(job,'Geluid',automatic.bedReason);
    }
@@ -1662,6 +1674,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
   if(latest?.trashedAt||latest?.revision!==baseRevision)return false;
   const framing=layout==='track'&&tracking?{points:tracking.points,cuts:tracking.cuts,interval:tracking.interval}:null;
   const meta={artifact:crypto.randomUUID(),revision,encoder:result.encoder,layout,framing,shared:adaptive?.shared??(clip.dialogueContrast&&layout==='blur'?clip.shared:undefined),camera:adaptive?.camera??(layout==='camera'?clip.camera:undefined),inset:adaptive?.inset,sourceSegments,speed,faceCoverage:adaptive?.coverage??tracking?.coverage??null,
+   ...(result.dialogueBalance?.length?{dialogueBalance:result.dialogueBalance}:{}),
    sceneChanges:adaptive?.sceneChanges??null,speakerSamples:adaptive?.speakerSamples??null,inspection,warnings:qualityWarnings,needsReview:qualityWarnings.length>0,media:info,seconds:(Date.now()-begun)/1000};
   if(preview){
    const file='preview-'+video;

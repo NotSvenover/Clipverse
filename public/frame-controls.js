@@ -68,7 +68,7 @@
  function deselect(){selected=null;guide.hidden=true;painted=null;}
  function message(text){by('frameNotice').textContent=text;}
  function shotName(s,range){
-  const {camera,gameplay}=F.layersAt(s.frame,range.start);
+  const {camera,gameplay}=F.layersAt(s.frame,range.start,false);
   if(!camera.hidden)return gameplay.hidden?'Facecam':'Twee lagen';
   if(gameplay.fit&&gameplay.sw===1&&gameplay.sh===1)return 'Volledig';
   return s.ratio*gameplay.sw<gameplay.sh?'Staand':'Uitsnede';
@@ -213,7 +213,7 @@
   const base=F.layoutModes.includes(layout)?layout:'blur';
   const initial=custom?doc.frameLayers.initial:F.initialLayers({...doc,layout:base,camera,inset,shared},ratio,gold);
   const frame=custom?doc.frameLayers:{layout:base,origin:doc.layout,...initial,initial,shots:[]};
-  const layers=F.layersAt(frame,t);
+  const layers=F.layersAt(frame,t,!doc.reducedMotion,ratio);
   const part=doc.segments.find(p=>p.start<=t&&t<p.end);
   const key=selected||(layers.camera.hidden?'gameplay':'camera'),track=layout==='track';
   const locked=Boolean(doc.locks?.layout||doc.locks?.[track?'camera':key]);

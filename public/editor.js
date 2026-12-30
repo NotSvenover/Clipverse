@@ -1654,7 +1654,7 @@ function drawFrame(docOverride,clipOverride){
   tracking,t,elapsed:elapsedAt(t,segments)/(doc.speed??1),gold});
  if(alternate)fit(0,0,output.w,output.h);
  else if(custom){
-  const scene=clipFraming.layersAt(doc.frameLayers,t);
+  const scene=clipFraming.layersAt(doc.frameLayers,t,!doc.reducedMotion,video.videoWidth/video.videoHeight);
   if(scene.background==='blur'){
    ctx.save();ctx.filter='blur(22px) brightness(.77)';cover(-24,-24,588,1008);ctx.restore();
   }else{ctx.fillStyle='#000';ctx.fillRect(0,0,540,960);}

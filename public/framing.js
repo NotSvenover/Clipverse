@@ -115,9 +115,37 @@
  function activeLayers(doc){
   return (!doc.outputRatio||doc.outputRatio==='9:16')&&doc.frameLayers?.layout===doc.layout&&layoutModes.includes(doc.layout);
  }
- function layersAt(frame,t){
+ // Ease only a measured, single-plane landscape shot.
+ // The main image stays anchored at the caption edge (or the title edge for
+ // a full-width view). No interpolation between unrelated camera scenes.
+ function focusMotion(frame,shot,ratio){
+  const p=shot?.gameplay,b=frame.gameplay;
+  if(!(shot?.ease>0&&shot.ease<=.7&&Number.isFinite(shot.ease))||frame.layout!=='blur'||
+     frame.background!=='black'||!frame.camera.hidden||shot.camera||shot.background||
+     !p?.fit||p.hidden||p.sh!==1||p.sw<.75||p.w!==1080||!b.fit||b.hidden||b.sw!==1||b.sh!==1)return;
+  const crop=p.sw<1;
+  if(!ratio)ratio=crop?1080/(p.h*p.sw):b.w/b.h;
+  if(!(ratio>=1.59&&ratio<=2.41))return;
+  const base=placed(b,ratio),target=placed(p,ratio);
+  if(crop?b.w!==1080||b.h!==1920||Math.abs(base.y+base.h-target.y-target.h)>3:
+     b.w!==992||b.x!==44||Math.abs(base.y-target.y)>3)return;
+  return {start:shot.motionFrom??shot.start,end:shot.motionUntil??shot.end,ease:shot.ease,
+   from:base.w,to:1080/p.sw,pan:crop?clamp(p.sx/(1-p.sw),0,1):.5,
+   edge:crop?base.y+base.h:base.y,crop,ratio};
+ }
+ function layersAt(frame,t,animate=true,ratio){
   const shot=frame.shots?.find(s=>s.start<=t&&t<s.end);
-  return Object.fromEntries(layerKeys.map(k=>[k,shot?.[k]??frame[k]]));
+  const scene=Object.fromEntries(layerKeys.map(k=>[k,shot?.[k]??frame[k]]));
+  const m=animate&&focusMotion(frame,shot,ratio);
+  if(m){
+   const phase=clamp(Math.min(t-m.start,m.end-t)/m.ease,0,1);
+   const k=(1-Math.cos(Math.PI*phase))/2;
+   const width=even(m.from+(m.to-m.from)*k),h=even(width/m.ratio);
+   const x=even((1080-width)*m.pan);
+   scene.gameplay=layer({...scene.gameplay,x:Math.max(0,x),y:m.crop?m.edge-h:m.edge,
+    w:Math.min(width,1080),h,sx:Math.max(0,-x)/width,sw:Math.min(1,1080/width)});
+  }
+  return scene;
  }
  // Playback order is independent of source order. The unmodified intervals
  // between two custom crops are shots in their own right.
@@ -143,6 +171,7 @@
  function override(frame,changes,range=null,{keepShots=false}={}){
   const result={...frame},shots=frame.shots||[];
   const apply=(s,next)=>{
+   if(layerKeys.some(k=>Object.hasOwn(changes,k)))delete s.ease;
    for(const key of layerKeys)if(Object.hasOwn(changes,key)){
     if(next[key]==null)delete s[key];else s[key]=next[key];
    }
@@ -163,7 +192,7 @@
     part[key]=frame[key];
    }
    const last=result.shots.at(-1);
-   if(!keepShots&&last?.end===start&&layerKeys.every(k=>JSON.stringify(last[k])===JSON.stringify(part[k])))last.end=end;
+   if(!keepShots&&last?.end===start&&!last.ease&&!part.ease&&layerKeys.every(k=>JSON.stringify(last[k])===JSON.stringify(part[k])))last.end=end;
    else result.shots.push(part);
   }
   if(result.shots.length>maxShots)return null;
@@ -187,7 +216,7 @@
   return {points,cuts:cuts.sort((a,b)=>a-b),interval};
  }
  const api={manual,detect,host,fitBox,groupScene,scene,layer,placed,initialLayers,
-  activeLayers,layersAt,shotRanges,override,trackAt,editTrack,layoutModes,maxShots,layerKeys};
+  activeLayers,layersAt,focusMotion,shotRanges,override,trackAt,editTrack,layoutModes,maxShots,layerKeys};
  if(typeof module!=='undefined')module.exports=api;
  else window.clipFraming=api;
 })();

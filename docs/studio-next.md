@@ -171,3 +171,9 @@ Review the source and the finished cut together. The original Lacy and Ron edit 
 Automatic solo framing holds a single crop when all sampled faces fit with margins and remain near the centre. When the presenter moves farther, a small neutral range absorbs tracking noise. Off-centre action can still veto the crop. This affects automatic framing only. Shake already present in the input needs a separate stabilization pass.
 
 Run the screen-context, story-dialogue, story-screen, reaction-panels, dialogue-balance, speech-contract, caption-turns and editorial-polish tests together. On real broadcasts report footage coverage, muted intervals and reviewable exports separately. A green test suite cannot establish that a new clip is worth publishing.
+
+### A rule, the play and the reaction
+
+Offline automatic story selection can keep a conditional question with the matching instruction and the immediate response. A greeting alone makes a poor library label, so for a short verified question in this pattern the library uses the question when the on-screen title is off. Shot drills require an explicit rule, a witnessed attempt and a related consequence. An extended gap needs sound and movement. Keep the screen, require review, and reject chapter breaks or a change of topic. These patterns retain room sound instead of adding a background track.
+
+Reproduce with test/shot-drill.test.js. Two separate ten-minute windows from an English basketball broadcast each recovered one candidate in an isolated run. Still verify the actual shooter, scoreboard, ASR names, shot outcome and timestamps. These detectors do not infer a player's identity or join a later game to an interview.

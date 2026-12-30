@@ -210,8 +210,10 @@ function paintTitle(doc){
   if(doc.preset==='original')titleReason.textContent='De stijl Origineel verbergt tekstlagen.';
   else if(!vertical)titleReason.textContent='De volledige titelopmaak is beschikbaar in 9:16.';
  }
- if(!doc.hook||!doc.hookEnabled||!vault)$('#titleSafety').textContent='';
- $('#titleVault').hidden=!vault||!vertical;
+ const adjustable=vertical&&(vault||doc.titleStyle==='story');
+ if(!doc.hook||!doc.hookEnabled||!adjustable)$('#titleSafety').textContent='';
+ $('#titleAccentFields').hidden=!vault;
+ $('#titleVault').hidden=$('#titleTimes').hidden=!adjustable;
  $('#titleEmojiPosition').hidden=!/[💀😭😂]/u.test(doc.hook);
  $('#titleAccentColor').value='#'+(doc.titleAccentColor||clipverseCaptions.titleColor(doc.titleTint));
  const tint=inspector.querySelector('[data-setting="titleTint"]');
@@ -1772,7 +1774,7 @@ function drawFrame(docOverride,clipOverride){
   if(dynamic){const scale=.98+.02*growth;ctx.scale(scale,scale);}
   else if(centered)ctx.scale(.82,1);
   else if(!hook)ctx.scale(.83+.04*growth,.96+.04*growth);
-  if(headline&&cue.titleBox){
+  if(headline&&cue.titleBox&&doc.titleStyle==='vault'){
    const font=clipverseCaptions.titleFont(doc.titleFont);
    ctx.font=(size/font.height)+'px "'+(font.name==='TikTok Sans Black'?'VaultTitle':font.name)+'", Arial';
    ctx.transform(.89,0,-.14,1,0,0);
@@ -1803,7 +1805,7 @@ function drawFrame(docOverride,clipOverride){
     if(part==='{\\b0\\1c&HFFFFFF&}'){yellow=false;continue}
     const text=part.replace(/\{[^}]*\}/g,'');
     if(!text)continue;
-    ctx.font=doc.titlePoster&&doc.titleStyle==='gold'?'italic '+(size*.84)+'px Impact':(yellow?'700 ':'600 ')+(size*.76)+'px "Segoe UI"';
+    ctx.font=doc.titlePoster&&doc.titleStyle==='gold'?'italic '+(size*.84)+'px Impact':(yellow?'700 ':'600 ')+(size*(doc.titleStyle==='story'?1/1.330078125:.76))+'px "Segoe UI"';
     runs.push({text,font:ctx.font,width:ctx.measureText(text).width,yellow});
    }
    if(doc.titleStyle==='story'){ctx.textBaseline='middle';ctx.lineJoin='round'}
@@ -1884,7 +1886,7 @@ function titlePoint(event){
 canvas.addEventListener('pointerdown',event=>{
  const doc=activeDraft(),at=video.currentTime;
  if(titleDrag||event.button!==0||event.isPrimary===false||mode!=='edit'||!doc||!doc.hookEnabled||
-    doc.titleStyle!=='vault'||!doc.segments.some(p=>at>=p.start&&at<p.end))return;
+    !['vault','story'].includes(doc.titleStyle)||!doc.segments.some(p=>at>=p.start&&at<p.end))return;
  const t=captionFrameTime(elapsedAt(at,doc.segments)/(doc.speed??1),doc.outputFps),p=titlePoint(event);
  const events=(captionPreview.events||[]).filter(c=>t>=c.from&&t<c.to);
  const lines=events.filter(c=>c.titleBox).map(c=>c.titleBox);

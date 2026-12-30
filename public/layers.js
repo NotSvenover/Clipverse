@@ -417,7 +417,7 @@
  }
  function closePicker(){
   picker=null;
-  by('Picker').hidden=true;by('File').value='';by('Credit').value='';by('Rights').checked=false;
+  by('Picker').hidden=true;by('File').value='';by('Credit').value='';by('Credit').dataset.auto='';by('Rights').checked=false;
  }
  async function pick(kind,oldId,replaceSuggestion=false){
   canAdd(kind,editor.activeDraft(),Boolean(oldId));
@@ -431,9 +431,24 @@
   by('Confirm').textContent=oldId||replaceSuggestion?'Vervangen':'Toevoegen';
   by('Confirm').disabled=true;
   try{
-   if(sound)tracks=await api('/api/cinematic/music');
+   if(sound){
+    const [library,sounds]=await Promise.all([api('/api/cinematic/music'),api('/api/sounds').catch(()=>null)]);
+    if(request!==picker)return;
+    tracks=library;
+    const good=sounds?.items.filter(row=>sounds.ratings[row.id]==='good')||[];
+    if(good.length){
+     const group=document.createElement('optgroup');
+     group.label='Goedgekeurde geluidseffecten';
+     for(const row of good){
+      const option=new Option(row.id.slice(1)+' · '+row.name,'sfx:'+row.id);
+      option.dataset.credit=row.artist+' · '+(row.source||row.original);
+      group.append(option);
+     }
+     by('Library').append(group);
+    }
+   }
    if(request!==picker)return;
-   const assets=sound?tracks:(state.sources||[]).filter(s=>!s.temporary&&!s.trashedAt&&!s.missing&&s.media?.duration);
+   const assets=sound?tracks.filter(t=>!t.effectId):(state.sources||[]).filter(s=>!s.temporary&&!s.trashedAt&&!s.missing&&s.media?.duration);
    for(const asset of assets)by('Library').add(new Option(asset.name||asset.title,asset.id));
   }catch{if(request===picker)message('Bibliotheek niet geladen. Je kunt een lokaal bestand kiezen.');}
   finally{if(request===picker)by('Confirm').disabled=false;}
@@ -450,8 +465,13 @@
  by('HideGroup').onchange=()=>editor.editDoc(d=>{d.hideGroupShot=by('HideGroup').checked;});
  by('Kind').onchange=closePicker;
  by('Cancel').onclick=closePicker;
- by('File').onchange=()=>{by('Library').value='';};
- by('Library').onchange=()=>{by('File').value='';};
+ function autoCredit(){
+  const input=by('Credit'),credit=by('Library').selectedOptions[0]?.dataset.credit||'';
+  if(credit||input.dataset.auto){input.value=credit;by('Rights').checked=false;}
+  input.dataset.auto=credit;
+ }
+ by('File').onchange=()=>{by('Library').value='';autoCredit()};
+ by('Library').onchange=()=>{by('File').value='';autoCredit()};
  by('Confirm').onclick=async()=>{
   if(!picker||busy)return;
   const request=picker,{kind,oldId}=request,sound=kind==='sound',credit=by('Credit').value.trim();
@@ -461,7 +481,12 @@
   if(!id&&!file)return message('Kies een lokaal bestand.');
   try{
    busy=true;by('Picker').disabled=by('Add').disabled=by('Kind').disabled=true;
-   if(file){
+   if(sound&&id.startsWith('sfx:')&&!file){
+    const item=await api('/api/sounds/'+id.slice(4)+'/track',{method:'POST'});
+    if(request!==picker||currentId!==request.clip)return;
+    id=item.id;
+    if(!tracks.some(t=>t.id===id))tracks.unshift(item);
+   }else if(file){
     message('Bestand lokaal controleren…');
     const body=new FormData();
     body.append(sound?'music':'video',file);

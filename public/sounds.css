@@ -1,0 +1,32 @@
+#sounds{max-width:1280px;margin:auto}
+#sounds>p,#soundDesk small,#soundDesk article p{color:#b6b5c9}
+#soundDesk .sdBar,#soundDesk .sdFilters,#soundDesk .sdTop,#soundDesk .sdVotes{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#soundDesk .sdBar{margin-top:24px;padding:14px;background:#1a1924;border:1px solid #323040;border-radius:16px}
+#soundDesk .sdBar small,#soundDesk .sdTime{margin-left:auto;font-variant-numeric:tabular-nums}
+#soundDesk select{width:auto;min-width:0;max-width:100%;margin:0}
+#soundDesk .sdInfo{color:#c3b4ff;min-height:22px;margin:12px 0}
+#soundDesk .sdList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:15px}
+#soundDesk article{padding:20px;border-radius:18px;border:1px solid #302f40;background:linear-gradient(145deg,#191924,#13131c)}
+#soundDesk article.playing{border-color:#b9a2ff;background:linear-gradient(145deg,#2c2549,#171523)}
+#soundDesk .sdPlay{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:50%;background:#c2b1ff;color:#130f21;font-size:17px}
+#soundDesk .sdTop{gap:13px}
+#soundDesk h2{font-size:19px;margin:3px 0 0;letter-spacing:-.4px}
+#soundDesk .sdWave{height:42px;display:flex;align-items:center;gap:2px;margin:18px 0 10px}
+#soundDesk .sdWave i{flex:1;background:#9686cc;border-radius:3px}
+#soundDesk .playing i{background:#d2c4ff}
+#soundDesk article p{font-size:14px;margin:0 0 14px}
+#soundDesk .sdVotes{gap:6px}
+#soundDesk .sdVotes button{flex:auto;font-size:13px;padding:10px 8px;min-height:42px;background:#272636;color:#dedbec}
+#soundDesk .sdVotes button:hover{background:#3b3852}
+#soundDesk .sdVotes [aria-pressed=true]{background:#ffd595;color:#291600}
+#soundDesk [data-vote=good][aria-pressed=true]{background:#8be2c8;color:#0c2821}
+#soundDesk [data-vote=bad][aria-pressed=true]{background:#ffb4bc;color:#310d13}
+#soundDesk article a{display:inline-block;margin-top:16px;font-size:12px;color:#aca7c0;text-decoration:none}
+#soundDesk article a:hover{text-decoration:underline}
+@media(max-width:620px){#soundDesk .sdFilters{order:3;flex:1 0 100%}#soundDesk select{flex:1;width:0;padding-inline:6px}#soundDesk article{padding:16px}}
+
+#soundDesk .sdLocal{display:inline-block;margin-top:16px;font-size:12px}
+#soundDesk input[type=search]{width:210px;margin:0}
+@media(max-width:620px){#soundDesk input[type=search]{width:100%}}
+#soundDesk article{scroll-margin-block:180px 12px}
+@media(min-height:660px) and (min-width:860px){#soundDesk .sdBar{position:sticky;top:82px;z-index:2}}

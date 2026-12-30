@@ -2,7 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {captionsFor}=require('../lib/short-captions');
 const {presetSettings}=require('../lib/short-presets');
-const clip={...presetSettings('viral-streamer'),preset:'viral-streamer',layout:'camera',hook:'Jynxzi tried giving chat life advice',start:0,end:14.23,captions:[{start:1,end:3,text:'Just compare yourself'}]};
+const clip={...presetSettings('viral-streamer'),titleStyle:'vault',preset:'viral-streamer',layout:'camera',hook:'Jynxzi tried giving chat life advice',start:0,end:14.23,captions:[{start:1,end:3,text:'Just compare yourself'}]};
 const {fromPalette,palette}=require('../lib/title-reference');
 const art={'😭':fromPalette(palette(Buffer.alloc(30000,200)))};
 const titles=patch=>captionsFor({...clip,...patch}).preview.filter(e=>e.style==='Headline');

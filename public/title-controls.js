@@ -1,6 +1,7 @@
 // Shared by the editor and PATCH. Legacy projects keep their existing visibility.
 (function(){
 'use strict';
+const cleanStyle=Object.freeze({titleStyle:'story',titlePlacement:'overlay',titlePoster:false});
 const defaults=Object.freeze({
  titleX:540,titleFont:'TikTok Sans Black',titleOutline:4,titleColor:'FEFEFE',titleAccentColor:null,
  titleManualPosition:false,titleManualBreak:0,titleStart:0,titleEnd:null,
@@ -48,7 +49,7 @@ function options(input,clip,clock=clip){
 }
 function resetStyle(doc){
  Object.assign(doc,defaults,{
-  titleStyle:'vault',titlePlacement:'overlay',titleTint:'claugh',titleScale:1,
+  ...cleanStyle,titleTint:'claugh',titleScale:1,
   titleY:['camera','viral'].includes(doc.layout)&&!doc.gameTop?768:330,hookAccent:''
  });
 }
@@ -103,7 +104,7 @@ function recut(before,next,clip){
     JSON.stringify(before.captions)===JSON.stringify(next.captions))return false;
  return apply(next,review(next,clip));
 }
-const api={options,mode,apply,request,resetStyle,defaults,preset,recut,review};
+const api={cleanStyle,options,mode,apply,request,resetStyle,defaults,preset,recut,review};
 if(typeof module==='object')module.exports=api;
 else globalThis.cvTitles=api;
 })();

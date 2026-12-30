@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/collection.css">
 <link rel="stylesheet" href="/versions.css">
 <link rel="stylesheet" href="/frame-controls.css">
-<link rel="stylesheet" href="/layers.css">
+<link rel="stylesheet" href="/layers.css"><link rel="stylesheet" href="/sounds.css">
 <link rel="stylesheet" href="/layer-crop.css">
 <link rel="stylesheet" href="/remake.css">
 <link rel="stylesheet" href="/workbench.css">
@@ -24,7 +24,7 @@
   <a href="#home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg>Start</a><a href="#library"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h20v15H2zM5 2h14 M10 10l5 3-5 3z"/></svg>Mijn clips</a><a href="#live"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7a6 6 0 0 0 0 10 M15 7a6 6 0 0 1 0 10 M6 4a10 10 0 0 0 0 16 M18 4a10 10 0 0 1 0 16 M12 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4"/></svg>Live volgen</a><a href="#queue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18 M3 12h10 M3 19h8 M17 12l5 4-5 4Z"/></svg><span id="progressLink">Wachtrij</span></a>
   <details id="moreTools"><summary><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h1v1H4zM11 11h1v1h-1zM18 11h1v1h-1z"/></svg>Meer</summary>
    <div><a href="#batch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v13H4z M7 21h10 M10 9l5 2.5L10 14z"/></svg>Opnames zoeken</a><a href="#calendar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3ZM7 3V7M17 3V7 M3 10h18"/></svg>Kalender</a><a href="#insights"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V12M12 20V4M20 20V9"/></svg>Resultaten</a><a href="#edit"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l5 5M3 21l5-1L22 6l-5-5L3 15z"/></svg>Editor</a><a href="#settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3M8.5 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5M15.5 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5"/></svg>Instellingen</a>
-    <hr><a href="#templates">Sjablonen</a><a href="#cinematic">Muziekmontage</a><a href="#watermark">Logo toevoegen</a></div>
+    <hr><a href="#sounds">Geluidseffecten</a><a href="#templates">Sjablonen</a><a href="#cinematic">Muziekmontage</a><a href="#watermark">Logo toevoegen</a></div>
   </details>
  </nav>
  <a class="studioProfile" href="#settings" title="Studio-instellingen"><span class="localDot" aria-hidden="true"></span>CLAUGH <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3M8.5 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5M15.5 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5"/></svg></a>
@@ -142,6 +142,11 @@
  <p id="queueSummary" role="status">Taken laden…</p>
  <div id="queueArchive" class="archiveTotal" role="status"></div>
  <div id="allJobs"></div>
+</section>
+<section class="view" id="sounds" hidden>
+ <h1>Geluidseffecten</h1>
+ <p>Alleen ‘Goed’ komt in de keuzelijst van de editor. Controleer vóór gebruik de rechten per fragment.</p>
+ <div id="soundDesk"></div>
 </section>
 <section class="view" id="templates" hidden><h1>Sjablonen</h1><p>Kies een stijl voor je volgende analyse. Eigen stijlen en referenties beheer je in de editor onder Eigen stijl en referenties.</p><div class="panel styleDemo"><div><label>Proefmontage met een opgeslagen clip<select id="sampleClip"></select></label><small>Bekijk maximaal vijf seconden van het eerste bronsegment. De stijl gebruikt de bestaande tekst. Je montage blijft bewaard.</small><p role="status" id="sampleStatus"></p></div><video controls playsinline hidden id="samplePlayer"></video></div><div id="stylesList" class="projectGrid"></div><div class="actions"><a href="#cinematic">Muziekmontage openen</a><button type="button" id="openMotion">Oud animatieproject openen…</button></div>
 <dialog id="motionProject" aria-labelledby="motionHeading">
@@ -370,7 +375,7 @@
     <button type="button" id="titleBelowTabs">Titel onder ‘Voor jou’</button>
     <details id="titleAdvanced"><summary>Opmaak, positie en tijd</summary>
      <div class="titleFields">
-      <label><input type="checkbox" data-setting="titlePoster"> Schuine blokletters</label><label>Titelstijl<select data-setting="titleStyle"><option value="vault">CLAUGH · cursief met accentkleur</option><option value="story">Wit met zwarte rand</option><option value="card">Zwart op wit</option><option value="gold">Wit met gele accenten</option><option value="classic">Klassiek · korte opening</option></select></label><label>Accentkleur<select data-setting="titleTint"><option value="claugh">CLAUGH · logokoraal</option><option value="ice">IJsblauw</option><option value="red">Rood</option><option value="coral">Koraal</option><option value="salmon">Zalm</option><option value="rose">Oudroze</option><option value="berry">Framboos</option><option value="yellow">Geel</option><option value="mint">Mintgroen</option><option value="pink">Roze</option><option value="orange">Oranje</option></select></label><label class="classicWords">Accentwoorden<input placeholder="Automatisch · vul - in voor wit" data-setting="hookAccent" maxlength="90"></label>
+      <label><input type="checkbox" data-setting="titlePoster"> Schuine blokletters</label><label>Titelstijl<select data-setting="titleStyle"><option value="story">CLAUGH · wit met zwarte rand</option><option value="vault">Cursief met accentkleur</option><option value="card">Zwart op wit</option><option value="gold">Wit met gele accenten</option><option value="classic">Klassiek · korte opening</option></select></label><label>Accentkleur<select data-setting="titleTint"><option value="claugh">CLAUGH · logokoraal</option><option value="ice">IJsblauw</option><option value="red">Rood</option><option value="coral">Koraal</option><option value="salmon">Zalm</option><option value="rose">Oudroze</option><option value="berry">Framboos</option><option value="yellow">Geel</option><option value="mint">Mintgroen</option><option value="pink">Roze</option><option value="orange">Oranje</option></select></label><label class="classicWords">Accentwoorden<input placeholder="Automatisch · vul - in voor wit" data-setting="hookAccent" maxlength="90"></label>
       <label>Titelachtergrond<select data-setting="titlePlacement"><option value="overlay">In beeld · met contour</option><option value="stage">Bovenaan · breder podium</option><option value="bands">Wazige stroken</option></select></label>
       <div class="studioPair"><label>Titelhoogte<input type="range" data-setting="titleY" min="120" max="1100"></label><label>Titelgrootte<input type="range" data-setting="titleScale" min=".6" max="1" step=".01"></label></div>
       <div id="titleVault" class="titleFields">
@@ -379,12 +384,14 @@
         <label>Hoogte in pixels<input id="titleHeight" type="number" step="1" min="120" max="1100"></label>
        </div>
        <small>Sleep de titel in het voorbeeld. De tekst blijft tussen de zijmarges.</small>
+       <div id="titleAccentFields" class="titleFields">
        <label>Lettertype<select data-setting="titleFont"><option>TikTok Sans Black</option><option>Arial Black</option><option>Verdana</option><option>Georgia</option></select></label>
        <div class="studioPair">
         <label>Tekstkleur<input type="color" data-setting="titleColor"></label>
         <label>Eigen accent<input type="color" id="titleAccentColor"></label>
        </div>
        <label>Rand in pixels<input type="number" data-setting="titleOutline" min="0" max="12" step="1"></label>
+       </div>
        <label>Tweede regel<select id="titleBreak"></select></label>
        <div id="titleEmojiPosition" class="titleFields">
         <label>Grootte emoji<input type="range" min=".6" max="1.35" step=".05" data-setting="titleEmojiScale"></label>
@@ -393,6 +400,8 @@
          <label>Hoogte emoji<input type="number" min="-40" max="40" data-setting="titleEmojiY"></label>
         </div>
        </div>
+       </div>
+      <div id="titleTimes" class="titleFields">
        <div class="studioPair">
         <label>Vanaf (s)<input type="number" min="0" step=".01" id="titleStart" required></label>
         <label>Tot (s)<input type="number" min=".01" step=".01" id="titleEnd" placeholder="Einde clip"></label>
@@ -641,7 +650,7 @@
 <div class="actions"><button>Voorbeeld vernieuwen</button></div></form>
 <label id="clipDrop">Kies een video of sleep deze hierheen<input id="clipFile" type="file" accept="video/*"></label>
 <div id="clipSample"></div><p role="status" id="clipNote"></p><div class="actions" id="clipChoices"></div></dialog><script src="/queue.js"></script><script defer src="/selection-review.js"></script>
-<script src="/app.js"></script><script src="/five.js" defer></script><script src="/title-reference.js"></script><script src="/studio-captions.js"></script><script src="/name-review.js"></script><script src="/framing.js"></script><script src="/quick.js"></script><script src="/learning.js"></script><script src="/batch.js"></script><script src="/youtube-radar.js"></script><script src="/cut-order.js"></script><script src="/reaction-interval.js"></script><script src="/preview-layout.js"></script><script src="/dialogue-layout.js"></script><script src="/dialogue-controls.js"></script><script src="/editor.js"></script>
+<script src="/app.js"></script><script src="/sounds.js" defer></script><script src="/five.js" defer></script><script src="/title-reference.js"></script><script src="/studio-captions.js"></script><script src="/name-review.js"></script><script src="/framing.js"></script><script src="/quick.js"></script><script src="/learning.js"></script><script src="/batch.js"></script><script src="/youtube-radar.js"></script><script src="/cut-order.js"></script><script src="/reaction-interval.js"></script><script src="/preview-layout.js"></script><script src="/dialogue-layout.js"></script><script src="/dialogue-controls.js"></script><script src="/editor.js"></script>
 <script src="/versions.js"></script>
 <script src="/extend-source.js"></script>
 <script src="/frame-controls.js"></script>

@@ -6,7 +6,7 @@ const {captionsFor}=require('../lib/short-captions');
 const {presetSettings}=require('../lib/short-presets');
 const clip={...presetSettings('viral-streamer'),preset:'viral-streamer',start:0,end:23,captions:[]};
 function accents(hook,hookAccent){
- const rows=captionsFor({...clip,hook,hookAccent}).preview.filter(r=>r.style==='Headline');
+ const rows=captionsFor({...clip,titleStyle:'vault',hook,hookAccent}).preview.filter(r=>r.style==='Headline');
  assert.ok(rows.every(r=>r.from===0&&r.to===23));
  return rows.flatMap(r=>Array.from(r.text.matchAll(/6A7CFE&\}([^{}]+)/g),m=>m[1]));
 }

@@ -65,7 +65,7 @@ test('the preview carries the approved title for the entire story or omits it co
  apply(clip);
  assert.ok(rows().length);
  assert.ok(rows().every(c=>c.from===0&&c.to===clip.end-clip.start));
- assert.ok(rows().some(c=>c.text.includes('6A7CFE')));
+ assert.ok(rows().every(c=>c.text.includes('Segoe UI Semibold')&&c.text.includes('FFFFFF')&&!c.text.includes('6A7CFE')));
  clip.captions.pop();
  clip.captions.pop();
  apply(clip);

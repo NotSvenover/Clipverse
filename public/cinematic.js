@@ -75,7 +75,7 @@ const cinematicStudio = (() => {
     const request = ++trackRequest;
     const result = await api('/api/cinematic/music');
     if (request !== trackRequest) return;
-    tracks = result;
+    tracks = result.filter(track=>!track.effectId);
     optionsFor(field('Music'),tracks,'Zonder muziek',requestedAt === selection ? preferred : undefined);
     selectTrack();
   }

@@ -1356,9 +1356,6 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     clip.uncertainSpeech=captions.some(c=>c.loopAdjusted);
     if(clip.uncertainSpeech)clip.warnings.push('Herhaling in transcript ingekort. Controleer de spraak.');
     clip.uncertainSpeech||=repeated;
-    clip.titlePoster=true;
-    clip.titleStyle='vault';
-    clip.titlePlacement='overlay';
     Object.assign(clip,require('./lib/short-video').screenLayout(clip,source.media));
     if(clip.hostCamera&&!clip.screenReaction){
      try{
@@ -3122,6 +3119,7 @@ function montageMusic(id){
  if(!music)throw Error('Kies een opgeslagen muziektrack.');
  return music;
 }
+require('./lib/sound-library').register(app,{get,save,DATA});
 const publicMusic=({file,...music})=>music;
 const remeasureMusic=require('./lib/track-analysis').create({get,save,enqueue,readMusic:cinematic.readMusic});
 app.post('/api/cinematic/music/:id/analyze',async(req,res)=>{

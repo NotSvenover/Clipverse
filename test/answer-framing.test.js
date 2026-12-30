@@ -159,7 +159,7 @@ test('The key detail uses CLAUGH coral across the actual image edge, respecting 
  assert.deepEqual([...titleWords(hook,'old','vault')],['72hour']);
  assert.deepEqual([...titleWords(hook,'room','vault')],['room']);
  assert.equal(titleWords(hook,'-','vault').size,0);
- const title=patch=>captionsFor(room({layout:'blur',inputMedia:{width:1920,height:1080},hookEnabled:true,
+ const title=patch=>captionsFor(room({layout:'blur',titleStyle:'vault',inputMedia:{width:1920,height:1080},hookEnabled:true,
     hook,captions:[],...patch})).preview.filter(row=>row.style==='Headline').map(row=>row.text);
  const rows=title({});
  assert.match(rows.join(''),/6A7CFE&\}72-hour/);

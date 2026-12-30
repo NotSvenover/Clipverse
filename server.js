@@ -54,6 +54,7 @@ const workSettings=()=>resources.effective(settings);
 const rolling=path.join(DATA,'tmp','rolling');
 const acquisitions=require('./lib/source-acquisition');
 const transfers=acquisitions.sharedWork(),uploads=acquisitions.sharedWork();
+const inspectVideo=acquisitions.videoInspector(ingest,transfers);
 const {clearWork, importError} = require('./lib/task-recovery');
 function removeScratch(parent,dir){
  const target=path.resolve(dir);
@@ -1834,6 +1835,17 @@ app.post('/api/sources',upload.single('video'),async(req,res,next)=>{
   if(!req.file)return res.status(400).json({error:'Videobestand ontbreekt.'});
   const source={id:crypto.randomUUID(),file:req.file.path,name:req.file.originalname,platform:'Lokaal',created:new Date().toISOString()};
   if(req.body.authorized==='yes')source.authorization='user-confirmed';
+  if(req.body.recording==='tab'){
+   if(!source.authorization)throw Error('Bevestig dat je dit tabblad mag opnemen.');
+   // Browser WebM streams usually have no duration or seek index. Copy
+   // packets once without re-encoding before hashing the permanent file.
+   disk.check(req.file.size);
+   const indexed=source.file+'.webm';
+   try{
+    await media.run(['-n','-i',source.file,'-map','0:V:0','-map','0:a:0','-c','copy','-fflags','+bitexact','-f','webm',indexed]);
+    await fsp.rename(indexed,source.file);
+   }finally{await fsp.rm(indexed,{force:true});}
+  }
   if(req.body.origin){
    if(!source.authorization)throw Error('Bevestig dat je dit bestand mag opslaan en bewerken.');
    const ref=require('./lib/discovery').identity(req.body.origin);
@@ -2112,7 +2124,7 @@ async function acquireSource(link,signal,send){
   await fsp.mkdir(dir,{recursive:true});
   let file,id;
   try{
-   const {meta,raw}=await ingest.inspect(link.url,signal);
+   const {meta,raw}=await inspectVideo(link.url,signal);
    if(raw?.is_ad===true||raw?.is_advertisement===true||raw?.has_drm)
     throw Error('Deze bron is gemarkeerd als advertentie of beveiligde media. Open de originele post.');
    send({name:meta.title,stage:'Video-informatie opgehaald',detail:meta.title});
@@ -2172,7 +2184,12 @@ app.post('/api/urls/recognize',(req,res)=>res.json(ingest.recognize(req.body.url
 app.post('/api/urls/inspect',async(req,res)=>{
  const abort=new AbortController();
  res.once('close',()=>abort.abort());
- const {meta}=await ingest.inspect(req.body.url,abort.signal);res.json(meta);
+ const link=ingest.recognize(req.body.url);
+ if(link.platform==='YouTube'&&link.kind==='video'){
+  const local=cachedVideo(link);
+  if(local)return res.json({...link,title:local.name,duration:local.media?.duration,liveStatus:'video'});
+ }
+ const {meta}=await inspectVideo(req.body.url,abort.signal);res.json(meta);
 });
 app.post('/api/urls/generate',async(req,res)=>{
  const match=ingest.recognize(req.body.url);

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; media-src blob: 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Tabblad opnemen · Clipverse</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d0e13;color:#faf9ff;font:16px/1.5 system-ui,sans-serif}
+main{width:min(720px,94%);margin:5vh auto;padding:clamp(18px,4vw,36px);background:#191923;border:1px solid #333341;border-radius:22px}
+header,.actions{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+a,header{color:#c3b4ff}h1{font-size:clamp(24px,4vw,34px);line-height:1.2;margin-bottom:12px}
+p{color:#c5c6da}label{display:block;margin:16px 0}input{accent-color:#baacff;width:18px;height:18px;vertical-align:middle}
+video{width:100%;max-height:42vh;background:#07070a;border-radius:12px}
+button{padding:13px 18px;font:inherit;font-weight:650;border:0;border-radius:12px;background:#bcadff;color:#141420;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}button.secondary{color:white;background:#323143}button:focus-visible,a:focus-visible{outline:3px solid white}
+.actions{justify-content:flex-start}#message{border-left:3px solid #bba8ff;padding:0 12px;color:#fff}
+#clock{font-variant-numeric:tabular-nums;color:#ffad98}small{color:#a9aabe} [hidden]{display:none}
+</style>
+<script src="/tab-import.js" defer></script>
+</head>
+<body>
+<main>
+<header><strong>Clipverse</strong><a href="/" id="home">Naar studio</a></header>
+<h1>Tabblad opnemen</h1>
+<p>Speel een video in Edge of Chrome af en maak er lokaal clips van. Dit duurt net zo lang als het afspelen. Heb je het bestand al? Dan is <a href="/">Bestand kiezen</a> sneller.</p>
+<div id="setup">
+<p>Zet de video klaar op pauze. Kies alleen het videotabblad en zet <strong>Tabbladaudio delen</strong> aan. Controleer het voorbeeld voordat je begint. De opname stopt bij 1 GiB (ongeveer 28 minuten, afhankelijk van het beeld).</p>
+<label><input type="checkbox" id="consent"> Ik mag dit beeld en geluid opnemen en bewerken. De video is onbeveiligd.</label>
+</div>
+<video id="preview" muted autoplay playsinline hidden></video>
+<p id="message" role="status">Er wordt nog niets opgenomen.</p>
+<label id="analysis"><input type="checkbox" id="clips" checked> Na afloop automatisch clips maken</label>
+<div class="actions">
+<button id="pick" disabled>Tabblad kiezen</button>
+<button id="start" hidden>Opname starten</button>
+<button id="stop" hidden>Stoppen en opslaan</button>
+<span id="clock" hidden></span>
+<button id="cancel" class="secondary" hidden>Annuleren</button>
+<button id="retry" hidden>Opnieuw proberen</button>
+<a id="download" hidden>Opname bewaren</a>
+<a id="queue" href="/#queue" hidden>Wachtrij bekijken</a>
+</div>
+<p><small>Alles wat in het gekozen tabblad verschijnt of klinkt kan in de opname terechtkomen. Gebruik geen privégegevens. Laat dit venster open tot het opslaan klaar is.</small></p>
+</main>
+</body>
+</html>

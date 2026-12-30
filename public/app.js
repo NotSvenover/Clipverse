@@ -315,18 +315,23 @@ $('#url').addEventListener('input',()=>{
  $('#platformPreview').replaceChildren();$('#recovery').hidden=true;clearTimeout(lookupTimer);lookup?.abort();recognized=null;$('#recognized').textContent='';
  const url=$('#url').value;
  if(!url)return;
- const controller=new AbortController();lookup=controller;
+ const controller=new AbortController(),version=inputVersion;lookup=controller;
  lookupTimer=setTimeout(async()=>{
   try{
    const match=await post('/api/urls/recognize',{url},controller.signal);
    if(controller.signal.aborted)return;
    offerPreview(match);recognized=match;$('#recognized').textContent=match.platform+' · Videogegevens ophalen…';
-   const meta=await post('/api/urls/inspect',{url},controller.signal);
-   if(controller.signal.aborted)return;
+   controller.metadata=post('/api/urls/inspect',{url},controller.signal);
+   const meta=await controller.metadata;
+   if(controller.signal.aborted||version!==inputVersion)return;
    if(match.kind==='shortlink')offerPreview(meta);
    recognized=meta;
    $('#recognized').innerHTML=`<div class="metadata">${image(thumbnail(meta))}<div><small>${esc(meta.platform)} · ${esc(statuses[meta.liveStatus])} ${meta.duration?'· '+time(meta.duration):''}</small><strong>${esc(meta.title)}</strong><small>${esc(meta.creator)}</small><small>${esc([meta.width&&meta.height?meta.width+'×'+meta.height:'',meta.published?.slice(0,10),Number.isFinite(meta.views)?meta.views.toLocaleString('nl-NL')+' weergaven':'',meta.audioLanguages?.length?'Audio '+meta.audioLanguages.join(', '):'',meta.subtitleLanguages?.length?'Ondertitels '+meta.subtitleLanguages.join(', '):'',meta.autoCaptionLanguages?.length?meta.autoCaptionLanguages.length+' automatische ondertiteltalen':''].filter(Boolean).join(' · '))}</small></div></div>`;
-  }catch(problem){if(!controller.signal.aborted)$('#recognized').textContent=recognized?'Geen aanvullende gegevens beschikbaar. Je kunt de import proberen.':problem.message;}
+  }catch(problem){
+   if(controller.signal.aborted||version!==inputVersion)return;
+   if(recognized?.platform==='YouTube'&&problem.message.startsWith('YouTube vraagt om verificatie'))return recoverLink(recognized.url,problem.message);
+   $('#recognized').textContent=recognized?'Geen aanvullende gegevens beschikbaar. Je kunt de import proberen.':problem.message;
+  }finally{delete controller.metadata}
  },400);
 });
 async function submit(event,work){
@@ -354,12 +359,21 @@ async function startImport(event,version){
  const url=$('#url').value;
  const prepareOnly=event.submitter?.id==='prepareLink';
  const settings=options(),authorized=$('#sourceConsent').checked;
- lookup?.abort();clearTimeout(lookupTimer);
- const controller=lookup=new AbortController();
+ clearTimeout(lookupTimer);
+ // Let the server share an in-flight metadata read with the submit request.
+ const reuseLookup=recognized?.platform==='YouTube'&&recognized.kind==='video'&&lookup&&!lookup.signal.aborted;
+ if(!reuseLookup)lookup?.abort();
+ const controller=reuseLookup?lookup:(lookup=new AbortController());
  const match=recognized||await post('/api/urls/recognize',{url},controller.signal).catch(e=>{if(!controller.signal.aborted)throw e});
  if(version!==inputVersion)return;
- const meta=match.liveStatus||match.kind==='channel'?match:await post('/api/urls/inspect',{url},controller.signal).catch(()=>match);
- if(version!==inputVersion)return;
+ const meta=match.liveStatus||match.kind==='channel'?match:await (controller.metadata||post('/api/urls/inspect',{url},controller.signal)).catch(problem=>{
+  if(match.platform==='YouTube'&&problem.message.startsWith('YouTube vraagt om verificatie')){
+   if(version===inputVersion)recoverLink(match.url,problem.message,prepareOnly);
+   return null;
+  }
+  return match;
+ });
+ if(version!==inputVersion||!meta)return;
  if(meta.kind==='channel'||['live','offline','upcoming'].includes(meta.liveStatus)){
   window.liveChannels.prefill(meta.url);
   if(version===inputVersion)location.hash='live';

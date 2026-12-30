@@ -4,6 +4,41 @@ const assert=require('node:assert/strict');
 const {setImmediate:next}=require('node:timers/promises');
 const {sharedWork,requestKey}=require('../lib/source-acquisition');
 const {recognize,videoKey}=require('../lib/ingest');
+const {videoInspector}=require('../lib/source-acquisition');
+const ron='https://youtu.be/frPkw8Pe9dc';
+
+test('one metadata read for paste, submit and worker, short expiry and no live reuse',async()=>{
+ let calls=0,now=0,status='video';
+ const inspect=videoInspector({recognize,inspect:async()=>({meta:{liveStatus:status},raw:{id:++calls}})},sharedWork(),()=>now);
+ const [a,b]=await Promise.all([inspect(ron),inspect(recognize(ron).url)]);
+ assert.equal(a,b);assert.equal(await inspect(ron),a);assert.equal(calls,1);
+ now=60001;status='live';
+ await inspect(ron);await inspect(ron);
+ assert.equal(calls,3);
+});
+test('verification cooldown is per video and other failures are not cached',async()=>{
+ let calls=0,now=0;
+ const inspect=videoInspector({recognize,inspect:async url=>{
+  calls++;throw Error(url.endsWith('frPkw8Pe9dc')?'HTTP Error 429':'Private video');
+ }},sharedWork(),()=>now);
+ for(let i=0;i<2;i++){
+  await assert.rejects(inspect(ron),{code:'YOUTUBE_VERIFICATION'});
+  await assert.rejects(inspect('https://youtu.be/aaaaaaaaaaa'),/Private/);
+ }
+ assert.equal(calls,3);now=30001;
+ await assert.rejects(inspect(ron),{code:'YOUTUBE_VERIFICATION'});
+ assert.equal(calls,4);
+});
+test('cancellation never poisons the next lookup',async()=>{
+ const first=new AbortController();
+ let calls=0;
+ const inspect=videoInspector({recognize,inspect:async()=>{
+  calls++;await next();return {meta:{liveStatus:'video'}};
+ }},sharedWork());
+ const result=inspect(ron,first.signal);
+ await next();first.abort();await assert.rejects(result,{name:'AbortError'});
+ await next();await inspect(ron);assert.equal(calls,2);
+});
 
 test('aliases share a source and matching intent, separate platform edits keep their own analysis',()=>{
  const key=(url,options,extra={})=>requestKey(recognize(url),extra,options,extra.signals,videoKey);

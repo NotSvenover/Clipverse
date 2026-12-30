@@ -136,6 +136,12 @@ test('one low local click on a quiet requested replay, never over speech, activi
  for(const settings of [{private:true},{bedId:'requested'}]){
   assert.equal((await automatic.apply(structuredClone(clean),settings,storage)).click,undefined);
  }
+ // The source already has a hit 270 ms after the replay starts.
+ const hit=path.join(DATA,'stream-hit.mp4');
+ await media.run(['-f','lavfi','-i','color=white:s=32x18:r=1:d=12','-i',path.resolve('assets/sounds/replay.wav'),
+  '-af','adelay=5870:all=1,apad','-t','12','-threads','1','-c:v','libx264','-c:a','aac',hit],undefined,1024,undefined,undefined,true);
+ records.set(source.id,{...source,file:hit});
+ assert.equal((await automatic.apply(structuredClone(clean),{},storage)).click,undefined);
  await makeSource('anoisesrc=color=white:amplitude=0.1:sample_rate=8000:duration=12','busy');
  assert.equal((await automatic.apply(structuredClone(clean),{},storage)).click,undefined);
 });

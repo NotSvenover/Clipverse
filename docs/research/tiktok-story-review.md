@@ -43,3 +43,13 @@ The optional local music choice under **Zelf instellen of knippen → CLAUGH-muz
 In Lagen select Vergelijking met pijl. Choose two different local pictures, identify the reason and complete both source and verification sections. Adjust placement, width, time interval and direction as a unit. The selected pictures persist as small local RGBA assets so edits can be revisited. A missing picture, mismatched digest, absent credit or unchecked permission, identity or relevance suppresses the entire comparison. The timeline and renderer share the same graphic and bounds. Check faces, hands, props and embedded text visually. Safe margins cannot detect occlusion of a moving person.
 
 Focus speech timing rounds inward at centisecond precision. An uncertain word stays white. An interval shorter than one full tick has no yellow tick. Music and foley remain opt-in. No track is fetched or inserted as a substitute for editorial content.
+
+## 2026-12-30 · Lacy’s plan for Ron
+
+[Clipsters reference](https://www.tiktok.com/@cl1psters/video/7724533480956185869) and [original broadcast at 09:25](https://www.twitch.tv/videos/2971741126?t=0h9m25s). High confidence in source and speech match. No matching VOD ID in the current production records. This does not establish a detector miss. The reference predates the evening broadcast reviewed separately.
+
+At roughly 3, 9, 13, 17 and 21 seconds the square edit uses the same centered, two-line white sentence with a dark outline below the face. The premise names the people and stakes, leaving the method for the speaker. Speech dominates. No reliable evidence for a specific added effect or a causal link to retention.
+
+For a single speaker describing one plan, try the existing story overlay first. Keep a single accurate premise in sentence case, check it against the most forward head position, and avoid competing text. Keep the usual word highlighting on other formats. In the independent source cut, retain the chat reaction and retraction, which change the meaning of the threat. No added music or foley in this example. This is a review preference, not a global preset change.
+
+For requested replays only, the optional click now checks both audio channels throughout the same 350 ms guarded by caption timings. A source hit 270 ms after the boundary previously slipped through. Tests cover that case and the silent positive control.

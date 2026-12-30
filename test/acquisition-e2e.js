@@ -110,6 +110,23 @@ async function run(){
  assert.equal(last.sources.filter(s=>s.id===(last.jobs.find(j=>j.id===second.id).sourceId)).length,1);
  assert.equal((await fs.readdir(uploads)).length,3);
  console.log('Six uploads, isolated credit, shared URL transfer, cancellation and three retained originals verified.');
+ // An excerpt attributed to a YouTube URL is not the whole source.
+ const full=path.join(folder,'full.mp4');
+ await media.run(['-y','-i',sample,'-f','lavfi','-i','sine=frequency=445','-t','4','-c:v','copy','-c:a','aac',full],undefined,undefined,undefined,undefined,true);
+ const linked=new FormData(),url='https://youtu.be/aaaaaaaaaaa';
+ linked.set('video',new Blob([await fs.readFile(full)]),'Full.mp4');
+ linked.set('origin',url);linked.set('authorized','yes');linked.set('completeYouTube','yes');
+ linked.set('expectedSeconds','100');
+ await assert.rejects(api('sources',linked),/bevestigd/);
+ linked.set('expectedSeconds','4');
+ const whole=await api('sources',linked);
+ ingest.inspect=async()=>{throw Error('Network should never be used for a linked source')};
+ assert.equal((await api('urls/inspect',{url})).title,'Full.mp4');
+ const ready=await submit(true,url);
+ await until(async()=>(await job(ready.id))?.status==='done');
+ assert.equal((await job(ready.id)).sourceId,whole.id);
+ assert.equal(starts,1);
+ console.log('Verified full import reused by URL, mismatched duration rejected.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
  complete();global.fetch=realFetch;

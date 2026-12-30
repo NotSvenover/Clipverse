@@ -90,7 +90,7 @@ let browser;
  await paste('https://youtu.be/verify12345');
  await p.waitForSelector('#recovery:visible');
  assert.match(await p.innerText('#recognized'), /YouTube vraagt om verificatie/);
- assert.equal(await p.getAttribute('#recordTab','href'),'/tab-import.html?prepare=1');
+ assert.equal(await p.getAttribute('#autoImport','href'),'/youtube-import.html');
  assert.equal(await p.evaluate(()=>state.jobs.some(job=>job.url?.includes('verify12345'))),false);
  await paste('https://youtu.be/unavailable');await p.waitForSelector('#recovery:visible');
  await p.setInputFiles('#import input[type=file]',file);

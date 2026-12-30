@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>YouTube-import · Clipverse</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d0e13;color:#faf9ff;font:16px/1.55 system-ui,sans-serif}
+main{width:min(650px,92%);margin:7vh auto;padding:clamp(20px,5vw,40px);background:#191923;border:1px solid #363547;border-radius:22px}
+header{display:flex;justify-content:space-between;align-items:center;color:#c3b4ff}
+h1{font-size:clamp(24px,4vw,32px);line-height:1.2}p,li{color:#c8c8db}li{margin-bottom:10px}ol{padding-left:22px}
+a{color:#d1c1ff}button{font:inherit;font-weight:650;padding:12px 18px;border:0;border-radius:12px;background:#c1afff;color:#151425;cursor:pointer}
+button:disabled{opacity:.55}#state{background:#242335;color:#faf9ff;padding:14px;border-radius:12px}
+small{display:block;color:#b6b5c5;margin-top:18px}
+</style>
+<script src="/youtube-import.js" defer></script>
+</head>
+<body>
+<main>
+<header><strong>Clipverse</strong><a href="/">Terug naar de studio</a></header>
+<h1>Automatische YouTube-import</h1>
+<p id="state" role="status">Koppeling controleren…</p>
+<ol>
+<li>Plak een openbare YouTube-link en druk op <strong>Maak clips</strong>.</li>
+<li>Clipverse probeert de video eerst rechtstreeks te downloaden.</li>
+<li>Vraagt YouTube om verificatie of zijn er te veel verzoeken? Dan kan Clipverse de link automatisch naar vidIQ sturen. De video komt in je vidIQ-bibliotheek en wordt lokaal geanalyseerd.</li>
+</ol>
+<p>Gebruik dit alleen voor video's die je mag hergebruiken. De kwaliteit via vidIQ kan lager zijn. Clipverse start alleen een import als vidIQ die als gratis vermeldt.</p>
+<button id="connect" hidden>vidIQ koppelen en automatisch gebruiken</button>
+<button id="disconnect" hidden>Koppeling op deze pc uitzetten</button>
+<small>Clipverse bewaart de koppeling versleuteld onder je Windows-account. Deze functie publiceert niets. Uitzetten verwijdert geen video's uit vidIQ.</small>
+</main>
+</body>
+</html>

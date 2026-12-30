@@ -196,7 +196,7 @@
  <button type="button" data-remake><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l5 5M3 21l5-1L22 6l-5-5L3 15z"/></svg>Maak eigen versie</button>
  <a href="#live" id="liveShortcut"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7a6 6 0 0 0 0 10 M15 7a6 6 0 0 1 0 10 M6 4a10 10 0 0 0 0 16 M18 4a10 10 0 0 1 0 16 M12 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4"/></svg><span id="liveHomeCount">Live volgen</span></a>
 </div>
-<div id="recovery" hidden><a target="_blank" rel="noreferrer">Origineel openen</a> <button type="button">Opnieuw proberen</button> <a id="recordTab" hidden href="/tab-import.html" target="_blank" rel="noreferrer">Tabblad opnemen in Edge of Chrome</a> <button type="button">Eigen bestand kiezen</button></div>
+<div id="recovery" hidden><a target="_blank" rel="noreferrer">Origineel openen</a> <button type="button">Opnieuw proberen</button> <a id="autoImport" hidden href="/youtube-import.html" target="_blank" rel="noreferrer">Automatische YouTube-import instellen</a> <button type="button">Eigen bestand kiezen</button></div>
 </header>
 <section class="panel prepare" id="prepare" hidden>
  <div><div class="heading"><h2>Bronvideo</h2><a href="#home">Andere video kiezen</a></div><video controls playsinline preload="metadata" id="originVideo"></video><h3 id="originName"></h3><p id="originInfo"></p><p id="originError" role="alert"></p></div>
@@ -572,6 +572,7 @@
   </section>
   <section id="connections" class="cvPrefPage" hidden>
    <div class="heading"><h2>Accounts</h2><button id="refreshAccounts">Opnieuw controleren</button></div>
+   <p><a href="/youtube-import.html" target="_blank" rel="noreferrer">Automatische YouTube-import via vidIQ</a></p>
    <p>Hier zie je de koppelingen van Clipverse. Een login in je browser of bij vidIQ staat hier los van.</p>
    <div id="accountCards"></div><p role="status" id="accountMessage"></p>
    <details><summary>Bronnen gebruiken</summary><p>Gebruik alleen beeld en geluid dat je mag ophalen en bewerken. Clipverse bewaart de bronlink en maker bij de import. De beschikbare opties verschillen per platform en account.</p></details>

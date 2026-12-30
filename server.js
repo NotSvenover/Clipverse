@@ -105,6 +105,9 @@ const publishing=require('./lib/publish').register(app,{get,save,all,DATA,probe:
  canPoll:()=>ready&&!restart.stopping(),
  account:dataAccount});
 const twitchAccess=testRun||process.env.CLIPVERSE_TEST_DATA?null:require('./lib/twitch-access').access();
+const vidiq=testRun||process.env.CLIPVERSE_TEST_DATA?null:require('./lib/vidiq-access').access();
+vidiq?.register(app);
+const cloudImport=vidiq&&require('./lib/vidiq-import').provider(vidiq,resources.network);
 if(twitchAccess)app.post('/api/twitch/connect',twitchAccess.connect);
 require('./lib/discovery').register(app,{get,save,all},twitchAccess?.get);
 app.get('/title-reference.js',(_,res)=>{
@@ -1869,6 +1872,15 @@ app.post('/api/sources',upload.single('video'),async(req,res,next)=>{
     s.attributionUrl===source.attributionUrl&&!s.temporary&&!s.trashedAt&&s.file&&fs.existsSync(s.file));
    if(same)return same.id;
    source.media=await media.probe(source.file);
+   // Explicit whole-file imports from a connected editor may be reused by
+   // canonical YouTube ID. Ordinary attributed excerpts must never qualify.
+   if(req.body.completeYouTube==='yes'){
+    const ref=ingest.recognize(source.attributionUrl);
+    if(ref.platform!=='YouTube'||ref.kind!=='video'||req.body.recording||!source.media.audio||
+       !(Number(req.body.expectedSeconds)>0)||Math.abs(source.media.duration-Number(req.body.expectedSeconds))>2)
+     throw Error('De complete YouTube-bron kon niet worden bevestigd.');
+    source.originalUrl=ref.url;source.platform=ref.platform;source.importMethod='linked-file';
+   }
    await sourceThumbnail(source);
    save('source',source);
    committed=true;
@@ -2113,9 +2125,22 @@ function startUrlJob(job,source){
   if(job.authorization&&!item.authorization){item.authorization=job.authorization;save('source',item)}
   job.sourceId=item.id;job.name=item.name;
   delete job.downloadProgress;delete job.transfer;
-  event(job,'Video beschikbaar',shared.reused?'Eerder geïmporteerde bron hergebruikt.':'Lokale video gereed.');
+  const quality=item.media?.height<720?' Let op, de bron is '+item.media.height+'p.':'';
+  event(job,'Video beschikbaar',(shared.reused?'Eerder geïmporteerde bron hergebruikt.':'Lokale video gereed.')+quality);
   await afterImport(job,item,signal);
  },false);
+}
+async function canImportWithVidiq(link,error){
+ return !!vidiq&&link.platform==='YouTube'&&link.kind==='video'&&
+  importError(error).code==='YOUTUBE_VERIFICATION'&&await vidiq.connected().catch(()=>false);
+}
+async function inspectImport(link,signal){
+ try{return await inspectVideo(link.url,signal)}
+ catch(error){
+  if(signal.aborted||!await canImportWithVidiq(link,error))throw error;
+  return {viaVidiq:true,meta:{...link,originalUrl:link.url,liveStatus:'video',
+   title:'YouTube · '+new URL(link.url).searchParams.get('v')+' · via vidIQ'}};
+ }
 }
 async function acquireSource(link,signal,send){
   const reuse=cachedVideo(link);
@@ -2124,7 +2149,8 @@ async function acquireSource(link,signal,send){
   await fsp.mkdir(dir,{recursive:true});
   let file,id;
   try{
-   const {meta,raw}=await inspectVideo(link.url,signal);
+   const inspected=await inspectImport(link,signal);
+   const {raw,viaVidiq}=inspected,meta={...inspected.meta};
    if(raw?.is_ad===true||raw?.is_advertisement===true||raw?.has_drm)
     throw Error('Deze bron is gemarkeerd als advertentie of beveiligde media. Open de originele post.');
    send({name:meta.title,stage:'Video-informatie opgehaald',detail:meta.title});
@@ -2135,7 +2161,7 @@ async function acquireSource(link,signal,send){
     return {id:cached.id,reused:true};
    }
    if(meta.platform==='TikTok'&&!ingest.tiktokDownloadAvailable(raw))throw Error('TikTok-downloadvariant ontbreekt. Gebruik de bronlink of upload een lokaal bestand waarvoor je toestemming hebt.');
-   let acquired;
+   let acquired,usingCloud=viaVidiq;
    while(!acquired){
     signal.throwIfAborted();
     try{
@@ -2145,18 +2171,34 @@ async function acquireSource(link,signal,send){
      const downloading={name:meta.title,stage:'Video ophalen',detail:'Video wordt lokaal opgeslagen.'};
      send(downloading);
      const advance=transferClock();
-     acquired=await ingest.download(meta,dir,signal,(progress,sample)=>{
+     const report=(progress,sample)=>{
       const step=advance(progress,sample);
       if(step)send({...downloading,...step});
-     },disk.check);
+     };
+     if(!usingCloud){
+      try{acquired=await ingest.download(meta,dir,signal,report,disk.check)}
+      catch(error){
+       if(signal.aborted||!await canImportWithVidiq(link,error))throw error;
+       usingCloud=true;
+      }
+     }
+     if(!acquired){
+      send({stage:'Import via vidIQ',detail:'YouTube beperkt de directe verbinding. De volledige video wordt opgevraagd.'});
+      acquired=await cloudImport(link,dir,signal,disk.check,report);
+      meta.importMethod='vidiq';
+     }
     }catch(error){
-     if(error.code!=='CLIPVERSE_STORAGE')throw error;
+     if(error.code!=='CLIPVERSE_STORAGE'||usingCloud)throw error;
      send({stage:'Opslagpauze',detail:error.message});
      await delay(2000,undefined,{signal});
     }
    }
    signal.throwIfAborted();
    const info=await media.verifyDownload(acquired,signal);
+   if(meta.importMethod==='vidiq'){
+    if(!info.audio)throw Error('De versie van vidIQ bevat geen geluid.');
+    Object.assign(meta,{duration:meta.duration||info.duration,width:info.width,height:info.height});
+   }
    if(meta.duration>0 && Math.abs(info.duration-meta.duration)>Math.max(3,meta.duration*.05))
     throw Error('De videoduur wijkt af van het origineel. Controleer de bron of kies een eigen bestand.');
    signal.throwIfAborted();
@@ -2189,7 +2231,7 @@ app.post('/api/urls/inspect',async(req,res)=>{
   const local=cachedVideo(link);
   if(local)return res.json({...link,title:local.name,duration:local.media?.duration,liveStatus:'video'});
  }
- const {meta}=await inspectVideo(req.body.url,abort.signal);res.json(meta);
+ const {meta}=await inspectImport(link,abort.signal);res.json(meta);
 });
 app.post('/api/urls/generate',async(req,res)=>{
  const match=ingest.recognize(req.body.url);

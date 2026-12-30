@@ -67,9 +67,7 @@ function recoverLink(url,reason,prepareOnly=false){
  $('#recognized').textContent=message.startsWith('YouTube vraagt om verificatie')?message:message+' Gebruik een eigen bestand als downloaden niet beschikbaar is.';
  const box=$('#recovery');box.hidden=false;
  box.querySelector('a').href=url;
- const record=$('#recordTab');
- record.hidden=!message.startsWith('YouTube vraagt om verificatie');
- record.href='/tab-import.html'+(prepareOnly?'?prepare=1':'');
+ $('#autoImport').hidden=!message.startsWith('YouTube vraagt om verificatie');
  box.querySelector('button').onclick=()=>{
   $('#url').value=url;$('#url').dispatchEvent(new Event('input'));$('#linkForm').requestSubmit($(prepareOnly?'#prepareLink':'#generate'));
  };

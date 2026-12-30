@@ -808,10 +808,18 @@ async function analyze(job,source,options,signal){
      const sourceTrace=require('./lib/selection-trace').tracker(job);
      for(let i=0;i<pool.length;i++)pool[i]=trace.propose(pool[i]);
      let used=[];
-     const {screenMoments,screenFrom}=require('./lib/live-context');
+     const {screenMoments,screenFrom,screenRange}=require('./lib/live-context');
      const screenStart=screenFrom(options,source,startLimit);
+     const last=offset+length>=source.media.duration;
+     const sourceBreaks=[...(job.breaks||[]),...(source.breaks||[]),...(source.providerBreaks||[]),...(sourceSignals?.breaks||[]),
+      ...(anchor?.muted||[]).map(r=>({start:r.start-anchor.origin,end:r.end-anchor.origin,confirmed:true}))];
      const inWindow=p=>{
-      if(!(p.peak>=Math.max(p.screenReaction?screenStart:startLimit,offset?margin:0)&&p.peak<Math.min(endLimit,offset+length<source.media.duration?length-margin:length)))return trace.reject(p,'outside_window');
+      // Offline reactions already belong to a single block via screenRange.
+      // Live windows retain their original overlap and late-response rules.
+      if(source.liveWindow||!p.screenReaction){
+       const from=Math.max(p.screenReaction?screenStart:startLimit,offset?margin:0);
+       if(!(p.peak>=from&&p.peak<Math.min(endLimit,last?length:length-margin)))return trace.reject(p,'outside_window');
+      }
       if(!(p.score>=options.threshold))return trace.reject(p,'below_threshold');
       if(conflict(job,shifted(p)))return trace.reject(p,'interruption');
       return true;
@@ -850,8 +858,7 @@ async function analyze(job,source,options,signal){
       const verified=discover?trace.retain(arcs,arcs.filter(p=>visual.supported(p,screen)),'missing_turn'):arcs;
       const changes=discover?visual.scan(segments,length,{
        ...screen,levels,samples,openEnd:offset+length<source.media.duration,
-       breaks:[...(job.breaks||[]),...(source.breaks||[]),...(source.providerBreaks||[]),...(sourceSignals?.breaks||[]),
-        ...(anchor?.muted||[]).map(r=>({start:r.start-anchor.origin,end:r.end-anchor.origin,confirmed:true}))]
+       breaks:sourceBreaks
       }):[];
       const extra=(options.storyMix?require('./lib/interest').detect(usable,length,{fullSearch,motion:visuals,audience,trace}):[])
        .concat(changes)
@@ -893,12 +900,15 @@ async function analyze(job,source,options,signal){
        }
       }
      }
-     if(source.liveWindow){
-      const reactions=screenMoments(options,source,job,{
-       segments,samples,visuals,levels,duration:length,from:startLimit,until:endLimit,
-       openEnd:!source.liveWindow.final,proposals:picked,
-       breaks:(job.breaks||[]).map(b=>({...b,start:b.start-offset,end:b.end-offset}))
-      }).map(p=>trace.propose(p)).filter(inWindow);
+     if(source.liveWindow||(editorial&&episodes)){
+      const screenBounds=source.liveWindow?
+       {from:startLimit,until:endLimit,openEnd:!source.liveWindow.final}:
+       screenRange({offset,length,stride,margin,last});
+      const found=screenMoments(options,source,job,{
+       segments,samples,visuals,levels,duration:length,...screenBounds,proposals:picked,
+       breaks:sourceBreaks.map(b=>({...b,start:b.start-offset,end:b.end-offset}))
+      });
+      const reactions=radar.rank(found,anchor,offset).map(p=>trace.propose(p)).filter(inWindow);
       for(const p of reactions){
        if(used.some(([b,e])=>p.start<e&&p.end>b)){trace.reject(p,'already_used');continue}
        if(offset){
@@ -1369,7 +1379,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     color:'FFFFFF',accent:'FFDE38',emphasis:true,wordsPerGroup:5,captionSize:options.style==='minimal'?50:62,
     reducedMotion:options.reducedMotion});
    }
-   if(live&&(options.fastLive||clip.screenReaction)){
+   if((live&&options.fastLive)||clip.screenReaction){
     if(candidate.fastTitle){
      Object.assign(clip,{hook:candidate.fastTitle,title:candidate.fastTitle,hookAccent:candidate.hookAccent});
      if(candidate.dialogueContrast&&source.media.width/source.media.height>1.45){
@@ -1377,7 +1387,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
       Object.assign(clip,{layout:'blur',inputMedia:source.media,titleY:300,trimFooter:Math.min(.18,comedySource.outlinedFooter(data))});
      }
     }
-    if(privacy.markPrivacy(clip,spoken,privacyChecks)&&Number.isFinite(clip.peak)){
+    if(privacy.markPrivacy(clip,spoken,privacyChecks)&&live&&Number.isFinite(clip.peak)){
      const {start,end,peak,privacyReview}=clip;
      (source.reviewHints??=[]).push({start,end,peak,privacyReview,sensitive:true,
       reason:privacyReview.message,quoteStatus:'check',quote:'',rank:0});
@@ -1425,7 +1435,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
      event(job,'Beeldindeling','Staand beeld vergroot. Je kunt de uitsnede per shot aanpassen.');
     }
    }
-   if(!live&&clip.preset==='viral-streamer'){
+   if(!live&&clip.preset==='viral-streamer'&&!clip.screenReaction){
     if(lookup){
      if(candidate.momentValue)clip.momentValue=candidate.momentValue;
      if(clip.momentValue)clip.momentSummary=require('./lib/moment-value').describe(clip.momentValue);

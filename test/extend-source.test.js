@@ -46,6 +46,21 @@ test('longer source shifts source times only and preserves an independent editab
  copy.tracking.points[0]=1;
  assert.deepEqual(clip,before);
 });
+test('extended screen reaction keeps source evidence aligned without moving capture times or panel coordinates',()=>{
+ const {clip,result}=fixture();
+ clip.screenReaction={anchor:10.25,response:22,screen:'inset',camera:{x:0,y:0,w:.2,h:.25},inset:{x:.35,y:0,w:.3,h:1}};
+ clip.frameLayers={shots:[{start:20.5,end:30,gameplay:{x:.3}}]};
+ const before=structuredClone(clip);
+ const copy=copyDraft(clip,result,270);
+ assert.deepEqual(copy.screenReaction,{...clip.screenReaction,anchor:110.25,response:122});
+ assert.equal(copy.screenReaction.response,copy.peak);
+ assert.deepEqual(copy.frameLayers.shots,[{start:120.5,end:130,gameplay:{x:.3}}]);
+ assert.deepEqual([copy.liveStart,copy.liveEnd],[110,130]);
+ for(const patch of [{anchor:-1},{anchor:NaN},{anchor:22},{response:undefined},{response:Infinity},{response:21}]){
+  assert.throws(()=>copyDraft({...clip,screenReaction:{...clip.screenReaction,...patch}},result,270));
+ }
+ assert.deepEqual(clip,before);
+});
 test('source-only request and context query preserve capture contract',async()=>{
  const {app,call,result}=fixture();
  assert.deepEqual((await call(app.extend,{})).data,result);

@@ -1,5 +1,15 @@
 # Clipverse Studio • operating and verification notes
 
+## Reactions to media in past broadcasts
+
+Choose the automatic streamer preset, story length, mixed stories and speech recognition. The existing screen reaction detector now also runs on ordinary recordings and Twitch archive scans in that mode. A host can spend time looking at a screen before reacting. The detector requires a spoken cue, an associated response, audible playback and supporting screen and camera evidence. It does not infer a subject or an opinion from viewing figures. Muted ranges, interruptions and privacy checks remain active. The edit stays pending review, with the original sound and no generated headline. Verify uncertain words, the screen contents and permission to use the recording before publishing.
+
+The archive pass assigns each response to one overlapping block. At the standard 150 s stride with 90 s overlap, the second block owns responses from second 56 onward on its own clock. This preserves a 55 s lead and gives the preceding block at least 34 s for the ending. Live capture retains its previous history rules. Both the setup and response times follow retained and extended source media. Ambiguous camera geometry keeps the wider view.
+
+On one 150 s local Twitch recording the previous offline pass exported zero clips. The updated pass selected one at 16.05–71.71 s with separately editable camera and screen layers. Some word times still needed review. A second offline run reproduced the automatic live replay byte for byte. It took 56 s end to end under concurrent test load, with 14.5 s between word timing and the layout event, and 22.2 s between the editor and completion events. These are elapsed stage intervals, including work in between. Broader selection quality needs a larger sample.
+
+On a synthetic 540-frame desktop sample, median layout measurement took 4.7 ms compared with 11.0 ms previously. This excludes decoding, speech recognition and export. Run `node --test test/screen-reaction.test.js test/screen-reaction-layout.test.js test/extend-source.test.js test/retained-clock.test.js` to check boundaries, media gaps, camera continuity and clock changes.
+
 ## Speech work on repeated audio
 
 The local English Parakeet session retains up to 2 MiB of serialized token predictions for exact Float32 audio views. The shared inference helper also serves the independent face and word alignment caches. A new model or thread configuration starts empty. Validation precedes lookup. Cancellation and decoder errors skip insertion. Relative word timing, segment checks, retries and editorial decisions still run. Live Whisper stays independent.

@@ -68,6 +68,22 @@ test('dependency bounds include retained frames, alternative story beats and evi
  reject(c,{sourceId:'new',start:10,end:83.99});
 });
 
+test('screen setup and response follow retained footage and its player switch',()=>{
+ const c=fresh();
+ delete c.segments;
+ c.export.sourceSegments=[{start:c.start,end:c.end}];
+ c.screenReaction={anchor:40.25,response:c.peak,screen:'portrait',camera:{x:0,y:0,w:.2,h:.25},inset:null};
+ c.frameLayers={shots:[{start:45.75,end:62,gameplay:{x:.3}}]};
+ const before=structuredClone(c);
+ const v=rebaseClip(c,window);
+ assert.deepEqual(v.screenReaction,{...c.screenReaction,anchor:8.5,response:26.5});
+ assert.equal(v.screenReaction.response,v.peak);
+ assert.deepEqual(v.frameLayers.shots,[{start:14,end:30.25,gameplay:{x:.3}}]);
+ assert.deepEqual(c,before);
+ for(const patch of [{anchor:-1},{anchor:NaN},{anchor:c.peak},{response:undefined},{response:Infinity},
+  {response:c.peak+.5},{camera:{time:42}}])reject({...c,screenReaction:{...c.screenReaction,...patch}});
+});
+
 test('caption handles, measured words and relative gaps remain playable beyond both clip edges',()=>{
  const c=fresh();
  c.captions=[{start:33,end:36,spokenUntil:35,beforeCut:35.5,words:[{start:32.75,end:35}]},

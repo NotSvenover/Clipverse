@@ -130,6 +130,84 @@ test('both live story routes keep a supported solo response through selection an
  }
 });
 
+const automatic={preset:'viral-streamer',storyMix:true,asr:true,selection:'auto',range:'story',language:'en'};
+
+test('ordinary YouTube uploads, local files and Twitch scans keep a solo screen reaction in offline selection',()=>{
+ const {screenMoments,screenRange}=require('../lib/live-context');
+ const f=playback(),media={duration:f.duration,width:1920,height:1080,audio:true};
+ const bounds=screenRange({offset:0,length:f.duration,stride:150,margin:45,last:true});
+ assert.deepEqual(bounds,{from:0,until:f.duration,openEnd:false});
+ const radar={scan:{start:920,end:955},origin:900,start:20,end:55,mode:'full'};
+ for(const source of [{platform:'YouTube',media},{file:'local.mp4',media},{platform:'Twitch',media,radar}]){
+  const job={},trace=require('../lib/selection-trace').tracker(job);
+  const found=screenMoments(automatic,source,job,{...f,...bounds});
+  const picks=require('../lib/radar').rank(found,source.radar,0).map(p=>trace.propose(p));
+  const ranked=require('../lib/offline-selection').ranked(picks,trace,()=>false,{storyMix:true});
+  const out=require('../lib/reference-timing').shortlist(ranked,()=>false,{offline:true});
+  assert.equal(out.length,1);
+  assert.equal(job.selectionTrace.events[0].route,'screen');
+  assert.deepEqual([out[0].start,out[0].screenReaction.anchor,out[0].peak,out[0].end],[1.85,2,39.4,46.3]);
+  assert.ok(out[0].checkBeforeUse);
+ }
+});
+
+test('offline screen selection respects mode, source and job exclusions',()=>{
+ const {screenMoments}=require('../lib/live-context');
+ const f=playback(),source={platform:'YouTube'};
+ for(const patch of [{storyMix:false},{humorOnly:true},{asr:false},{preset:'speaker'},{fastLive:true},
+  {selection:'3'},{range:'compact'}])assert.deepEqual(screenMoments({...automatic,...patch},source,{},f),[]);
+ for(const patch of [{private:true},{protected:true},{sensitive:true},{privacyReview:true},{blocked:true}]){
+  assert.deepEqual(screenMoments(automatic,{...source,...patch},{},f),[]);
+  assert.deepEqual(screenMoments(automatic,source,patch,f),[]);
+ }
+ assert.deepEqual(screenMoments(automatic,source,{comedyBatch:true},f),[]);
+ assert.deepEqual(screenMoments(automatic,{...source,temporary:true},{},f),[]);
+ assert.deepEqual(screenMoments(automatic,{platform:'Twitch',radar:{start:0,end:65}},{},f),[]);
+});
+
+function playbackBlock(peak,offset){
+ const {screenRange}=require('../lib/live-context');
+ const f=playback(),length=240,stride=150,margin=45;
+ const bounds=screenRange({offset,length,stride,margin,last:offset===stride});
+ const local=peak-offset;
+ // Place the fixture's webcam movement and audio rise on the verdict.
+ const series=values=>{
+  const data=Array(length).fill(values[0]);
+  data.splice(Math.floor(local)-39,f.duration,...values);
+  return data;
+ };
+ const segments=[cue(local-55,local-53,'Watch this trailer.'),cue(local,local+2,'This is incredible!')]
+  .filter(r=>r.start>=0);
+ return {...bounds,duration:length,segments,samples:series(f.samples),visuals:series(f.visuals),levels:series(f.levels)};
+}
+
+test('a 55-second lead belongs to one VOD block even at the exact handoff',()=>{
+ const {screenMoments}=require('../lib/live-context');
+ // At 195.32 the second block has the response but its first words precede
+ // that block. Around 206 both blocks have the whole scene.
+ for(const [peak,owner] of [[195.32,0],[205.99,0],[206,150]]){
+  const hits=[];
+  for(const offset of [0,150]){
+   const found=screenMoments(automatic,{platform:'YouTube'},{},playbackBlock(peak,offset));
+   for(const p of found)hits.push([offset,p.screenReaction.anchor+offset,p.peak+offset]);
+  }
+  assert.deepEqual(hits,[[owner,peak-55,peak]]);
+ }
+});
+
+test('Twitch scan uses file-relative peaks and rejects a muted gap in the listening interval',()=>{
+ const {screenMoments}=require('../lib/live-context');
+ const {rank}=require('../lib/radar');
+ const offset=150,radar={origin:900,scan:{start:1080,end:1120},start:180,end:220,mode:'full'};
+ const source={platform:'Twitch',radar},f=playbackBlock(206,offset);
+ const found=screenMoments(automatic,source,{},f);
+ assert.equal(rank(found,radar,offset).length,1);
+ assert.deepEqual(rank(found,radar,0),[]);
+ const muted={start:1070,end:1072};
+ const breaks=[{start:muted.start-radar.origin-offset,end:muted.end-radar.origin-offset,confirmed:true}];
+ assert.deepEqual(screenMoments(automatic,source,{},{...f,breaks}),[]);
+});
+
 test('a late ending can close in the next fast window without reconsidering an old complete response',()=>{
  const {screenMoments,screenFrom,lookback}=require('../lib/live-context');
  const o={fastLive:true,asr:true,storyMix:true,preset:'viral-streamer'};

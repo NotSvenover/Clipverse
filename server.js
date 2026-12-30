@@ -53,6 +53,7 @@ resources.network.configure(()=>settings,disk.writable,os.freemem,resources.cpuM
 const workSettings=()=>resources.effective(settings);
 const rolling=path.join(DATA,'tmp','rolling');
 const acquisitions=require('./lib/source-acquisition');
+const sourceQuality=require('./lib/source-quality');
 const transfers=acquisitions.sharedWork(),uploads=acquisitions.sharedWork();
 const inspectVideo=acquisitions.videoInspector(ingest,transfers);
 const {clearWork, importError} = require('./lib/task-recovery');
@@ -2070,10 +2071,12 @@ async function sourceThumbnail(source){
 }
 function cachedVideo(match){
  if(!['video','vod','clip'].includes(match.kind))return;
- return all('source').find(s=>{
+ const eligible=s=>{
   if(!s.originalUrl||s.retained||s.watermarkParent||s.temporary||s.trashedAt||s.liveWindow||s.radar||s.archive||!s.file||!fs.existsSync(s.file))return false;
   try{return ingest.videoKey(ingest.recognize(s.originalUrl))===ingest.videoKey(match)}catch{return false}
- });
+ };
+ const sources=all('source');
+ return match.platform==='YouTube'?sourceQuality.bestLocal(sources.filter(eligible)):sources.find(eligible);
 }
 function urlJob(body,source){
  const match=ingest.recognize(body.url);
@@ -2125,7 +2128,7 @@ function startUrlJob(job,source){
   if(job.authorization&&!item.authorization){item.authorization=job.authorization;save('source',item)}
   job.sourceId=item.id;job.name=item.name;
   delete job.downloadProgress;delete job.transfer;
-  const quality=item.media?.height<720?' Let op, de bron is '+item.media.height+'p.':'';
+  const quality=sourceQuality.warning(item)?' '+sourceQuality.warning(item):'';
   event(job,'Video beschikbaar',(shared.reused?'Eerder geïmporteerde bron hergebruikt.':'Lokale video gereed.')+quality);
   await afterImport(job,item,signal);
  },false);
@@ -2144,11 +2147,12 @@ async function inspectImport(link,signal){
 }
 async function acquireSource(link,signal,send){
   const reuse=cachedVideo(link);
-  if(reuse)return {id:reuse.id,reused:true};
+  if(reuse&&!sourceQuality.mayRefresh(link,reuse))return {id:reuse.id,reused:true};
   const dir=path.join(DATA,'tmp','import-'+crypto.randomUUID());
   await fsp.mkdir(dir,{recursive:true});
   let file,id;
   try{
+   if(reuse)send({stage:'Bronkwaliteit',detail:'Controleren of YouTube nu een scherpere versie aanbiedt.'});
    const inspected=await inspectImport(link,signal);
    const {raw,viaVidiq}=inspected,meta={...inspected.meta};
    if(raw?.is_ad===true||raw?.is_advertisement===true||raw?.has_drm)
@@ -2156,8 +2160,8 @@ async function acquireSource(link,signal,send){
    send({name:meta.title,stage:'Video-informatie opgehaald',detail:meta.title});
    if(['live','offline','upcoming','processing'].includes(meta.liveStatus))throw Error('Kies Live volgen voor een uitzending of wacht tot de opname beschikbaar is.');
    const cached=meta.originalUrl&&cachedVideo(ingest.recognize(meta.originalUrl));
-   if(cached){
-    cached.providerBreaks=breaks.providerBreaks(raw);save("source",cached);
+   if(cached&&(!reuse||!sourceQuality.betterAvailable(raw,cached))){
+    if(raw){cached.providerBreaks=breaks.providerBreaks(raw);save("source",cached);}
     return {id:cached.id,reused:true};
    }
    if(meta.platform==='TikTok'&&!ingest.tiktokDownloadAvailable(raw))throw Error('TikTok-downloadvariant ontbreekt. Gebruik de bronlink of upload een lokaal bestand waarvoor je toestemming hebt.');
@@ -2178,7 +2182,7 @@ async function acquireSource(link,signal,send){
      if(!usingCloud){
       try{acquired=await ingest.download(meta,dir,signal,report,disk.check)}
       catch(error){
-       if(signal.aborted||!await canImportWithVidiq(link,error))throw error;
+       if(signal.aborted||reuse||!await canImportWithVidiq(link,error))throw error;
        usingCloud=true;
       }
      }
@@ -2206,12 +2210,15 @@ async function acquireSource(link,signal,send){
    await fsp.rename(acquired,file);
    signal.throwIfAborted();
    const duplicate=cachedVideo(link);
-   if(duplicate)return {id:duplicate.id,reused:true};
+   if(duplicate&&(!reuse||!info.audio||sourceQuality.resolution(info)<=sourceQuality.resolution(duplicate.media)))
+    return {id:duplicate.id,reused:true};
    const item={...meta,providerBreaks:breaks.providerBreaks(raw),id,file,name:meta.title,created:new Date().toISOString(),media:info};
    await sourceThumbnail(item);signal.throwIfAborted();
    sourceRetention.track(item);
    save('source',item);return {id};
   }catch(error){
+   if(reuse&&!signal.aborted&&error.code!=='CLIPVERSE_STORAGE'&&cachedVideo(link)?.id===reuse.id)
+    return {id:reuse.id,reused:true};
    throw link?.platform==='YouTube' && !signal.aborted ? importError(error) : error;
   }finally{
    try {

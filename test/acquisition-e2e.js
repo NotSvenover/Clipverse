@@ -127,6 +127,25 @@ async function run(){
  assert.equal((await job(ready.id)).sourceId,whole.id);
  assert.equal(starts,1);
  console.log('Verified full import reused by URL, mismatched duration rejected.');
+ // A low-resolution library copy may be upgraded on a later import.
+ // Existing clips must remain linked to the old, unchanged source.
+ db.prepare("UPDATE records SET body=json_set(body,'$.created','2026-01-01T00:00:00Z') WHERE id=?").run(whole.id);
+ ingest.inspect=async()=>({meta:{...ingest.recognize(url),originalUrl:url,title:'Sharper',liveStatus:'video',duration:4},
+  raw:{formats:[{protocol:'https',vcodec:'h264',width:640,height:360}]}});
+ ingest.download=async(meta,dir)=>{
+  const file=path.join(dir,'larger.mp4');
+  await media.run(['-i',full,'-vf','scale=640:360','-threads','1','-c:v','libx264','-c:a','copy',file]);
+  return file;
+ };
+ const upgrade=await submit(true,url);
+ await until(async()=>(await job(upgrade.id))?.status==='done');
+ const sharper=(await job(upgrade.id)).sourceId;
+ assert.notEqual(sharper,whole.id);
+ const sources=(await api('state')).sources;
+ assert.equal(sources.find(x=>x.id===whole.id).media.height,180);
+ assert.equal(sources.find(x=>x.id===sharper).media.height,360);
+ assert.equal((await api('urls/inspect',{url})).title,'Sharper');
+ console.log('New source chosen by resolution. The old project still has its original file.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
  complete();global.fetch=realFetch;

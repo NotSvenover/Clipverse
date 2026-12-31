@@ -198,9 +198,16 @@ function applyStudioState(snapshot){
     else if(pending.clipIds.length)window.clipLibrary.open({clipIds:pending.clipIds,resultId:pending.id});
     else if(pending.sourceId){location.hash='create';showSource(pending.sourceId);}
    }}
-  if(pending&&['cancelled','failed'].includes(pending.status)){pendingImport=null;recoverLink(pending.url,pending.error||'Import gestopt.',pending.prepareOnly);}
+  if(pending&&['cancelled','failed'].includes(pending.status)){
+   pendingImport=null;
+   if(pending.errorCode==='SOURCE_QUALITY'){
+    qualityReview=pending.id;
+    $('#recognized').textContent='Controleer de bronkwaliteit.';
+   }else recoverLink(pending.url,pending.error||'Import gestopt.',pending.prepareOnly);
+  }
+  const review=state.jobs?.find(j=>j.id===qualityReview&&j.errorCode==='SOURCE_QUALITY');
   syncImportButtons();
-  update('#importProgress',pending&&active(pending.status)?jobCard(pending):'');
+  update('#importProgress',pending&&active(pending.status)?jobCard(pending):review?jobCard(review):'');
   const compatible=Array.isArray(state.monitors);
   for(const key of ['monitors','downloads','jobs','sources','clips'])if(!Array.isArray(state[key]))state[key]=[];
   if(!compatible&&location.port==='3210'){location.replace('http://127.0.0.1:3212/'+location.hash);return;}
@@ -246,7 +253,7 @@ async function refresh(){
  const current=refreshing=studioSync.refresh();
  try{await current;}finally{if(refreshing===current)refreshing=null;}
 }
-let lookupTimer,pendingImport,prepared,inputVersion=0;
+let lookupTimer,pendingImport,qualityReview,prepared,inputVersion=0;
 function sourceMode(preparing){
  $('#prepare').hidden=!preparing;
  $('#quickImport').hidden=preparing;
@@ -305,7 +312,7 @@ $('#clearUrl').onclick=()=>{
  const input=$('#url');input.value='';input.dispatchEvent(new Event('input'));input.focus();
 };
 $('#url').addEventListener('input',()=>{
- inputVersion++;pendingImport=null;
+ inputVersion++;pendingImport=null;qualityReview=null;
  syncImportButtons();
  $('#importProgress').replaceChildren();$('#downloadStatus').replaceChildren();
  $('#downloadUrl').disabled=false;$('#downloadUrl').textContent='Downloaden';
@@ -392,7 +399,7 @@ async function startImport(event,version){
  if(version!==inputVersion)return;
  $('#recognized').textContent=meta.platform+' · '+(meta.title||meta.url);
  $('#recovery').hidden=true;
- pendingImport=job.id;$('#prepare').hidden=true;$('#originVideo').pause();
+ qualityReview=null;pendingImport=job.id;$('#prepare').hidden=true;$('#originVideo').pause();
 }
 $('#liveForm').onsubmit=event=>submit(event,()=>window.liveChannels.start(options()));
 $('#import').onsubmit=event=>submit(event,async()=>{
@@ -446,7 +453,7 @@ document.addEventListener('click',async event=>{
   await post('/api/jobs/'+data.cancel+'/cancel',{});
   queueView.cancelRequested(data.cancel);
  }:
- data.retry?async()=>{const job=await post('/api/jobs/'+data.retry+'/retry',{});if(job.type==='url')pendingImport=job.id;}:
+ data.retry?async()=>{const job=await post('/api/jobs/'+data.retry+'/retry',data.useAvailable==='yes'?{useAvailable:true}:{});if(job.type==='url')pendingImport=job.id;}:
  data.favorite?()=>post('/api/clips/'+data.favorite+'/favorite',{}):
  data.export?async()=>{
   const body=await window.cvEditor.prepareExport(data.export,Number(data.revision));

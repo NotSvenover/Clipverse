@@ -228,8 +228,8 @@
    const button=document.createElement('button');button.textContent='Downloaden';
    choices.insertBefore(button,choices.lastChild);
    button.onclick=()=>run(async()=>{
-    if(copy)return window.downloadSource(copy);
-    const result=await window.obtainVideo(s.url,note);
+    if(copy&&s.platform==='TikTok')return window.downloadSource(copy);
+    const result=await window.obtainVideo(s.url,note,true);
     if(result){local(result);window.downloadSource(result)}
    },button);
   }

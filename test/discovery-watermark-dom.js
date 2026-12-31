@@ -22,7 +22,7 @@ const state={sources:[{id:'one',name:'Bron',media:{duration:4,streams:{version:2
  jobs:[{id:'render-test',status:'done'}]};
 const location={hash:'#home'};
 const postCalls=[];
-const ctx=vm.createContext({window,document,$,location,state,refreshing:null,source:id=>state.sources.find(s=>s.id===id),
+const ctx=vm.createContext({window,document,$,location,state,refreshing:null,requestAnimationFrame:fn=>fn(),source:id=>state.sources.find(s=>s.id===id),
  esc:x=>String(x??''),exported:c=>!!c.export,thumbnail:()=>'',safeUrl:x=>x||'',when:x=>x,time:x=>x,image:()=>'',error:err=>{throw err;},
  post:async(url,body)=>{postCalls.push({url,body:structuredClone(body)});return url.includes('watermark')?{id:'render-test'}:tik;},
  submit:()=>{},freshState:async()=>{},refresh:async()=>{},showSource:()=>{},currentClip:()=>({sourceId:'one'}),prepared:'one',
@@ -38,6 +38,19 @@ for(const name of ['quick','source-import','watermark'])vm.runInContext(fs.readF
  assert.equal(status.textContent,'Lokaal beschikbaar.');
  assert.equal(postCalls.length,beforeDownload);
  const obtainVideo=window.obtainVideo;
+ const youtube='https://www.youtube.com/watch?v=abcdefghijk';
+ const check=ctx.post;
+ ctx.post=async(route,body)=>{
+  assert.equal(route,'/api/discovery/import');
+  assert.equal(body.url,youtube);
+  return {id:'quality-test'};
+ };
+ ctx.confirm=()=>true;
+ state.jobs.push({id:'quality-test',status:'done',sourceId:'two'});
+ Object.assign(state.sources[1].media,{width:3840,height:2160});
+ assert.equal(await window.obtainVideo(youtube,status,true),state.sources[1]);
+ assert.match(status.textContent,/3840 × 2160/);
+ state.jobs.pop();ctx.post=check;
  let finishDownload,downloads=0;
  window.obtainVideo=()=>new Promise(resolve=>{finishDownload=resolve});
  window.downloadSource=()=>downloads++;
@@ -99,6 +112,8 @@ for(const name of ['quick','source-import','watermark'])vm.runInContext(fs.readF
  vm.runInContext(fs.readFileSync('public/mine.js','utf8'),ctx);
  for(const page of ['library']){
   $('#'+page+' [data-addclip]').click();
+  assert.equal(location.hash,'home');
+  window.addOwnClip(tik);
   assert.ok($('#addClip').open);
   $('#clipLink').value=tik.url;
   await $('#checkClip').onsubmit({preventDefault(){}});

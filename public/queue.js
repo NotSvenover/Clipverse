@@ -250,6 +250,7 @@
  const groupName={running:'Nu bezig',waiting:'Wachten',paused:'Gepauzeerd',failed:'Controleren',finished:'Afgerond'};
  const terminal={done:'Gereed',failed:'Mislukt',cancelled:'Geannuleerd',interrupted:'Onderbroken',stopped:'Gestopt'};
  function label(job){
+  if(job.status==='failed'&&job.errorCode==='SOURCE_QUALITY')return 'Kwaliteit controleren';
   if(!active(job))return terminal[job.status]||job.status||'Onbekend';
   if(bucket(job)==='paused')return job.waitingForWorker?'Gepauzeerd':'Wacht op opslagruimte';
   if(job.pauseRequested)return 'Pauze na dit blok';
@@ -300,7 +301,9 @@
     else{
      const title=offset>0&&offset<job.totalAnalysisSeconds?'Hervatten vanaf '+time(offset):
       offset>0&&!job.totalAnalysisSeconds?'Hervatten vanaf laatste blok':'Opnieuw proberen';
-     actions.push(btn('retry',job.id,title));
+     if(job.errorCode==='SOURCE_QUALITY'&&job.qualityLabel){
+      actions.push(btn('retry',job.id,'Opnieuw naar HD zoeken'),btn('retry',job.id,'Toch '+job.qualityLabel+' gebruiken',' data-use-available="yes"'));
+     }else actions.push(btn('retry',job.id,title));
     }
    }
    if(job.status==='done'&&!output(job)&&!job.prepareOnly&&!job.clipIds?.length){

@@ -370,6 +370,32 @@ test('a later successful YouTube import supersedes a stale failed task',()=>{
  const missing=service.youtubeState([failed],[],x=>x);
  assert.equal(missing.retry.size,0);
 });
+test('high bitrate archive downloads split the work, keep both handles and fetch shared segments once',async t=>{
+ const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'clipverse-hd-'));
+ fs.mkdirSync(path.join(root,'uploads'));fs.mkdirSync(path.join(root,'tmp'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const format={format_id:'1440p60',height:1440,tbr:9600,url:'https://cdn.test/list.m3u8'};
+ const items=Array.from({length:60},(_,i)=>'#EXTINF:10,\n'+i+'.ts').join('\n');
+ const parts=[],seen=[],received=[];
+ const vod={...base,picks:[{start:150,end:450,mediaStart:0,mediaEnd:600}]};
+ const result=await media.collect(vod,root,signal,async s=>received.push(s.radar.scan),{
+  load:async()=>({meta:{originalUrl:discovery.url(id)},raw:{id,formats:[format]}}),
+  fetchBytes:async link=>{
+   if(link===format.url)return Buffer.from('#EXTM3U\n'+items);
+   seen.push(link);return Buffer.from('segment');
+  },
+  mux:async(w,file,signal,read)=>{
+   parts.push([w.origin,w.end]);
+   for(const p of w.items)await read(p.url);
+   fs.writeFileSync(file,'fixture');
+  },
+  probe:async()=>({duration:450,height:1440})
+ });
+ assert.deepEqual(result.failed,[]);
+ assert.equal(seen.length,60);
+ assert.deepEqual(received,[{start:150,end:300},{start:300,end:450}]);
+ assert.deepEqual(parts,[[0,450],[150,600]]);
+});
 test('media cache fetches overlapping parts once and never stores signed addresses',async t=>{
  const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'clipverse-archive-'));
  const uploads=path.join(root,'uploads'),tmp=path.join(root,'tmp');

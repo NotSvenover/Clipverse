@@ -120,16 +120,18 @@ async function run(){
  await assert.rejects(api('sources',linked),/bevestigd/);
  linked.set('expectedSeconds','4');
  const whole=await api('sources',linked);
- ingest.inspect=async()=>{throw Error('Network should never be used for a linked source')};
+ let checks=0;
+ ingest.inspect=async()=>{checks++;throw Error('Metadata unavailable')};
  assert.equal((await api('urls/inspect',{url})).title,'Full.mp4');
+ assert.equal(checks,0);
  const ready=await submit(true,url);
  await until(async()=>(await job(ready.id))?.status==='done');
  assert.equal((await job(ready.id)).sourceId,whole.id);
+ assert.equal(checks,1);
  assert.equal(starts,1);
  console.log('Verified full import reused by URL, mismatched duration rejected.');
  // A low-resolution library copy may be upgraded on a later import.
  // Existing clips must remain linked to the old, unchanged source.
- db.prepare("UPDATE records SET body=json_set(body,'$.created','2026-01-01T00:00:00Z') WHERE id=?").run(whole.id);
  ingest.inspect=async()=>({meta:{...ingest.recognize(url),originalUrl:url,title:'Sharper',liveStatus:'video',duration:4},
   raw:{formats:[{protocol:'https',vcodec:'h264',width:640,height:360}]}});
  ingest.download=async(meta,dir)=>{
@@ -146,6 +148,28 @@ async function run(){
  assert.equal(sources.find(x=>x.id===sharper).media.height,360);
  assert.equal((await api('urls/inspect',{url})).title,'Sharper');
  console.log('New source chosen by resolution. The old project still has its original file.');
+ // A silent downgrade must not start a full analysis. Retrying must go back
+ // through acquisition, not straight to the old source's analysis worker.
+ const mismatch='https://youtu.be/zzzzzzzzzzz';
+ let attempts=0,probes=0;
+ ingest.inspect=async()=>({meta:{...ingest.recognize(mismatch),originalUrl:mismatch,title:'Mismatch '+(++probes),liveStatus:'video',duration:4},
+  raw:{formats:[{protocol:'https',vcodec:'h264',width:3840,height:2160,fps:60}]}});
+ ingest.download=async(meta,dir)=>{
+  attempts++;
+  const file=path.join(dir,'received.mp4');await fs.copyFile(full,file);return file;
+ };
+ const risky=await api('urls/generate',{url:mismatch,authorized:true});
+ await until(async()=>(await job(risky.id))?.status==='failed');
+ const stoppedJob=await job(risky.id);
+ assert.equal(stoppedJob.errorCode,'SOURCE_QUALITY');
+ assert.match(stoppedJob.error,/180p.*2160p/);
+ assert.equal(stoppedJob.qualityLabel,'180p · 15 fps');
+ await api('jobs/'+risky.id+'/retry',{});
+ await until(async()=>attempts===2&&(await job(risky.id))?.status==='failed');
+ assert.equal(probes,2);
+ assert.equal((await job(risky.id)).sourceId,stoppedJob.sourceId);
+ assert.equal((await api('state')).sources.length,sources.length+1);
+ console.log('Downgrade protected, retry checked the source again without duplicate storage.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
  complete();global.fetch=realFetch;

@@ -20,14 +20,16 @@
  }
  const linked=item=>state?.sources?.find(s=>s.media&&!s.watermarkParent&&matchesSource(s,item)&&!s.missing);
  window.importViral=importItem;
- window.obtainVideo=async(url,message)=>{
+ window.obtainVideo=async(url,message,checkQuality=false)=>{
   const local=linked({url,platform:/^https:\/\/(?:www\.)?youtube\.com\//.test(url)?'YouTube':null});
-  if(local){message.textContent='Lokaal beschikbaar.';return local}
+  if(local&&!checkQuality){message.textContent='Lokaal beschikbaar.';return local}
   if(!confirm('Bevestig dat je deze video mag downloaden en lokaal opslaan volgens de platformvoorwaarden.'))return;
   message.textContent='Bron controleren…';
-  const id=await importItem(url,message,'save');
-  message.textContent='Opgeslagen in Mijn clips.';
-  return source(id);
+  const id=await importItem(url,message,'save',checkQuality);
+  if(!id)return;
+  const saved=source(id);
+  message.textContent='Opgeslagen in Mijn clips · '+saved.media.width+' × '+saved.media.height+'.';
+  return saved;
  };
  $('#downloadUrl').onclick=async event=>{
   const button=event.currentTarget,input=$('#url'),version=inputVersion;
@@ -38,7 +40,7 @@
   try{
    match=await post('/api/urls/recognize',{url:input.value});
    if(version!==inputVersion)return;
-   const result=await window.obtainVideo(match.url,message);
+   const result=await window.obtainVideo(match.url,message,true);
    if(result&&version===inputVersion)window.downloadSource(result);
   }catch(e){
    if(version!==inputVersion)return;
@@ -50,13 +52,19 @@
    }
   }finally{if(version===inputVersion)button.disabled=false}
  };
- async function importItem(url,message,edit) {
+ async function importItem(url,message,edit,checkQuality=false) {
   if(edit!=='save')throw Error('Kies eerst een eigen bron.');
   const job=await post('/api/discovery/import',{url,authorized:true});
   for(;;){
    await freshState();
    const current=state.jobs.find(entry=>entry.id===job.id);
-   if(current?.status==='done')return current.sourceId;
+   if(current?.status==='done'){
+    if(checkQuality&&current.qualityIssue&&!confirm(current.qualityIssue+' Deze kopie toch opslaan op je pc?')){
+     message.textContent='Geen extra kopie gedownload. De bron blijft in Mijn clips.';
+     return;
+    }
+    return current.sourceId;
+   }
    if(!current)throw Error('Importtaak ontbreekt. Controleer Mijn clips en probeer opnieuw.');
    if(['failed','cancelled','interrupted'].includes(current.status)){
     const reason=current.error||'Import geannuleerd.';

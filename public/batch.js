@@ -57,7 +57,8 @@
   const cost=row.estimate;
   if(!cost)return;
   const windows=cost.windows+(cost.windows===1?' tijdvak':' tijdvakken');
-  $('#archiveEstimate').textContent=span(row.range)+' · '+windows+' · bij 2 Mbit/s circa '+mb(cost.transferMB)+' ophalen en '+mb(cost.storageMB)+' bewaren, inclusief overlappende context. '+(row.mode==='quick'?'Extra aanwijzingen kunnen meer data kosten. ':'')+(value('Quality')==='edit'?'Hogere kwaliteit kan veel meer ruimte vragen. ':'')+(row.muted?.length?'Mogelijk gedempt geluid op '+spans(row.muted)+'.':'');
+  const factor=value('Quality')==='edit'?4:1;
+  $('#archiveEstimate').textContent=span(row.range)+' · '+windows+' · bij '+(2*factor)+' Mbit/s circa '+mb(cost.transferMB*factor)+' ophalen en '+mb(cost.storageMB*factor)+' bewaren, inclusief overlappende context. '+(row.mode==='quick'?'Extra aanwijzingen kunnen meer data kosten. ':'')+(row.muted?.length?'Mogelijk gedempt geluid op '+spans(row.muted)+'.':'');
   $('#radarGo').textContent=row.liveGap?'Analyseer dit stuk':row.mode==='gaps'?'Hervat analyse':'Start analyse';
  }
  for(const id of ['Source','Date','Start','End','Mode','Marks'])$('#archive'+id).addEventListener('input',reset);

@@ -104,6 +104,16 @@ test('a chat correction can close the browser without losing the speaker or expo
  assert.deepEqual(shots.map(s=>s.start),[2,4]);
  assert.ok(shots.every(s=>s.gameplay.hidden&&!s.camera.hidden));
  assert.equal(shots[1].camera.h,1920);
+ const {captionsFor}=require('../lib/short-captions');
+ const {sourceAt}=require('../public/cut-order');
+ const preview={...out,start:0,end:6,preset:'viral-streamer',captionStyle:'claugh',hookEnabled:false,
+  captions:[{start:.2,end:1,text:'Please.'},{start:2.2,end:3,text:'Really?'},{start:4.2,end:5,text:'No.'}],
+  previewSourceAt:t=>sourceAt(c.segments,t)};
+ const exported={...preview,segments:undefined,previewSourceAt:undefined,frameLayers:montageLayers(out)};
+ const anchors=doc=>captionsFor(doc).preview.map(c=>c.text.match(/pos\(540,(\d+)\)/)?.[1]);
+ assert.deepEqual(anchors(exported),['810','540','540']);
+ assert.deepEqual(anchors(preview),anchors(exported));
+ assert.deepEqual(anchors({...preview,captionBottom:720}),['1200','1200','1200']);
  assert.equal(compose(c,[a,b,[...d.slice(0,7),sample(.85)]]),undefined);
 });
 test('an unrelated third clip in a gap never erases a full story during selection',()=>{

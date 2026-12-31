@@ -1633,6 +1633,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
  let layout=direction?'blur':adaptive?.layout || clip.layout;
  const stage=await fsp.mkdtemp(path.join(DATA,'tmp','render-'));
  const thumbnail=`${clip.id}-${revision}.jpg`;
+ const posterFile=preview||serveSample?undefined:path.join(stage,thumbnail);
  const video=`clip-${clip.id}-${revision}.mp4`;
  const captions=`captions-${clip.id}-${revision}.ass`;
  let result,quality,tracked,trackingStage=false,wideBottom;
@@ -1641,7 +1642,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
   const shared=adaptive?.shared??(clip.dialogueContrast&&layout==='blur'?clip.shared:undefined);
   wideBottom=firstAuto&&!answerFrame&&!direction&&layout==='blur'&&require('./lib/answer-framing').wideCaptionBottom(clip,source.media,shared);
   result=await media.render(source.file,{...clip,...(answerFrame?answer(adaptive.answerFrame):{}),...(wideBottom?{captionBottom:wideBottom}:{}),layout,tracking,shared,camera:adaptive?.camera??(layout==='camera'?clip.camera:undefined),inset:adaptive?.inset,inputMedia:source.media},stage,undefined,signal,get,direction);
-  quality=await checkRender(path.join(stage,video),clip,result.addedAudio?{...source.media,audio:true}:source.media,signal);
+  quality=await checkRender(path.join(stage,video),clip,result.addedAudio?{...source.media,audio:true}:source.media,signal,posterFile);
  };
  try{
   if(!preview&&!applyClaugh&&autoRenders.has(clip.id)){
@@ -1658,6 +1659,7 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
    if(generated){direction=undefined;generated=undefined;}
    layout='blur';
    fixes.push('Uitsnede opnieuw opgebouwd met volledig bronbeeld.');
+   if(posterFile)await fsp.rm(posterFile,{force:true});
    await encode();
   }
   const {info}=quality;
@@ -1670,8 +1672,6 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
   const inspection=await require('./lib/export-inspection').inspect({clip,quality,assFile:path.join(stage,captions),
    sourceSegments,speed,sourceCaptions:get(clip.id,'clip')?.captions,signal});
   const qualityWarnings=[...new Set([...(clip.warnings||[]),...fixes,...result.warnings,...quality.warnings,...inspection.warnings])];
-  const posterTime=Math.max(0,Math.min(info.duration-.1,(clip.peak??clip.start)-clip.start));
-  await media.run(['-y','-i',path.join(stage,video),'-ss',String(posterTime),'-frames:v','1','-vf','scale=270:480:force_original_aspect_ratio=decrease',path.join(stage,thumbnail)],undefined,undefined,undefined,signal);
   signal?.throwIfAborted();
   const latest=get(clip.id,'clip');
   if(latest?.trashedAt||latest?.revision!==baseRevision)return false;

@@ -25,11 +25,17 @@ for(const [length,rate,audio] of [[4.83,'30000/1001',true],[76.5,'5',false],[179
    ...(audio?['-f','lavfi','-i','anullsrc=r=16000:cl=mono','-c:a','aac']:['-an']),
    '-c:v','libx264','-preset','ultrafast','-t',String(length),file]);
   const info=await media.probe(file);
-  const both=await readSamples(file,info,length,true);
+  const poster={file:path.join(dir,'poster.jpg'),at:audio?(length<10?0:length-0.31):length*.467};
+  const both=await readSamples(file,info,length,true,undefined,poster);
   // These are the old, independent reads. Do not construct them from the new graph.
   const rateOld=Math.min(2,150/info.duration);
   const {data:large}=await media.run(['-i',file,'-vf','fps='+rateOld+',scale=270:480,format=gray','-an','-frames:v','151','-f','rawvideo','pipe:1']);
   const {data:small}=await media.run(['-i',file,'-vf','fps=2,scale=90:160','-pix_fmt','gray','-an','-f','rawvideo','pipe:1']);
+  const old=path.join(dir,'separate.jpg');
+  await media.run(['-y','-i',file,'-ss',String(poster.at),'-frames:v','1','-vf','scale=270:480:force_original_aspect_ratio=decrease',old]);
+  assert.deepEqual(await fs.readFile(poster.file),await fs.readFile(old));
+  await fs.unlink(poster.file);
+  await fs.unlink(old);
   assert.ok(large.length&&small.length);
   assert.equal(digest(both.overlay),digest(large));
   assert.equal(digest(both.panels),digest(small));

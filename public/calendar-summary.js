@@ -24,6 +24,9 @@
  function canPropose(row,now=Date.now()){
   const p=platform(row.platform);
   if(!p||row.ambiguous||row.publicationVerified===true||['completed','cancelled','failed','aborted','interrupted'].includes(row.status))return false;
+  // Buffer's queue confirms the slot, not the native privacy or comment
+  // controls. Do not invent those settings for a local change proposal.
+  if(p==='TikTok'&&row.provider==='buffer'&&row.partial)return false;
   if(p==='Instagram')return row.status==='studio'&&instant(row.at)>now;
   return p!=='TikTok'||row.at==null||instant(row.at)>now;
  }

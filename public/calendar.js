@@ -6,6 +6,7 @@
  const link=(url,label)=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+label+' ↗</a>';
  const displayName=p=>p==='YouTube'?'YouTube Shorts':p==='Instagram'?'Instagram Reels':p;
  function platformLink(r,detail=false){
+  if(r.platform==='TikTok'&&r.provider==='buffer'&&!C.published(r))return link('https://publish.buffer.com/',detail?'Open in Buffer':'Buffer');
   if(r.platform==='Instagram'&&C.published(r))return link(metaPublished,'Meta · Gepubliceerd');
   if(r.platform==='Instagram')return link(meta,detail?'Open in Meta-planner':'Meta-planner');
   if(r.platform==='TikTok')return link(tiktok,detail?'Open in Studio':'Studio');
@@ -16,6 +17,7 @@
   if(r.ambiguous)return 'Controleer de lokale koppeling';
   if(C.published(r))return 'Publicatie bevestigd';
   const past=Date.parse(r.at)<=Date.now();
+  if(r.platform==='TikTok'&&r.provider==='buffer'&&r.status==='studio')return past?'Geplande tijd voorbij · controleer Buffer':'Gepland in Buffer';
   if(r.platform==='Instagram'){
    if(r.status==='studio')return past?'Geplande tijd voorbij · controleer Meta':'Gepland in Meta';
    if(r.status==='vidiq')return 'Controleer de planning in Meta';
@@ -134,7 +136,7 @@
   const yt=r.platform==='YouTube',ig=r.platform==='Instagram',editable=C.canPropose(r);
   const changes=editable&&r.edit?.changes,v=changes?.action==='change'?changes:r;
   const changed=deviation(r,true);
-  const destination=ig?(C.published(r)?'Meta':'de Meta-planner'):'Studio';
+  const destination=ig?(C.published(r)?'Meta':'de Meta-planner'):r.platform==='TikTok'&&r.provider==='buffer'?'Buffer':'Studio';
   const privacy=r.privacy==='public'?'Openbaar':r.privacy==='private'?'Privé':yt&&r.privacy==='unlisted'?'Verborgen':'Niet vastgelegd';
   const comments=typeof r.comments==='boolean'?(r.comments?'Toegestaan':'Uitgeschakeld'):'Niet vastgelegd';
   const input=(key,label,max)=>'<label>'+label+'<input name="'+key+'" maxlength="'+max+'" value="'+esc(v[key])+'"'+(editable?'':' readonly')+'></label>';

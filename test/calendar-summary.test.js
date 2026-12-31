@@ -20,3 +20,13 @@ test('count confirmed imported work once and check real spacing across midnight 
  assert.equal(alerts.size,2);assert.equal(alerts.get(rows[1]).minutes,150);assert.equal(alerts.get(rows[2]).minutes,35);
  assert.equal(rows[2].status,'studio');
 });
+test('a confirmed Buffer reservation holds one TikTok slot without asserting native publication',()=>{
+ const api=require('../public/calendar-summary');
+ const row={platform:'TikTok',status:'studio',provider:'buffer',partial:true,id:'external-reservation',
+  at:'2040-01-01T11:00:00Z',publicationVerified:false};
+ const sample=api.summarize([row,{...row}]);
+ assert.equal(sample.byDay.get('2040-01-01').TikTok.day,1);
+ assert.deepEqual(require('../lib/tiktok-cadence').fromRows([row,{...row}]),[Date.parse(row.at)]);
+ assert.equal(api.published(row,Date.parse('2040-01-02T00:00:00Z')),false);
+ assert.equal(api.canPropose(row,Date.parse('2039-12-31T00:00:00Z')),false);
+});

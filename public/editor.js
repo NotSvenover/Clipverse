@@ -621,7 +621,7 @@ function commit(next,previous,operation={}){
  current.doc=next;queueSave(current,operation);
  if(mode==='proof'||mode==='export')setMode('edit');
  paintEditor(false);
- if(['captionStyle','captionFlow','captionCheckText'].some(k=>before[k]!==next[k])){
+ if(before.locks?.captions!==next.locks?.captions||['captionStyle','captionFlow','captionCheckText'].some(k=>before[k]!==next[k])){
   for(const detail of $('#captionList').querySelectorAll('details[open][data-cue-options]')){
    const i=Number(detail.dataset.cueOptions);
    if(next.captions[i])refreshCueControls(detail.closest('.cue'),next.captions[i],i);
@@ -655,6 +655,11 @@ async function restoreHistory(direction){
 }
 window.cvVersionEditor={
  entry:()=>current,snapshot:item=>snapshot(item,currentClip()?.dialoguePlan,currentClip()),
+ hasLocalChanges(clip){
+  const entry=drafts.get(clip.id);
+  if(entry&&(entry.dirty||entry.pending||entry.conflict||entry.revision!==clip.revision||entry.sourceId!==clip.sourceId))return true;
+  try{return Boolean(loadLocalDraft(clip.id));}catch{return true;}
+ },
  showFrame(){if(current)setMode('edit')},
  regenerate(key){
   if(!current||current.conflict||current.doc.locks?.[key])return;
@@ -977,6 +982,9 @@ function syncContextPreviews(root=$('#captionList')){
   }
  }
 }
+function cuePositionLocked(cue){
+ return activeDraft()?.locks?.captions||cue.locked||cue.locks?.captions;
+}
 function wordControls(cue,i){
  const words=clipverseCaptions.timedWords(cue);
  const base=' data-cue="'+i+'"';
@@ -984,13 +992,17 @@ function wordControls(cue,i){
  const mark=(item,attrs)=>'<label>Nadruk<select'+attrs+' data-field="emphasis"><option value="">Standaard</option>'+
    '<option value="yes"'+selected(item.emphasis,true)+'>Aan</option><option value="no"'+selected(item.emphasis,false)+'>Uit</option></select></label>';
  const speaker='<label>Spreker (alleen in de editor)<input type="text" maxlength="48" placeholder="Naam"'+base+' data-field="speaker" value="'+esc(cue.speaker??'')+'"></label>';
- if(!words)return speaker+(clipverseCaptions.estimateCaption(cue)?
+ const position='<label>Positie van zin '+(Number(i)+1)+'<select'+base+' data-field="position"'+
+  (cuePositionLocked(cue)?' disabled':'')+'><option value="">Standaard</option>'+
+  '<option value="top"'+selected(cue.position,'top')+'>Bovenin</option>'+
+  '<option value="bottom"'+selected(cue.position,'bottom')+'>Onderin</option></select></label>';
+ if(!words)return speaker+position+(clipverseCaptions.estimateCaption(cue)?
   '<button type="button" data-estimate="'+i+'">Woordtijden schatten</button><small>Controleer de verdeling op gehoor.</small>':
   '<small>Vul een korte zin in om de woordtijden te verdelen.</small>');
  const grouping='<label>Groep<select'+base+' data-field="wordsPerGroup"><option value="">Standaard</option>'+
   Array.from({length:8},(_,n)=>'<option value="'+(n+1)+'"'+selected(cue.wordsPerGroup,n+1)+'>'+ (n+1)+(n?' woorden':' woord')+'</option>').join('')+'</select></label>';
  const names=nameGlossary.available()&&!cue.blocked&&!cue.sensitive&&!cue.privacyReview&&!words.some(w=>w.sensitive||w.privacyReview);
- return speaker+'<div class="studioPair">'+grouping+mark(cue,base)+'</div>'+words.map((word,j)=>{
+ return speaker+position+'<div class="studioPair">'+grouping+mark(cue,base)+'</div>'+words.map((word,j)=>{
   const attrs=base+' data-word="'+j+'"';
   const unsure=word.checkText===true;
   const focused=unsure&&activeDraft()?.captionStyle==='claugh'&&activeDraft()?.captionFlow==='focus';
@@ -1477,6 +1489,18 @@ function editCue(event){
  const {cue,field,word}=event.target.dataset;if(cue===undefined)return;
  const caption=activeDraft().captions[cue];
  const control=event.target;
+ if(field==='position'){
+  if(!caption||word!==undefined||cuePositionLocked(caption)||!['','top','bottom'].includes(control.value)){
+   control.value=caption?.position??'';return;
+  }
+  if(control.value===(caption.position??''))return;
+  cancelListen();
+  const doc=structuredClone(activeDraft());
+  if(control.value)doc.captions[cue].position=control.value;
+  else delete doc.captions[cue].position;
+  commit(doc,undefined,{keepTitle:true});
+  return;
+ }
  const value=field==='emphasis'?(control.value===''?undefined:control.value==='yes'):
   field==='wordsPerGroup'?(control.value?Number(control.value):undefined):
   field==='breakBefore'?control.checked:field==='speaker'||field==='text'?control.value:control.valueAsNumber;
@@ -1610,6 +1634,19 @@ function fit(x,y,w,h,sx=0,sy=0,sw=video.videoWidth,sh=video.videoHeight){
  const scale=Math.min(w/sw,h/sh);
  ctx.drawImage(video,sx,sy,sw,sh,x+(w-sw*scale)/2,y+(h-sh*scale)/2,sw*scale,sh*scale);
 }
+function draftCamera(doc,clip,asset){
+ if(doc.layout==='camera'&&clip.camera&&['cropX','cropY','zoom'].every(k=>doc[k]===(clip[k]??defaults[k])))
+  return {camera:clip.camera};
+ if(doc.layout!=='viral'||asset&&asset.layout!=='camera')return {};
+ const view=asset||clip.export;
+ const inset=(doc.preset??clip.preset)==='viral-streamer'&&doc.fitInset!==false&&view?.layout==='camera'&&view.inset;
+ // A title change should keep the measured phone and host together, even
+ // if the earlier selection saw a group. Never reuse them over new cuts.
+ if(inset&&view.sourceSegments&&(view.sourceSegments.length!==doc.segments.length||
+    view.sourceSegments.some((p,i)=>p.start!==doc.segments[i].start||p.end!==doc.segments[i].end)))return {};
+ if(clip.groupScene&&!(clip.autoGenerated&&inset))return {};
+ return {camera:view?.camera||clip.hostCamera,inset:inset||undefined};
+}
 function elapsedAt(t,segments){return cvCut.position(segments,t).elapsed;}
 // An encoded frame holds its text until the next output PTS. Keep the
 // source seek, audio and variable-rate projects on their original clocks.
@@ -1624,7 +1661,7 @@ function drawFrame(docOverride,clipOverride){
  const clip=clipOverride??currentClip();
  const framingAsset=[clip.preview,clip.export].find(asset=>asset?.revision===current.revision);
  const useFraming=!docOverride&&Boolean(framingAsset)&&!current.dirty&&!current.pending&&clip.layout===doc.layout;
- const autoBox=doc.layout==='camera'&&clip.camera&&['cropX','cropY','zoom'].every(k=>doc[k]===(clip[k]??defaults[k]))?clip.camera:doc.layout==='viral'&&!clip.groupScene&&(!framingAsset||framingAsset.layout==='camera')&&(clip.export?.camera||clip.hostCamera);
+ const {camera:autoBox,inset:inner}=draftCamera(doc,clip,framingAsset);
  const output=window.cvPreviewLayout?.prepare(doc,canvas,srcInfo(),Boolean(docOverride))??{w:540,h:960,sx:1,sy:1};
  const alternate=Boolean(doc.outputRatio&&doc.outputRatio!=='9:16');
  const custom=!alternate&&doc.frameLayers&&clipFraming.activeLayers(doc);
@@ -1650,7 +1687,6 @@ function drawFrame(docOverride,clipOverride){
  ctx.fillStyle=alternate?'#000':'#101014';ctx.fillRect(0,0,output.w,output.h);
  const gold=clipverseCaptions.titleBands(doc);
  const tracking=doc.stageTrack??(useFraming?framingAsset.framing:clip.tracking);
- const inner=doc.layout==='viral'&&doc.fitInset!==false&&(framingAsset||clip.export)?.inset;
  const camera=useFraming&&framingAsset.camera||autoBox;
  if(!docOverride)window.cvFrames?.prepare({doc,clip,layout,camera,inset:inner,shared:useFraming&&framingAsset.shared,
   tracking,t,elapsed:elapsedAt(t,segments)/(doc.speed??1),gold});
@@ -2672,6 +2708,7 @@ async function trashClips(ids){
  }
  await post('/api/clips/trash',{ids});
 }
+const refreshingCalls=new Set();
 document.addEventListener('click',async event=>{
  const button=event.target.closest('button');
  if(!button||!state)return;
@@ -2700,11 +2737,31 @@ document.addEventListener('click',async event=>{
  let action;
  if(data.trash)action=()=>trashClips([data.trash]);
  if(data.restore)action=()=>post('/api/clips/restore',{ids:[data.restore]});
+ if(data.storyCopy&&refreshingCalls.has(data.storyCopy))return;
  if(data.storyCopy)action=async()=>{
   const entry=drafts.get(data.storyCopy);
   if(entry&&(entry.dirty||entry.pending))throw Error('Sla de wijzigingen eerst op en open de clip opnieuw.');
-  await post('/api/clips/'+data.storyCopy+'/story-copy',{revision:Number(data.revision),...(data.splitScreen?{splitScreen:true}:{})});
-  location.hash='queue';
+  const url='/api/clips/'+data.storyCopy+'/story-copy',revision=Number(data.revision);
+  if(!data.refreshCall){
+   await post(url,{revision,...(data.splitScreen?{splitScreen:true}:{})});
+   location.hash='queue';
+   return;
+  }
+  const clip=state.clips.find(c=>c.id===data.storyCopy),origin=location.hash;
+  if(!clip||clip.revision!==revision||!window.cvCollection.canRefreshCall(clip,source(clip.sourceId)))
+   throw Error('De clip is gewijzigd of al in behandeling. Controleer Mijn clips.');
+  const status=button.closest('[data-clip]')?.querySelector('[data-copy-status]');
+  refreshingCalls.add(clip.id);
+  if(status)status.textContent='Kopie aanvragen… Het origineel blijft bewaard.';
+  try{
+   const result=await post(url,{revision,refreshCall:true});
+   if(!result?.id||!result.jobId)throw Error('Controleer de wachtrij voordat je opnieuw een kopie aanvraagt.');
+   if(status)status.textContent='Kopie aangevraagd. Het origineel blijft bewaard.';
+   if(location.hash===origin)queueView.openTask({id:result.jobId,type:'export'});
+  }catch(problem){
+   if(status)status.textContent='Aanvraag niet bevestigd. Het origineel blijft bewaard.';
+   throw problem;
+  }finally{refreshingCalls.delete(data.storyCopy);}
  };
  if(data.recut)action=async()=>{
   const entry=drafts.get(data.recut);

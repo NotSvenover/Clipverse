@@ -49,7 +49,9 @@ def exercise(browser,w,h):
     p.goto(HOST+'/',wait_until='networkidle')
     nav=p.locator('#primaryNav')
     links=nav.locator('a').evaluate_all("aa=>aa.map(a=>a.hash)")
-    assert len(links)==len(set(links))==12
+    expected={'#home','#library','#live','#queue','#batch','#calendar','#insights','#edit',
+              '#settings','#sounds','#templates','#cinematic','#watermark'}
+    assert len(links)==len(expected) and set(links)==expected,links
     def ready(url):
         p.wait_for_function('hash=>location.hash===hash&&document.body.dataset.view===hash.slice(1)',arg=url)
         assert p.locator('#primaryNav a[aria-current=page]').count()==1

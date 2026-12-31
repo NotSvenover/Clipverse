@@ -249,6 +249,35 @@
  const kindName={url:'Video importeren',analyze:'Analyse',live:'Opname analyseren',export:'MP4-export',preview:'Voorbeeld',montage:'Montagecontrole',cinematic:'Cinematic',watermark:'Watermerk'};
  const groupName={running:'Nu bezig',waiting:'Wachten',paused:'Gepauzeerd',failed:'Controleren',finished:'Afgerond'};
  const terminal={done:'Gereed',failed:'Mislukt',cancelled:'Geannuleerd',interrupted:'Onderbroken',stopped:'Gestopt'};
+ function acceptsOriginal(job,source){
+  if(job?.type!=='url'||job.status!=='failed'||job.errorCode!=='SOURCE_QUALITY'||!job.sourceId||
+     job.retryBlocked||job.retryAvailable===false||job.sourceId!==source?.id||source.missing||source.retained||
+     source.kind&&source.kind!=='video'||source.temporary||source.liveWindow||source.trashedAt||source.protected||
+     source.private||source.privacyReview||source.sensitive||source.locked||source.blocked||source.manual||
+     (source.platform||source.originPlatform||job.platform)!=='YouTube')return false;
+  const {width,height,duration,audio}=source.media||{};
+  return audio!==false&&Number.isFinite(duration)&&duration>240&&Number.isFinite(width)&&
+   Number.isFinite(height)&&height>0&&width/height>1.45&&source.fullHD!==true&&(width<1920||height<1080);
+ }
+ function vodLink(value){
+  const id=/^https?:\/\/(?:(?:www|m)\.)?twitch\.tv\/videos\/([1-9]\d{0,19})\/?(?:[?#]\S*)?$/i.exec(value.trim())?.[1];
+  return id?'https://www.twitch.tv/videos/'+id:null;
+ }
+ function storySummary(job){
+  const s=job.stories;
+  if(!s)return '';
+  const count=n=>Number.isSafeInteger(n)&&n>=0;
+  const values=[[s.examined,'onderzocht'],[s.edited,'afgewerkt'],[s.held,'aangehouden']];
+  if(job.originalVod)values.splice(1,0,[s.matched,'op Twitch gevonden']);
+  const rows=values.filter(([n])=>count(n)).map(([n,label])=>'<span><b>'+n+'</b> '+label+'</span>');
+  // The optional reader reports its final state only after the last block.
+  const reading=job.stage==='Gesprekken lezen'&&bucket(job)==='running'&&count(s.read)&&count(s.total)&&s.read<s.total;
+  const status=s.state==='interrupted'?'Verhaalcontrole onderbroken':
+   reading?s.read+' van '+s.total+' tekstblokken gelezen':
+   s.state==='off'?'Tweede verhaalcontrole uit':'';
+  return (rows.length?'<p class="cvStories"><strong>Verhalen</strong>'+rows.join('')+'</p>':'')+
+   (status?'<p class="cvStoryState">'+status+'</p>':'');
+ }
  function label(job){
   if(job.status==='failed'&&job.errorCode==='SOURCE_QUALITY')return 'Kwaliteit controleren';
   if(!active(job))return terminal[job.status]||job.status||'Onbekend';
@@ -267,7 +296,8 @@
   const item=items[0],name=part||(output(job)&&item?.title)||job.title||job.name||source?.name||job.stage||'Taak';
   const live=job.window;
   const span=Number.isFinite(live?.start)&&live.end>live.start?' · vanaf opname '+time(live.start)+' – '+time(live.end):'';
-  const heading=part?'Deelanalyse met extra beeld':(kindName[job.type]||'Taak')+span;
+  const original=/^[1-9]\d{0,19}$/.test(job.originalVod)?' · Twitch-opname '+job.originalVod:'';
+  const heading=part?'Deelanalyse met extra beeld':(kindName[job.type]||'Taak')+span+original;
   const {percent,info,notes}=active(job)?metrics(job,time,now,stale||cancelling?.has(job.id)):{info:[],notes:[]};
   const actions=[],details=[];
   if(job.storageResult?.message)notes.push(job.storageResult.message);
@@ -306,6 +336,8 @@
       actions.push(btn('retry',job.id,lower?'Opnieuw naar Full HD zoeken':'Hoogste kwaliteit opnieuw zoeken'),
        btn('retry',job.id,(lower?'Alleen proefmontage · ':'Doorgaan met ')+job.qualityLabel,' data-use-available="yes"'));
      }else actions.push(btn('retry',job.id,title));
+     if(acceptsOriginal(job,sources.get(job.sourceId)))
+      actions.push(btn('original-vod',job.id,'Gebruik Twitch-origineel',' aria-haspopup="dialog" aria-controls="originalSource"'));
     }
    }
    if(job.status==='done'&&!output(job)&&!job.prepareOnly&&!job.clipIds?.length){
@@ -358,6 +390,7 @@
    '<div class="cvTaskHeading"><div><small>'+esc(heading)+'</small><h3>'+esc(name)+'</h3></div><span>'+esc(label(job))+'</span></div>'+
    (info.length||active(job)?'<p class="cvTaskMetrics">'+info.map(esc).join(' · ')+'</p>':'')+
    (active(job)&&phase==='running'?'<progress aria-label="Voortgang van '+esc(name)+'" max="100"'+(Number.isFinite(percent)?' value="'+Math.max(0,Math.min(100,percent))+'"':'')+'></progress>':'')+
+   storySummary(job)+
    (notes.length||active(job)?'<p class="cvTaskNote"'+(notes.length?'':' hidden')+'>'+notes.map(esc).join(' · ')+'</p>':'')+
    (job.error?'<p class="problem">'+esc(job.error)+'</p>':'')+
    (actions.length?'<div class="cvTaskActions">'+actions.join('')+'</div>':'')+
@@ -432,7 +465,7 @@
   }
   const locked=new Set();
   function controls(root){
-   for(const button of root.querySelectorAll('.cvTask button[data-order],.cvTask button[data-cancel],.cvTask button[data-retry],.cvTask button[data-export]')){
+   for(const button of root.querySelectorAll('.cvTask button[data-order],.cvTask button[data-cancel],.cvTask button[data-retry],.cvTask button[data-original-vod],.cvTask button[data-export]')){
     const id=button.closest('[data-task]').dataset.task;
     button.disabled=Boolean(stale)||locked.has(id)||cancelling.has(id);
     if(cancelling.has(id)&&button.dataset.cancel)button.textContent='Annulering aangevraagd…';
@@ -559,7 +592,7 @@
   window.addEventListener('hashchange',draw);
   return {accept,draw,tick,jobCard,notice,lock,cancelRequested,openTask};
  }
- const queue={view,request,pollVisible,synchronizer,readState,delay,timing,progress,group,card,bucket,diagnostic};
+ const queue={view,request,pollVisible,synchronizer,readState,delay,timing,progress,group,card,bucket,diagnostic,acceptsOriginal,vodLink};
  if(typeof module!=='undefined'&&module.exports)module.exports=queue;
  else window.clipQueue=queue;
 })();

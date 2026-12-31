@@ -159,7 +159,7 @@
 <div class="makeBlock">
  <div class="makeTitle">
   <h1><label for="url">Nieuwe clip maken</label></h1>
-  <p>Plak een link of kies een video. Je clips staan straks in <a href="#library">Mijn clips</a>.</p>
+  <p>Plak een link of kies een bestand. Clipverse monteert de sterkste momenten automatisch en zet de MP4’s klaar in <a href="#library">Mijn clips</a>.</p>
  </div>
  <div class="intake">
  <form id="linkForm">
@@ -173,15 +173,15 @@
  </details>
  <span id="downloadStatus" role="status"></span><div id="recognized" role="status"></div><div id="platformPreview"></div>
 <details id="intakeOptions"><summary>Zelf instellen of knippen</summary><button type="button" id="downloadUrl">Downloaden</button><button id="prepareLink" type="submit">Alleen importeren en zelf bewerken</button><p>Bij nieuwe YouTube-video’s en Twitch-opnames houdt Clipverse na automatisch knippen de gebruikte stukken met 2½ minuut extra aan beide kanten. De volledige download gaat pas weg na controle van beeld en geluid. Eigen bestanden blijven staan.</p><div id="options" class="grid"><label>Doel<select id="cvTarget"><option value="">Beide platforms</option><option value="tiktok">TikTok</option><option value="youtube">YouTube Shorts</option></select></label>
-<label>Aantal clips<select id="selection"><option value="auto">Alle sterke momenten · geen maximum</option><option value="1">De beste clip</option><option value="3">Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option><option value="all">Alle boven minimumscore</option></select></label>
+<label>Aantal clips<select id="selection"><option value="auto" selected>Alle sterke momenten · geen maximum</option><option value="1">De beste clip</option><option value="3">Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option><option value="all">Alle boven minimumscore</option></select></label>
 <label>CLAUGH-muziek<select id="cvBed"><option value="">Alleen origineel geluid</option></select>
 <small id="cvBedHint">Kies alleen muziek die je mag gebruiken. Clipverse onthoudt je keuze en zet de muziek zachter bij spraak.</small></label>
-<label>Momenten<select id="momentChoice"><option value="mixed">Meespelen, spanning en humor</option><option value="funny">Alleen humor</option><option value="any">Alle momenten</option></select></label>
+<label>Momenten<select id="momentChoice"><option value="mixed" selected>Verhalen, spanning en humor</option><option value="funny">Alleen humor</option><option value="any">Alle momenten</option></select></label>
 <label>Minimumscore<input id="threshold" type="number" min="0" max="100" value="25"></label>
 <label>Clipduur<select id="duration"><option value="story" selected>Automatisch · tot het verhaal af is</option><option value="compact">Extra kort</option><option value="auto">Automatisch op inhoud</option><option>10-15</option><option>15-30</option><option>30-60</option><option>60-90</option><option>90-180</option><option value="custom">Eigen streefduur</option><option>30</option><option>15</option><option>45</option><option>60</option><option>90</option></select></label>
 <label hidden id="customSeconds">Streefduur (s)<input id="customClipSeconds" type="number" value="30" min="5" max="180"></label><label>Montage<select id="preset"><option value="context">Auto Clips</option><option value="speaker">Active Speaker · spreker volgen</option><option value="viral-streamer" selected>CLAUGH</option><option value="auto">Automatisch herkadreren</option><option value="gaming">Gaming</option><option value="podcast">Podcast</option><option value="talking">Talking Head</option><option value="reaction">Reaction</option><option value="funny">Funny Moments</option><option value="clean">Clean Viral</option></select></label>
-<label>Taal<select id="language"><option value="auto">Automatisch</option><option value="nl">Nederlands</option><option value="en">Engels</option></select></label>
-<label>Transcriptie<select id="asr"><option value="yes">Whisper</option><option value="no">Uit</option></select></label>
+<label>Taal<select id="language"><option value="auto" selected>Automatisch</option><option value="nl">Nederlands</option><option value="en">Engels</option></select></label>
+<label>Transcriptie<select id="asr"><option value="yes" selected>Whisper</option><option value="no">Uit</option></select></label>
 <label>Ondertitelstijl<select id="styleChoice"><option value="bold">Krachtig</option><option value="minimal">Compact</option></select></label>
 </div></details></form>
 <form id="import">
@@ -201,10 +201,10 @@
 <section class="panel prepare" id="prepare" hidden>
  <div><div class="heading"><h2>Bronvideo</h2><a href="#home">Andere video kiezen</a></div><video controls playsinline preload="metadata" id="originVideo"></video><h3 id="originName"></h3><p id="originInfo"></p><p id="originError" role="alert"></p></div>
  <div class="prepareChoice"><h2>Wat wil je doen?</h2>
-  <p id="prepareHint">Clipverse zoekt de beste momenten. Je vindt ze straks in Mijn clips.</p>
+  <p id="prepareHint">Clipverse monteert de sterkste momenten automatisch en zet de MP4’s klaar in Mijn clips.</p>
   <button class="primary" type="button" id="createSet" aria-describedby="prepareHint"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 12-12 4 4L7 21z M12 8l4 4M5 4v5M2.5 6.5h5M19 14v6m-3-3h6"/></svg>Maak clips</button>
  <details id="prepareOptions"><summary>Zelf instellen</summary>
- <div class="modes"><button data-preset="viral-streamer" aria-pressed="true"><strong>Gameplay + facecam</strong>Camera boven, actie midden. Zonder camera blijft het hele beeld zichtbaar.</button><button data-preset="context" aria-pressed="false"><strong>Volledig + blur</strong>Scherp middenbeeld met meebewegende achtergrond.</button>
+ <div class="modes"><button data-preset="viral-streamer" aria-pressed="true"><strong>CLAUGH · automatisch</strong>Past de indeling aan het gesprek of het spel aan. Bij twijfel blijft het hele beeld zichtbaar.</button><button data-preset="context" aria-pressed="false"><strong>Volledig + blur</strong>Scherp middenbeeld met meebewegende achtergrond.</button>
  <button data-preset="speaker" aria-pressed="false"><strong>Spreker volgen</strong>Volgt gezichten en toont bij twijfel meer beeld.</button></div>
  <div id="prepareControls"></div><p id="chosen"></p>
  <div id="sampleText">Dit is <mark>het</mark> moment</div>
@@ -645,7 +645,19 @@
   </form>
  </div>
 </section>
-</main><dialog id="addClip" aria-labelledby="addHeading">
+</main>
+<dialog id="originalSource" aria-labelledby="originalHeading" aria-describedby="originalExplanation">
+ <form id="originalForm">
+  <h2 id="originalHeading">Gebruik Twitch-origineel</h2>
+  <p id="originalName"></p>
+  <p id="originalExplanation">De YouTube-kopie dient alleen om momenten te vinden. Clipverse vergelijkt ze met de Twitch-opname en monteert alleen bevestigde momenten met het Full HD-beeld en het geluid van die opname.</p>
+  <label for="originalLink">Link naar de volledige Twitch-uitzending</label>
+  <input id="originalLink" type="url" required maxlength="500" autofocus autocomplete="off" spellcheck="false" placeholder="https://www.twitch.tv/videos/…" aria-describedby="originalStatus">
+  <p id="originalStatus" role="status">De controle kan even duren. Je volgt de voortgang in de wachtrij.</p>
+  <div class="actions"><button id="originalCancel" type="button">Annuleren</button><button id="originalStart" class="primary" type="submit">Koppel en maak clips</button></div>
+ </form>
+</dialog>
+<dialog id="addClip" aria-labelledby="addHeading">
 <div class="heading"><h2 id="addHeading">Bron bekijken</h2><button id="leaveClip">Sluiten</button></div>
 <form id="checkClip"><label>Bronlink<input required readonly id="clipLink"></label>
 <div class="actions"><button>Voorbeeld vernieuwen</button></div></form>

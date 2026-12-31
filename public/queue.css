@@ -30,6 +30,27 @@
 .cvTask[data-phase=paused] .cvTaskHeading span,.cvTask.job p.cvTaskNote{color:#ead3a3}
 .cvTask.job p,.cvTask.job details{color:#bcbacb;margin:6px 0 0;font-size:14px;font-variant-numeric:tabular-nums}
 .cvTask.job progress{display:block;width:100%;accent-color:#baa1ff;height:10px;margin:13px 0}
+.cvTask.job .cvStories{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px}
+.cvStories strong,.cvStories b{font-weight:600;color:#f2efff}
+.cvTask.job .cvStoryState{font-size:13px;color:#c4bcda}
+.cvTask.job button[data-original-vod]{background:#302941;border-color:#78649f;color:#e4d8ff}
+#originalSource{width:min(490px,94vw);background:#191920;border:1px solid #474151;border-radius:20px;padding:clamp(20px,4vw,30px)}
+#originalSource h2{margin:0;color:#f7f5ff;font-size:23px;letter-spacing:-.03em}
+#originalSource p{color:#c6c3d2;font-size:15px;line-height:1.55}
+#originalSource #originalName{margin:4px 0 16px;color:#cab6ff;overflow-wrap:anywhere}
+#originalSource label{margin:20px 0 8px;font-weight:600;color:#f1eef9}
+#originalSource input{font-size:16px;width:100%;background:#101015;border:1px solid #534e63;border-radius:10px;padding:12px}
+#originalLink::placeholder{color:#aaa7b8}
+#originalSource #originalStatus{margin:8px 0 20px;font-size:14px;overflow-wrap:anywhere}
+#originalSource #originalStatus.problem{color:#ffb6bf}
+#originalSource .actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+#originalSource button{margin:0;min-height:44px;border-radius:10px;padding:10px 15px}
+#originalCancel{color:#edeaf7;background:#2c2b36;border:1px solid #41404b}
+#originalStart{color:#181229;background:#c1aeff;border:1px solid #c1aeff}
+#originalSource button:not(:disabled):hover{filter:brightness(1.13)}
+@media(max-width:440px){
+ #originalSource .actions{flex-direction:column-reverse;align-items:stretch}
+}
 .cvTaskActions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
 .cvTask.job details>button{margin:8px 8px 0 0}
 .cvTask.job details summary{width:fit-content;padding:9px 0 4px;color:#c5bddb;cursor:pointer}
@@ -59,6 +80,8 @@ body[data-view=queue] #error{position:static}
 @media(max-width:600px){
  #queueNotice{display:block;padding:12px}
  .cvTask.job{padding:15px}.cvTaskHeading{gap:4px}
+ .cvTask.job .cvStories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 10px}
+ .cvStories strong{grid-column:1/-1}
  .cvTaskHeading>div{flex-basis:100%}.cvTaskHeading h3{font-size:17px}
  #queueKinds button{padding:9px 11px}#queueKinds{gap:4px}
  .cvTask.job details summary{padding-block:12px}

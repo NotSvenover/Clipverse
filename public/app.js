@@ -254,6 +254,7 @@ async function refresh(){
  try{await current;}finally{if(refreshing===current)refreshing=null;}
 }
 let lookupTimer,pendingImport,qualityReview,prepared,inputVersion=0;
+const prepareHint=$('#prepareHint').textContent;
 function sourceMode(preparing){
  $('#prepare').hidden=!preparing;
  $('#quickImport').hidden=preparing;
@@ -271,7 +272,7 @@ function showSource(id){
  $('#wholeSource').textContent=item.media.audio===false?'Hele video opmaken':'Hele video met titel en ondertitels';
  $('#prepareHint').textContent=item.media.duration<8?'Deze video is korter dan acht seconden. Je kunt hem direct bewerken.':
   item.media.audio===false?'Deze video heeft geen geluid. Clipverse zoekt naar opvallende beelden.':
-  'Clipverse zoekt de beste momenten. Je vindt ze straks in Mijn clips.';
+  prepareHint;
  $('#createSet').hidden=$('#prepareOptions').hidden=item.media.duration<8;
  $('#savedSource').onclick=()=>window.clipLibrary.open({view:'sources',sourceId:id});
  $('#originName').textContent=item.name;
@@ -308,6 +309,63 @@ $('#createSet').onclick=event=>submit(event,async()=>{
  }
  finally{button.disabled=false;}
 });
+function originalSourceDialog(){
+ const box=$('#originalSource'),form=$('#originalForm'),link=$('#originalLink');
+ const status=$('#originalStatus'),hint=status.textContent,start=$('#originalStart'),cancel=$('#originalCancel');
+ let task;
+ const available=id=>{
+  const job=state.jobs.find(row=>row.id===id),item=job&&source(job.sourceId);
+  return window.clipQueue.acceptsOriginal(job,item)?item:null;
+ };
+ function message(text,problem=false){
+  status.textContent=text;
+  status.classList.toggle('problem',problem);
+ }
+ cancel.onclick=()=>box.close();
+ box.oncancel=event=>{if(start.disabled)event.preventDefault()};
+ link.oninput=()=>{link.removeAttribute('aria-invalid');message(hint)};
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(start.disabled)return;
+  const originalVod=window.clipQueue.vodLink(link.value);
+  if(!originalVod){
+   link.setAttribute('aria-invalid','true');link.focus();
+   return message('Plak de link naar een Twitch-opname, bijvoorbeeld https://www.twitch.tv/videos/123456789.',true);
+  }
+  const item=available(task);
+  if(!item||!queueView.lock(task,true))return message('De taak is gewijzigd of de studio is offline. Controleer de wachtrij.',true);
+  start.disabled=cancel.disabled=link.readOnly=true;
+  message('Analyse aanvragen…');
+  try{
+   const next=await post('/api/sources/'+encodeURIComponent(item.id)+'/analyze',{originalVod},AbortSignal.timeout(30000));
+   if(!next?.id)throw Error('Geen taaknummer ontvangen. Controleer eerst de wachtrij.');
+   if(qualityReview===task){
+    qualityReview=null;
+    $('#recognized').textContent='Controle van de Twitch-opname staat in de wachtrij.';
+   }
+   box.close();
+   queueView.openTask(next);
+   await refresh();
+  }catch(problem){
+   if(box.open){message(problem.message,true);link.focus()}
+   else error(problem);
+  }finally{
+   start.disabled=cancel.disabled=link.readOnly=false;
+   queueView.lock(task,false);
+  }
+ };
+ return id=>{
+  const item=available(id);
+  if(!item||box.open||start.disabled)return;
+  task=id;
+  $('#originalName').textContent=item.name||item.title||'YouTube-video';
+  form.reset();
+  link.removeAttribute('aria-invalid');
+  message(hint);
+  box.showModal();
+ };
+}
+const showOriginal=originalSourceDialog();
 $('#clearUrl').onclick=()=>{
  const input=$('#url');input.value='';input.dispatchEvent(new Event('input'));input.focus();
 };
@@ -429,6 +487,7 @@ document.addEventListener('click',async event=>{
  const button=event.target.closest('button');
  if(!button)return;
  const data=button.dataset;
+ if(data.originalVod)return showOriginal(data.originalVod);
  if(data.edit){
   studioOpen(data.edit);
   if(data.focus)requestAnimationFrame(()=>{

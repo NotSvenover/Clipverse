@@ -2,6 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {proposals,agrees,judge}=require('../lib/comedy-review');
 const {imageEdge}=require('../lib/short-captions');
+const {usedRanges}=require('../lib/interruptions');
 const cues=(...lines)=>lines.map((text,i)=>({text,start:2*i,end:2*i+2}));
 test('Keep the response, reject reused material and routine interactions',()=>{
  const lines=cues('Can I have a hug?','No, no, no.','Moving on.');
@@ -9,6 +10,9 @@ test('Keep the response, reject reused material and routine interactions',()=>{
  assert.equal(picks.length,1);
  assert.equal(picks[0].end,4);
  assert.deepEqual(proposals(lines,[],9,[[3,5]]),[]);
+ const previous={start:145,end:160,segments:[{start:145,end:150},{start:155,end:160}]};
+ assert.deepEqual(proposals(lines,[],9,usedRanges([previous],150)),picks);
+ assert.deepEqual(proposals(lines,[],9,usedRanges([previous],153)),[]);
  assert.deepEqual(proposals(cues('Can I get a photo?','No, no, no.'),[],8),[]);
  assert.deepEqual(proposals(cues('Hey!','What?'),[{time:2,score:.8}],6),[]);
 });

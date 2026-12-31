@@ -739,7 +739,9 @@ async function analyze(job,source,options,signal){
       catch{signal?.throwIfAborted();warnings.push('Semantische transcriptanalyse niet beschikbaar. Selectie gebruikt de overige signalen.');}
      }
      event(job,'Highlightselectie','Beeld, audio en transcriptgrenzen combineren.');
-     const shifted=segment=>({...segment,start:offset+segment.start,end:offset+segment.end,...(segment.words?{words:segment.words.map(word=>({...word,start:offset+word.start,end:offset+word.end}))}:{})});
+     const shifted=segment=>({...segment,start:offset+segment.start,end:offset+segment.end,
+      ...(segment.words?{words:segment.words.map(word=>({...word,start:offset+word.start,end:offset+word.end}))}:{}),
+      ...(segment.segments?.length?{segments:segment.segments.map(shifted)}:{})});
      const startLimit=Math.max(source.liveWindow?.historySeconds||0,source.liveWindow && !source.liveWindow.first ? options.duration*.35+2 : 0);
      const endLimit=source.liveWindow && !source.liveWindow.final ? length-(options.fastLive?4:options.duration*.65+2) : length;
      let samples=[];
@@ -783,10 +785,11 @@ async function analyze(job,source,options,signal){
       event(job,'Reactieselectie',picked.length+' kandidaten voor controle, '+matched.length+' bruikbare reacties.');
      }
      if(laughs?.length){
+      let dialogueBreaks;
       const comedy=reactionsFound.filter(p=>
        p.peak>=Math.max(startLimit,offset?margin:0)&&p.peak<=Math.min(endLimit,offset+length<source.media.duration?length-margin:length)&&
        (options.range!=='story'||p.end-p.start>=8)&&p.score>=options.threshold&&!conflict(job,shifted(p))&&
-       !breaks.detect({segments:usable,duration:length}).some(b=>b.confirmed&&breaks.overlap(b,p))&&
+       !(dialogueBreaks??=breaks.detect({segments:usable,duration:length})).some(b=>b.confirmed&&breaks.overlap(b,p))&&
        stats.slice(Math.floor(p.start),Math.ceil(p.end)).some(f=>f.clarity>=12));
       pool.push(...radar.rank(comedy,anchor,offset,bias).filter(p=>p.score>=options.threshold));
      }
@@ -822,10 +825,10 @@ async function analyze(job,source,options,signal){
       return true;
      };
      if(strict&&usable.some(c=>c.language==='en'||options.language==='en')){
-      used=all('clip').filter(reserved).map(c=>[c.start-offset,c.end-offset]);
+      used=breaks.usedRanges(all('clip',source.id).filter(reserved),offset);
       const picks=await require('./lib/comedy-review').review({fullSearch,segments:usable,laughs,duration:length,used,levels,visuals,settings:workSettings(),signal,model,trace});
       // Strict dialogue review must not replace a complete challenge with its punch line.
-      const stories=includeStories?pool.filter(p=>p.storyArc&&!used.some(([b,e])=>p.start<e&&p.end>b)):[];
+      const stories=includeStories?pool.filter(p=>p.storyArc&&!breaks.alreadyUsed(p,used)):[];
       trace.retain(pool,stories,'strict_dialogue');
       pool.splice(0,pool.length,...stories,...picks.filter(inWindow));
       event(job,'Gesprekscontrole',pool.length+' nieuwe gesprekken met een reactie. Controle van spraak volgt.');
@@ -864,7 +867,7 @@ async function analyze(job,source,options,signal){
        .concat(stories).map(p=>trace.propose(p)).concat(verified)
        .filter(p=>{
         if(!inWindow(p))return false;
-        if(used.some(([b,e])=>p.start<e&&p.end>b))return trace.reject(p,'already_used');
+        if(breaks.alreadyUsed(p,used))return trace.reject(p,'already_used');
         if(source.liveWindow&&!source.liveWindow.final&&p.end>=length-.25){
          trace.mark(p,'deferred','awaiting_tail','context');return false;
         }
@@ -907,7 +910,7 @@ async function analyze(job,source,options,signal){
       });
       const reactions=radar.rank(found,anchor,offset).map(p=>trace.propose(p)).filter(inWindow);
       for(const p of reactions){
-       if(used.some(([b,e])=>p.start<e&&p.end>b)){trace.reject(p,'already_used');continue}
+       if(breaks.alreadyUsed(p,used)){trace.reject(p,'already_used');continue}
        if(offset){
         p.screenReaction.anchor+=offset;
         p.screenReaction.response+=offset;
@@ -921,7 +924,7 @@ async function analyze(job,source,options,signal){
       p.learningAdjustment=model(durationOf(p),!!p.components?.laughter,segments,p.start);
       p.score+=p.learningAdjustment;
      }
-     const candidates=pool.filter(p=>options.preset!=='viral-streamer'||!require('./lib/inset-video').brokenScene(samples.slice(Math.ceil(p.start),Math.ceil(p.end)))||trace.reject(p,'broken_scene')).map(candidate=>({...shifted(candidate),...(candidate.segments?.length?{segments:candidate.segments.map(shifted)}:{}),...(options.preset==='viral-streamer'?{...sceneFor(candidate),radar:!!anchor}:{}),peak:offset+candidate.peak,
+     const candidates=pool.filter(p=>options.preset!=='viral-streamer'||!require('./lib/inset-video').brokenScene(samples.slice(Math.ceil(p.start),Math.ceil(p.end)))||trace.reject(p,'broken_scene')).map(candidate=>({...shifted(candidate),...(options.preset==='viral-streamer'?{...sceneFor(candidate),radar:!!anchor}:{}),peak:offset+candidate.peak,
       captions:(candidate.laughCut||candidate.review4?candidate.captions:segments).filter(cue=>cue.end>candidate.start&&cue.start<candidate.end&&
        (!sparseSegment(cue)||cue.start>=candidate.start&&cue.end<=candidate.end)).map(shifted),semantic:candidate.semantic?shifted(candidate.semantic):null}));
      if(!source.liveWindow&&options.preset==='viral-streamer'){
@@ -970,7 +973,7 @@ async function analyze(job,source,options,signal){
         offline.collect(get,job,source,offset,stride);
        const blocked=p=>conflict(job,p);
        const recoverStories=episodes&&options.language!=='nl'&&includeStories;
-       const used=recoverStories?all('clip').filter(c=>reserved(c)&&!c.trashedAt&&c.analysisJobId!==job.id):[];
+       const used=recoverStories?all('clip',source.id).filter(c=>reserved(c)&&!c.trashedAt&&c.analysisJobId!==job.id):[];
        if(recoverStories){
         if(!edgeWindow){
          const across=offline.joinStories(rows,{duration:source.media.duration,margin,stride,

@@ -1,5 +1,19 @@
 ﻿const test=require('node:test'),assert=require('node:assert/strict');
-const {detect,markers,merge,overlap}=require('../lib/interruptions');
+const {detect,markers,merge,overlap,usedRanges,alreadyUsed}=require('../lib/interruptions');
+test('a later analysis may use the missing middle of a previous edit in block time',()=>{
+ const previous={start:155,end:235,segments:[{start:155,end:163},{start:222,end:235}]};
+ const used=usedRanges([previous],150);
+ assert.deepEqual(used,[[5,13],[72,85]]);
+ assert.equal(alreadyUsed({start:30,end:48},used),false);
+ assert.equal(alreadyUsed({start:9,end:17},used),true);
+ assert.equal(alreadyUsed({start:72,end:79},used),true);
+ assert.equal(alreadyUsed({start:13,end:72},used),false);
+ assert.equal(alreadyUsed({start:30,end:48},usedRanges([{...previous,start:154}],150)),true);
+ const response={start:14,end:90,segments:[{start:14,end:33},{start:85,end:90}]};
+ assert.equal(alreadyUsed(response,used),false);
+ assert.equal(alreadyUsed({...response,end:91},used),true);
+ assert.equal(alreadyUsed(response,usedRanges([{start:237,end:243}],150)),true);
+});
 test('only retained source segments can conflict with ads and other clips',()=>{
  const assembled={start:5,end:850,segments:[{start:5,end:11},{start:842,end:850},{start:11,end:14}]};
  const gap={start:14,end:842};

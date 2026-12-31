@@ -1659,7 +1659,11 @@ async function encodeClip(clip,source,signal,preview,sourceSegments,serveSample,
    if(generated){direction=undefined;generated=undefined;}
    layout='blur';
    fixes.push('Uitsnede opnieuw opgebouwd met volledig bronbeeld.');
-   if(posterFile)await fsp.rm(posterFile,{force:true});
+   // Preserve the file identity recorded before the first encode.
+   if(posterFile){
+    const stat=await fsp.lstat(posterFile).catch(e=>{if(e.code!=='ENOENT')throw e});
+    if(stat?.isFile()&&stat.nlink===1&&stat.size)await fsp.truncate(posterFile);
+   }
    await encode();
   }
   const {info}=quality;

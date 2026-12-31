@@ -26,7 +26,11 @@ for(const [length,rate,audio] of [[4.83,'30000/1001',true],[76.5,'5',false],[179
    '-c:v','libx264','-preset','ultrafast','-t',String(length),file]);
   const info=await media.probe(file);
   const poster={file:path.join(dir,'poster.jpg'),at:audio?(length<10?0:length-0.31):length*.467};
+  if(!audio)await fs.writeFile(poster.file,'',{flag:'wx'});
+  const reserved=!audio&&await fs.stat(poster.file,{bigint:true});
   const both=await readSamples(file,info,length,true,undefined,poster);
+  if(reserved)assert.equal((await fs.stat(poster.file,{bigint:true})).ino,reserved.ino);
+  await assert.rejects(readSamples(file,info,length,false,undefined,poster),/Onverwacht bestand/);
   // These are the old, independent reads. Do not construct them from the new graph.
   const rateOld=Math.min(2,150/info.duration);
   const {data:large}=await media.run(['-i',file,'-vf','fps='+rateOld+',scale=270:480,format=gray','-an','-frames:v','151','-f','rawvideo','pipe:1']);

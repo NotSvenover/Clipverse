@@ -10,6 +10,38 @@ const {cues,index,anchors}=require('../lib/context-cues');
 const {add,eligible,collision}=require('../lib/automatic-details');
 const {subject,enoughRoom,moving,portrait}=require('../lib/context-shots');
 const {read,register,purgeable}=require('../lib/context-video');
+
+test('streamed frames stay in order across pipe boundaries and stop on abort, bad lengths or failed writes',async t=>{
+ const media=require('../lib/media');
+ if(!fs.existsSync(media.ffmpeg))return t.skip('Local FFmpeg is unavailable');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'clipverse-stream-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ t.after(media.configure({threads:()=>1}));
+ const file=path.join(dir,'source.mp4');
+ await media.run(['-v','error','-f','lavfi','-i','testsrc2=size=194x146:rate=8:duration=1',
+  '-c:v','libx264','-preset','ultrafast','-an',file],undefined,undefined,dir,undefined,true);
+ const args=['-v','error','-i',file,'-an','-pix_fmt','rgba','-f','rawvideo','-'];
+ const frame=new Uint8ClampedArray(194*146*4),controller=new AbortController();
+ const {data}=await media.run(args);
+ assert.equal(data.length,frame.length*8);
+ let calls=0;
+ await media.runFrames(args,frame,8,async i=>{
+  assert.equal(i,calls++);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(data.subarray(i*frame.length,(i+1)*frame.length).equals(Buffer.from(frame.buffer)));
+ });
+ assert.equal(calls,8);
+ await assert.rejects(media.runFrames(args,frame,7,()=>{}),/Meer videobeelden/);
+ await assert.rejects(media.runFrames(args,frame,9,()=>{}),/onvolledig/);
+ await assert.rejects(media.runFrames(args,frame,8,()=>{throw Error('test write');}),/test write/);
+ let last;
+ await assert.rejects(media.runFrames(args,frame,8,i=>{
+  last=i;
+  if(i===2)controller.abort();
+ },controller.signal),{name:'AbortError'});
+ assert.equal(last,2);
+ await assert.rejects(media.runFrames(args,frame,0,()=>{}),/Ongeldige grootte/);
+});
 const {clipBounds,rebaseClip}=require('../lib/retained-clock');
 const source={id:'stream',file:'local',platform:'Twitch',liveStatus:'replay',media:{width:1920,height:1080,duration:9000}};
 const hash='f'.repeat(64);

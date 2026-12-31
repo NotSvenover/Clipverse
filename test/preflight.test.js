@@ -85,8 +85,11 @@ test('archived delivery hints invalidate a stale comparison but never replace si
 });
 test('Real MP4 probe, overlay inspection and local notes round trip without social writes',async t=>{
  const {request,db}=await fixture(t,true);
+ db.source[0].media={width:1920,height:1080};
  const report=await request();
  assert.equal(report.info.width,180);
+ assert.match(report.publicationIssue,/MP4.*180 × 320/);
+ assert.ok(report.findings.some(f=>f.check==='overlay'&&f.text===report.publicationIssue));
  assert.equal(report.info.audio,true);
  assert.equal(report.sound.silent,true);
  assert.equal(report.sound.peak,null);

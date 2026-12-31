@@ -294,6 +294,7 @@ h1,h2{letter-spacing:-.028em}
 #publishDialog{width:min(1200px,96vw)}
 #publishDialog .planSplit{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:24px;align-items:start}
 #publishDialog .planSplit>div:first-child{position:sticky;top:0;max-height:82vh;overflow:auto}
+.cv-quality-notice{display:block;color:#ffddaa;background:#32271f;border:1px solid #6d4d34;border-radius:10px;padding:12px 14px;line-height:1.45;overflow-wrap:anywhere}
 #publishDialog #planNote{display:block;position:sticky;top:0;color:#ffce86;background:#151923;z-index:2}
 #publishDialog .planCover:not(:empty){display:grid;gap:8px;justify-items:center;margin:10px 0;padding:12px;border:1px solid #49445f;border-radius:12px;color:#e3defd;background:#10101c;scroll-margin-block:48px 12px}
 #publishDialog .planCover canvas{width:auto;height:auto;max-width:100%;max-height:min(36dvh,310px);border-radius:8px;object-fit:contain}

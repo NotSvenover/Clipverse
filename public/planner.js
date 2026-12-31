@@ -50,6 +50,7 @@ function card(j){
  const remote=j.remote&&j.platform==='youtube'&&j.at&&!j.running&&!/^(Geannuleerd|Gepubliceerd)/.test(j.status);
  const delivery={uploaded:'Upload voltooid',inbox:'Naar inbox verzonden',completed:'Plaatsing gemeld · openbare zichtbaarheid onbekend',published:'Openbare publicatie bevestigd'}[j.delivery];
  return '<article data-job="'+esc(j.id)+'">'+thumb(j.clip)+' <b>'+esc(names[j.platform])+' · '+esc(j.name)+'</b><p>'+esc(j.title||j.settings?.title||j.clip)+' · r'+j.revision+'</p>'+stamp(j.at||Date.parse(j.created))+'<p>'+esc(j.status)+(j.running?' '+j.percent+'%':'')+'</p>'+
+ (j.publicationIssue?'<p class="cv-quality-notice">'+esc(j.publicationIssue)+'</p>':'')+
  (delivery&&delivery!==j.status?'<p>'+esc(delivery)+'</p>':'')+
  (j.reminder&&!j.waiting&&!j.seen&&!j.retryable?button('seen','Herinnering afhandelen'):'')+
  (j.observed&&Date.parse(j.observed)!==j.at?'<p>Platform meldt '+esc(j.observed)+'</p>':'')+
@@ -96,11 +97,13 @@ function edit(){
  const fields=ks=>ks.map(k=>field(x,k)).join('');
  const route={reminder:'Lokale herinnering'};
  const account=x.accounts[x.p],ready=u&&account.approved&&account.required?.every(scope=>account.granted?.includes(scope));
- if(ready)route.upload=g?'YouTube-upload':'Verzenden naar TikTok-inbox';
+ if(ready&&!x.publicationIssue)route.upload=g?'YouTube-upload':'Verzenden naar TikTok-inbox';
  const slots=weekPlan(x.p);
  $('#planPanel').innerHTML=(g?'':'<p>TikTok · Maximaal vier per dag met minimaal drie uur ertussen. Gebruik eigen beelden of voeg je eigen verhaal en analyse toe. Alleen nieuwe ondertitels of een andere uitsnede kunnen nog steeds als hergebruik gelden.</p>')+'<div class="planSplit"><div><div class="actions">'+items.map((y,i)=>button('pick',names[y.p]+' · '+(y.title||y.id)+(y===x?' ✓':''),i)).join('')+'</div>'+
+ (x.publicationIssue?'<p class="cv-quality-notice">'+esc(x.publicationIssue)+'</p>':'')+
  '<video data-clip="'+esc(x.key)+'" controls preload="metadata" poster="/api/clips/'+encodeURIComponent(x.id)+'/thumbnail" src="/api/clips/'+encodeURIComponent(x.id)+'/video?v='+x.key+'"></video>'+
- '<p>Revisie '+x.revision+' · '+m.width+' × '+m.height+' · '+m.duration.toFixed(2)+' s'+'</p><h3>'+names[x.p]+'-voorbeeld</h3><pre id="copyPreview"></pre><p id="limits"></p>'+button('copy','Tekst kopiëren')+' <a download href="/api/clips/'+encodeURIComponent(x.id)+'/download">MP4 downloaden</a> · <a target="_blank" rel="noreferrer" href="'+uploadPages[x.p]+'">Zelf uploaden</a>'+alternatives(x)+
+ '<p>Revisie '+x.revision+' · '+m.width+' × '+m.height+' · '+m.duration.toFixed(2)+' s'+'</p><h3>'+names[x.p]+'-voorbeeld</h3><pre id="copyPreview"></pre><p id="limits"></p>'+button('copy','Tekst kopiëren')+' <a download href="/api/clips/'+encodeURIComponent(x.id)+'/download">'+
+ (x.publicationIssue?'Proefmontage downloaden</a>':'MP4 downloaden</a> · <a target="_blank" rel="noreferrer" href="'+uploadPages[x.p]+'">Zelf uploaden</a>')+alternatives(x)+
  '<details><summary>Wekelijkse tijdsloten</summary>'+['Zo','Ma','Di','Wo','Do','Vr','Za'].map((day,i)=>'<label class="inline"><input type="checkbox" class="weekDay" value="'+i+'" '+(slots.days.includes(i)?'checked':'')+'>'+day+'</label>').join('')+'<label>Aantal per dag<input id="dailyCount" type="number" min="1" max="'+(g?24:T.tiktok.max)+'" value="'+slots.times.length+'"></label><div id="weekTimes">'+slots.times.map(t=>'<input type="time" value="'+esc(t)+'">').join('')+'</div>'+button('slots','Tijden verdelen')+'</details></div>'+
  '<div><h3>'+names[x.p]+' · '+esc(x.title)+'</h3><p>'+(x.reviewText?'Controleer de montage op privégegevens of bedreigingen. ':x.missing?'Te weinig context voor een voorstel. Vul zelf een passende tekst in. ':'Citaten blijven in de brontaal. ')+(u?esc(account.status):esc(account.status||'Geen account')+'. Koppel via Instellingen → Accounts voor API-overdracht.')+'</p>'+
  (x.unsaved?'<p id="planProposal">Voorstel · nog niet opgeslagen. Kies Concept opslaan om dit voorstel te bewaren.</p>':'')+
@@ -340,6 +343,7 @@ box.onclick=async e=>{
    }
   }
   if(a==='review'){
+   if(x.publicationIssue&&x.d.route!=='reminder')throw Error(x.publicationIssue);
    invalidate();await pending;if(x.failed)throw Error(x.failed);
    if(x.unsaved)throw Error('Kies eerst Concept opslaan om dit voorstel te controleren.');
    const snapshot=JSON.stringify(body(x));

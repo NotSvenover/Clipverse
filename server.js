@@ -1796,7 +1796,8 @@ app.get('/api/state',(req,res)=>{
  const removed=new Set(records('mine-visibility').filter(row=>row.hidden).map(row=>row.id.slice(5)));
  const sources=(compact?index.list('source'):all('source').map(({file,transcript,signals,...info})=>({file,info})))
   .filter(row=>!row.info.temporary).sort((a,b)=>newest(a.info,b.info))
-  .map(({file,info})=>({...info,mineHidden:removed.has(info.id),missing:!file||!fs.existsSync(file)}));
+  .map(({file,info})=>({...info,mineHidden:removed.has(info.id),missing:!file||!fs.existsSync(file),
+   ...(sourceQuality.resolution(info.media)?{fullHD:sourceQuality.fullHD(info.media)}:{})}));
  const savedLinks=records('discovery-link').sort((a,b)=>b.updated.localeCompare(a.updated)).map(r=>({...r.item,mineId:r.id,mineHidden:removed.has(r.id),savedAt:r.updated}));
  const downloads=records('download').sort(newest).slice(0,50);
  index?.finish();
@@ -2139,7 +2140,7 @@ function startUrlJob(job,source,refresh=false){
   event(job,'Video beschikbaar',(shared.reused?'Lokale bron hergebruikt':'Video opgehaald')+' · '+quality+'. '+(shared.issue||sourceQuality.warning(item)));
   if(shared.issue&&!job.prepareOnly){
    job.qualityLabel=quality;
-   throw Object.assign(Error(shared.issue+' Probeer opnieuw of kies deze versie.'),{code:'SOURCE_QUALITY'});
+   throw Object.assign(Error(shared.issue),{code:'SOURCE_QUALITY'});
   }
   await afterImport(job,item,signal);
  },false);
@@ -2174,7 +2175,10 @@ async function acquireSource(link,signal,send,refresh){
    if(['live','offline','upcoming','processing'].includes(meta.liveStatus))throw Error('Kies Live volgen voor een uitzending of wacht tot de opname beschikbaar is.');
    if(sourceQuality.mayRefresh(link))expected=sourceQuality.target(raw,link.platform);
    const cached=meta.originalUrl&&cachedVideo(ingest.recognize(meta.originalUrl));
-   if(cached&&(!expected||sourceQuality.compare(expected,cached.media)<=0)){
+   // A provider with one unlabelled rendition can change the file behind
+   // the URL. Only a deliberate quality retry should re-fetch that file.
+   const recheck=cached&&refresh&&!expected&&!sourceQuality.fullHD(cached.media);
+   if(cached&&!recheck&&(!expected||sourceQuality.compare(expected,cached.media)<=0)){
     if(raw){cached.providerBreaks=breaks.providerBreaks(raw);save("source",cached);}
     return local(cached);
    }

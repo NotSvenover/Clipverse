@@ -170,6 +170,43 @@ async function run(){
  assert.equal((await job(risky.id)).sourceId,stoppedJob.sourceId);
  assert.equal((await api('state')).sources.length,sources.length+1);
  console.log('Downgrade protected, retry checked the source again without duplicate storage.');
+ // A known maximum of 360p is still a draft, even when it matches the
+ // manifest. Retry an unlabelled rendition and verify the actual file.
+ ingest.inspect=async()=>({meta:{...ingest.recognize(url),originalUrl:url,title:'Limited',liveStatus:'video',duration:4},
+  raw:{formats:[{protocol:'https',vcodec:'h264',width:640,height:360}]}});
+ const limited=await api('urls/generate',{url,authorized:true,asr:false});
+ await until(async()=>(await job(limited.id))?.status==='failed');
+ const limitedJob=await job(limited.id);
+ assert.equal(limitedJob.errorCode,'SOURCE_QUALITY');
+ assert.equal(limitedJob.sourceId,sharper);
+ assert.match(limitedJob.error,/360p.*Full HD/);
+ let retries=0;
+ ingest.inspect=async()=>({meta:{...ingest.recognize(url),originalUrl:url,title:'Unlabelled',liveStatus:'video',duration:4}});
+ ingest.download=async(meta,dir)=>{
+  retries++;
+  const file=path.join(dir,'same.mp4');await fs.copyFile(full,file);return file;
+ };
+ await api('jobs/'+limited.id+'/retry',{});
+ await until(async()=>retries===1&&(await job(limited.id))?.status==='failed');
+ assert.equal((await job(limited.id)).sourceId,sharper);
+ assert.equal((await api('state')).sources.length,sources.length+1);
+ console.log('An explicit retry rechecked an unlabelled version and kept the best existing source.');
+ ingest.inspect=async()=>({meta:{...ingest.recognize(url),originalUrl:url,title:'Full HD',liveStatus:'video',duration:4},
+  raw:{formats:[{protocol:'https',vcodec:'h264',width:1920,height:1080,fps:15}]}});
+ ingest.download=async(meta,dir)=>{
+  const file=path.join(dir,'hd.mp4');
+  await media.run(['-i',full,'-vf','scale=1920:1080','-threads','1','-c:v','libx264','-preset','ultrafast','-c:a','copy',file]);
+  return file;
+ };
+ const recovered=await api('jobs/'+limited.id+'/retry',{});
+ await until(async()=>(await job(recovered.id))?.status==='done');
+ const hd=await job(recovered.id);
+ const library=(await api('state')).sources;
+ assert.equal(library.find(x=>x.id===hd.sourceId).fullHD,true);
+ assert.equal(library.find(x=>x.id===sharper).fullHD,false);
+ assert.equal(hd.qualityIssue,undefined);
+ assert.equal(library.length,sources.length+2);
+ console.log('Full HD rediscovered. The 360p copy remained a draft and received a separate source ID.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
  complete();global.fetch=realFetch;

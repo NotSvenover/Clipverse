@@ -2,9 +2,10 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 
-function fixture(){
- const clip=id=>({id,title:'Clip '+id,start:0,end:10,revision:2,export:{file:id+'.mp4',revision:2}});
+function fixture(sourceMedia={width:1920,height:1080}){
+ const clip=id=>({id,title:'Clip '+id,sourceId:'src',start:0,end:10,revision:2,export:{file:id+'.mp4',revision:2,media:{width:1080,height:1920}}});
  const records={
+  source:[{id:'src',media:sourceMedia}],
   clip:[clip('fresh'),clip('old')],
   planDraft:[{id:'plan-old-youtube',clip:'old',p:'youtube',key:'previous',version:4,d:{title:'Mijn titel'},locks:{title:true}}],
   submission:[{id:'queued',clip:'old',platform:'youtube',waiting:true,at:Date.now()+86400000,status:'Wacht'}]
@@ -20,7 +21,8 @@ function fixture(){
   open:async()=>({read:async()=>({bytesRead:1}),close:async()=>{}})
  };
  const module={exports:{}};
- const deps={'./planner':require('../lib/planner'),'./accounts':require('../lib/accounts'),'./media':media,'node:fs/promises':mockFiles};
+ const deps={'./planner':require('../lib/planner'),'./accounts':require('../lib/accounts'),
+  './publication-quality':require('../lib/publication-quality'),'./media':media,'node:fs/promises':mockFiles};
  vm.runInNewContext(fs.readFileSync(require.resolve('../lib/publish'),'utf8'),{
   module,Buffer,require:id=>deps[id]||require(id)
  });
@@ -89,4 +91,16 @@ test('Bestaande omslaganalyse blijft beschikbaar bij een apart aangevraagde herb
  await f.post('/api/publishing/preview',{id:'fresh',variant:1});
  assert.equal(f.scans(),1);
  assert.deepEqual(f.writes.map(([kind])=>kind),['frameSuggestion']);
+});
+test('A 360p recording keeps its preview and draft controls, with a warning even on the waiting item',async()=>{
+ const f=fixture({width:640,height:360});
+ await f.open('fresh');
+ assert.match(f.$('#planPanel').innerHTML,/640 × 360/);
+ assert.match(f.$('#planPanel').innerHTML,/Proefmontage downloaden/);
+ assert.doesNotMatch(f.$('#planPanel').innerHTML,/Zelf uploaden/);
+ const queue=await f.post('/api/publishing/planList',{});
+ assert.match(queue.jobs[0].publicationIssue,/640 × 360/);
+ assert.deepEqual(f.writes,[]);
+ await f.click('save');
+ assert.deepEqual(f.writes.map(([kind])=>kind),['planDraft']);
 });

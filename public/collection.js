@@ -7,6 +7,12 @@
   return /[a-z][\w+.-]*:\/\//i.test(label)?'':label.split(/[\\/]/).pop().trim();
  }
  const title=(clip,src)=>clip.title||clip.hook||recording(src)||'Naamloze clip';
+ function sourceLabel(src,ready){
+  const {width,height,fps}=src?.media||{};
+  const pixels=Math.min(width,height);
+  if(!(pixels>0&&Number.isInteger(pixels)))return '';
+  return 'Bron '+pixels+'p'+(fps>0?' · '+Math.round(fps)+' fps':'')+(!ready&&src.fullHD===false?' · alleen proefmontage':'');
+ }
  const titleKey=clip=>title(clip).trim().toLowerCase();
  const duplicateLabel='Vergelijkbaar verhaal al gebruikt';
  const skipHelp='Al gebruikt? Sla dit moment over zonder andere verhalen lager te beoordelen.';
@@ -110,8 +116,7 @@
   const context=ambiguous?[recording(src),when(src?.created)].filter(Boolean).join(' · '):'';
   const label=context?name+' · Bron '+esc(context):name;
   const creator=src?.creator||src?.owner,platform=src?.originPlatform||src?.platform||'Lokaal';
-  const pixels=Math.min(src?.media?.width,src?.media?.height);
-  const quality=platform==='YouTube'&&pixels>0&&Number.isInteger(pixels)?'Bron '+pixels+'p'+(pixels<720?' · lage resolutie':''):'';
+  const quality=sourceLabel(src,ready);
   const kind=playable(clip),available=kind!=='source'||(src&&!src.missing);
   const issue=clip.exportMissing?'MP4 ontbreekt':!src||src.missing?'Bron ontbreekt':clip.breakReview||
    ready&&(clip.checkBeforeUse||clip.storyEdit?.kind==='chat-advice')&&reviewNote(clip)||
@@ -123,7 +128,7 @@
   return `<article class="cvCard" data-clip="${id}">
    <button class="cvThumb clip" ${play}>
     <span class="cvFallback" aria-hidden="true">${esc((creator||platform).slice(0,2).toUpperCase())}</span>${image}
-    <span class="cvKind">${pending?pending.type==='preview'?'Voorbeeld maken':pending.status==='queued'?'In de wachtrij':'MP4 maken':ready?'Geëxporteerd':'Concept'}</span><time>${duration(clip)}</time>
+    <span class="cvKind">${pending?pending.type==='preview'?'Voorbeeld maken':pending.status==='queued'?'In de wachtrij':'MP4 maken':ready?src?.fullHD===false?'Proefmontage':'Geëxporteerd':'Concept'}</span><time>${duration(clip)}</time>
     <span class="cvWatch">${available?'<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 3l11 7-11 7z"/></svg> Afspelen':src&&!src.sha256?'Apart importeren':'Bestand zoeken'}</span>
    </button>
    <h3 title="${name}">${name}</h3>
@@ -412,10 +417,11 @@
   const kind=playable(clip),src=source(clip.sourceId),id=esc(clip.id);
   close();
   const ready=kind==='video';
+  const quality=sourceLabel(src,ready);
   dialog.classList.toggle('reviewReady',ready);
   dialog.innerHTML=`<div class="heading"><h2 id="collectionName">${esc(title(clip,src))}</h2><button data-library-close>Sluiten</button></div>
    <video controls playsinline></video>
-   <p class="reviewKind">${kind==='source'?'Bronfragment · zonder tekst of effecten':kind==='proof'?'Controlepreview · concept':'Geëxporteerd'} · ${duration(clip)}
+   <p class="reviewKind">${kind==='source'?'Bronfragment · zonder tekst of effecten':kind==='proof'?'Controlepreview · concept':src?.fullHD===false?'Proefmontage':'Geëxporteerd'} · ${duration(clip)}${quality?' · '+esc(quality):''}
    ${ready&&editLabel(clip)?' · '+esc(editLabel(clip))+(clip.storyEdit?.reason?' · '+esc(clip.storyEdit.reason):''):''}</p>
    <p role="status"></p>${ready?reviewActions(clip,src):`<div class="actions">
     ${src?.missing?recover(src):'<button class="primary" data-edit="'+id+'">Bewerken</button>'}

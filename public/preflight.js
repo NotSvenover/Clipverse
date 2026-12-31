@@ -299,6 +299,7 @@
     return button(time(n),()=>{video.currentTime=Math.max(0,Math.min(info.duration,n));video.focus()});
    }
    left.append(video,el('strong',data.title||'Naamloze clip'),el('small','Versie '+data.revision+' · '+info.width+' × '+info.height+' · '+time(info.duration)+' · '+(info.audio?'met geluid':'geen audiospoor')));
+   if(data.publicationIssue)left.append(el('strong',data.publicationIssue,'cv-quality-notice'));
    const source=group('Bron en montage');
    source.append(el('p',[origin.name,origin.creator,origin.platform,origin.url].filter(Boolean).join(' · ')||'Bron onbekend'));
    if(origin.derived)source.append(el('p','Afgeleide kopie. Verifieer de oorspronkelijke bron en toestemming.'));

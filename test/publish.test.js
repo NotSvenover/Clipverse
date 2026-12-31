@@ -83,7 +83,9 @@ test('Goedkeuring, gewijzigde export, herstart, dubbele verzending en gedeelteli
  fs.mkdirSync(path.dirname(file));fs.writeFileSync(file,'fixture');
  t.after(()=>fs.rmSync(DATA,{recursive:true,force:true}));
  const records=new Map(),save=(k,o)=>records.set(k+o.id,structuredClone(o)),get=(id,k)=>structuredClone(records.get(k+id)),all=k=>[...records].filter(([key])=>key.startsWith(k)).map(([,v])=>structuredClone(v));
- const clip={id:'video',revision:2,export:{file:'test.mp4',revision:2}};save('clip',clip);
+ const source={id:'source',media:{width:1920,height:1080}};
+ save('source',source);
+ const clip={id:'video',sourceId:source.id,revision:2,export:{file:'test.mp4',revision:2}};save('clip',clip);
  let uploads=0,width=1080;
  async function connect(){
   const app=express();app.use(express.json());
@@ -106,16 +108,30 @@ test('Goedkeuring, gewijzigde export, herstart, dubbele verzending en gedeelteli
  let send=await connect();
  assert.equal(await send('accounts',{},'https://example.invalid'),403);
  await send('draft');send=await connect();assert.deepEqual((await send('preview')).draft,d);
- width=270;
+ width=4200;
  assert.match((await send('prepare',{key:(await send('preview')).key})).error,/TikTok-inbox vereist/);
+ width=270;
+ assert.match((await send('prepare',{key:(await send('preview')).key})).error,/Full HD/);
  width=1080;
+ const youtube={...d,tiktok:''};
+ const original=(await send('preview')).key;
+ const ticketHD=(await send('prepare',{key:original,d:youtube})).ticket;
+ assert.ok(ticketHD);
+ save('source',{...source,media:{width:640,height:360}});
+ const blocked=await send('preview');
+ assert.match(blocked.publicationIssue,/640 × 360/);
+ assert.match((await send('confirm',{ticket:ticketHD,confirm:true,d:youtube})).error,/hoofdbron/);
+ assert.match((await send('prepare',{key:blocked.key,d:youtube})).error,/Full HD/);
+ assert.equal(all('submission').length,0);
+ assert.equal(uploads,0);
+ save('source',source);
  async function prepare(){return (await send('prepare',{key:(await send('preview')).key})).ticket}
  const gate=require('../lib/tiktok-review');
  function review(id){
   const c=get(id,'clip');
   save('preflight',{id:'pf-'+id,clipId:id,platform:'tiktok',revision:c.revision,created:new Date().toISOString(),
    hash:require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex'),
-   tiktokBinding:gate.binding(c,undefined,[],''),items:['feed','rights','contribution','disclosure','overlay'].map(id=>({id,state:'checked',basis:'own',platformCheck:'unavailable',note:'fixture'}))});
+   tiktokBinding:gate.binding(c,source,[],''),items:['feed','rights','contribution','disclosure','overlay'].map(id=>({id,state:'checked',basis:'own',platformCheck:'unavailable',note:'fixture'}))});
  }
  assert.match((await send('prepare',{key:(await send('preview')).key})).error,/Controleer eerst/);
  review('video');

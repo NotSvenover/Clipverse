@@ -6,7 +6,9 @@ For regular YouTube, Twitch and Kick links, the downloader prioritizes resolutio
 
 On each new link import, compare the eligible source formats with the best complete local copy. Keep the existing file when it matches or exceeds the available resolution and frame rate. A 59.94 fps copy counts as 60 fps. A quality upgrade creates a new source ID and preserves existing edits. Never persist provider media URLs from format inspection.
 
-Probe the file received before starting analysis. A lower resolution or frame rate than advertised requires a choice. The same applies to a sub-1080p copy whose available formats cannot be verified. For a known maximum of 720p, a matching 720p file can proceed automatically. The retry button requests fresh metadata. Accepting a lower copy applies to that job only. Preparing a source for manual editing and opening existing files remain available. A provider verification challenge can still prevent access to HD. The optional vidIQ connection supplies one rendition with no quality selector.
+Probe the file received before starting analysis. A lower resolution or frame rate than advertised requires a choice. This also applies to every YouTube, Twitch or Kick file below 1920 × 1080 in either orientation, even if the best advertised rendition is 720p. The retry button requests fresh metadata. If there is no format list and the cached copy is below Full HD, an explicit retry can fetch the unlabelled rendition again. An equal or worse file does not create another library copy. Accepting a lower copy applies to a single draft job. Existing files remain available for editing.
+
+The planner, direct upload and Postiz check the measured original, visible video inserts, source lineage and export before publication. A larger export cannot repair missing source detail. A provider challenge can still prevent HD access. The optional vidIQ connection supplies one rendition with no quality selector. Verify an authorized original recording separately when the platform only supplies a small preview. A pre-upscaled external file without source history cannot be identified by its dimensions alone.
 
 ## Twitch archive
 

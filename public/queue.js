@@ -302,7 +302,9 @@
      const title=offset>0&&offset<job.totalAnalysisSeconds?'Hervatten vanaf '+time(offset):
       offset>0&&!job.totalAnalysisSeconds?'Hervatten vanaf laatste blok':'Opnieuw proberen';
      if(job.errorCode==='SOURCE_QUALITY'&&job.qualityLabel){
-      actions.push(btn('retry',job.id,'Opnieuw naar HD zoeken'),btn('retry',job.id,'Toch '+job.qualityLabel+' gebruiken',' data-use-available="yes"'));
+      const lower=source?.fullHD===false||parseInt(job.qualityLabel,10)<1080;
+      actions.push(btn('retry',job.id,lower?'Opnieuw naar Full HD zoeken':'Hoogste kwaliteit opnieuw zoeken'),
+       btn('retry',job.id,(lower?'Alleen proefmontage · ':'Doorgaan met ')+job.qualityLabel,' data-use-available="yes"'));
      }else actions.push(btn('retry',job.id,title));
     }
    }

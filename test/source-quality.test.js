@@ -1,12 +1,13 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {bestLocal,warning,mayRefresh,target,issue,compare}=require('../lib/source-quality');
+const {bestLocal,warning,mayRefresh,target,issue,compare,fullHD}=require('../lib/source-quality');
 const link={platform:'YouTube',kind:'video'};
 const low={...link,importMethod:'vidiq',created:new Date(0).toISOString(),media:{width:640,height:360,fps:30}};
 const full={...low,media:{width:1080,height:1920,fps:30}};
 test('show true short side and prefer sharper local copies regardless of orientation',()=>{
  assert.equal(bestLocal([low,full]),full);
  assert.equal(bestLocal([full,low]),full);
+ assert.equal(bestLocal([{media:{width:1440,height:1080,fps:60}},full]),full);
  assert.match(warning(low),/360p/);
  assert.equal(warning(full),'');
  assert.equal(warning({}),'');
@@ -29,8 +30,22 @@ test('all explicit video imports can upgrade without a 1080p ceiling',()=>{
  assert.equal(bestLocal([full,{media:hd}]).media,hd);
  assert.match(issue('YouTube',full.media,hd),/1080p.*2160p/);
  assert.match(issue('YouTube',low.media,null),/360p/);
- assert.equal(issue('YouTube',low.media,low.media),'');
+ assert.match(issue('YouTube',low.media,low.media),/Full HD/);
  assert.equal(issue('YouTube',hd,fmt),'');
+});
+test('a provider maximum below Full HD remains a preview, even with a 1080p output',()=>{
+ for(const [width,height] of [[640,360],[720,1280],[1080,1440],[854,480],[1280,720],[1920,800],[0,0]]){
+  const media={width,height,fps:60};
+  assert.equal(fullHD(media),false);
+  for(const name of ['Twitch','Kick','YouTube'])assert.match(issue(name,media,media),/Full HD/);
+  if(width)assert.match(warning({platform:'Twitch',media}),/proefmontage/);
+ }
+ for(const [width,height] of [[1920,1080],[1080,1920],[2560,1440],[2160,3840]]){
+  assert.ok(fullHD({width,height}));
+  assert.equal(issue('YouTube',{width,height}), '');
+ }
+ assert.equal(fullHD({width:1920,height:Infinity}),false);
+ assert.equal(fullHD(null),false);
 });
 test('Twitch picks the highest playable VOD rendition, economy only on request',()=>{
  const {select}=require('../lib/archive-media');
@@ -49,7 +64,8 @@ test('queue explicitly separates quality recheck from accepting the lower copy',
  const ctx={time:String,when:String,esc:String,clips:new Map(),sources:new Map(),exported:()=>false};
  const ui=require('../public/queue');
  const card=ui.card(job,ctx,now);
- assert.match(card,/data-retry="a">Opnieuw naar HD zoeken/);
- assert.match(card,/data-use-available="yes">Toch 360p/);
+ assert.match(card,/data-retry="a">Opnieuw naar Full HD zoeken/);
+ assert.match(card,/data-use-available="yes">Alleen proefmontage · 360p/);
+ assert.match(ui.card({...job,qualityLabel:'1080p · 60 fps'},ctx,now),/Doorgaan met 1080p/);
  assert.doesNotMatch(ui.card({...job,errorCode:'other'},ctx,now),/data-use-available/);
 });

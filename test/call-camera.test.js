@@ -105,6 +105,19 @@ test('a missed host does not make the caller the host, and the same complete pho
  }
 });
 
+test('a saved export keeps call framing when the self-view resembles an in-person group',async t=>{
+ const grid=samples();
+ for(const {faces} of grid){faces[0].h=.115;faces[2].h=.1}
+ assert.equal(F.groupScene(grid),true);
+ t.mock.method(faces,'track',async()=>grid);
+ const direct={...clip,directDraft:true,protected:true,revision:3,locks:{},fitInset:true};
+ const out=await framingFor('fake',media,direct);
+ assert.equal(out.layout,'camera');
+ assert.equal(out.inset.h,1);
+ assert.deepEqual(await framingFor('fake',media,{...direct,protected:false}),out);
+ assert.equal(callFraming({...direct,locks:{camera:true}},grid,ratio,false),undefined);
+});
+
 test('dark clothing over half of the webcam base still leaves a measurable edge on the other half',async t=>{
  let grid;
  t.mock.method(faces,'track',async()=>grid);
@@ -146,6 +159,21 @@ test('a sustained hand over a face needs a stable camera, a visible guest and ma
   change(bad);
   assert.equal(callFraming(doc,bad,ratio,false),null,String(change));
  }
+});
+
+test('a short edit can include a verified occlusion and an independent phone freeze',()=>{
+ const doc={...clip,end:26},grid=Array.from({length:4},()=>samples()).flat();
+ // After trimming a long call, a single quiet occlusion occupies a larger fraction of the cut.
+ for(const s of grid.slice(15,27))s.faces.shift();
+ for(const s of grid.slice(40,48))s.faces.shift();
+ for(const s of grid.slice(3,10))s.faces.splice(1,1);
+ assert.ok(callFraming(doc,grid,ratio,false));
+ const changed=structuredClone(grid);
+ changed[18].motion[0]=.12;
+ assert.equal(callFraming(doc,changed,ratio,false),null);
+ const repeated=structuredClone(grid);
+ for(const s of repeated.slice(54,62))s.faces.shift();
+ assert.equal(callFraming(doc,repeated,ratio,false),null);
 });
 
 test('a desktop cut, panel shift or unsafe speaker keeps the entire shot visible',async t=>{

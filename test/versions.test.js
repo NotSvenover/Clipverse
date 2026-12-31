@@ -39,6 +39,29 @@ function fixture(t,input=original,file=':memory:'){
  return {db,get,repo,call,change,close};
 }
 
+test('a sequence reveal follows trimmed or reordered shots and disappears in a gap until undo',t=>{
+ const storyEdit={version:3,chapter:'sequence',kind:'retracted-post',cuts:1,turnAt:8,turnDuration:1};
+ const initial={...original,peak:12,segments:[{start:2,end:8},{start:10,end:15}],storyEdit};
+ const {change,call,get}=fixture(t,initial);
+ change({segments:[{start:2,end:4},{start:10,end:15}]});
+ assert.equal(get().storyEdit.turnAt,4);
+ change({segments:[{start:10,end:15},{start:2,end:3},{start:3,end:4}]});
+ assert.deepEqual(get().storyEdit,{...storyEdit,turnAt:2});
+ change({segments:[{start:2,end:4},{start:10,end:12},{start:13,end:15}]});
+ assert.deepEqual(get().storyEdit,{...storyEdit,cuts:2,turnAt:null});
+ assert.deepEqual(call('POST',3,{revision:4,reason:'undo'}).storyEdit,{...storyEdit,turnAt:2});
+ assert.deepEqual(call('POST',1,{revision:5,element:'timeline'}).storyEdit,storyEdit);
+ change({segments:undefined,start:4});
+ assert.deepEqual(get().storyEdit,{...storyEdit,cuts:0,turnAt:8});
+});
+
+test('a timeline edit leaves a non-sequence reaction with its own clock alone',t=>{
+ const storyEdit={version:3,chapter:'exchange',turnAt:5};
+ const {change,get}=fixture(t,{...original,peak:3,storyEdit});
+ change({start:4});
+ assert.deepEqual(get().storyEdit,storyEdit);
+});
+
 test('opening a project is read-only and naming a milestone does not invalidate its export',t=>{
  const {db,get,call}=fixture(t);
  assert.equal(call('GET').baseline.reason,'automatic');

@@ -20,6 +20,141 @@ function rejectLines(rows,cases,detect=run){
   assert.deepEqual(detect(rows.with(i,cue(start,text,end-start))),[],text);
  }
 }
+// Observed recognition and cue bounds, including the imperfect wording.
+// Only the individual word times are synthetic.
+const call=[
+ [540.64,542.44,'You want to fight Russell?'],
+ [542.44,546.74,'Yeah, because I sent him a box of paint tops and said to give it to each of you.'],
+ [546.78,547.52,'No, we got them.'],
+ [547.52,549.02,"Ron's wearing them right now."],
+ [549.6,555.2,"Ron's wearing it. Ron's doing 72 hours in a white room and we gave him the tanks yesterday to wear them."],
+ [555.76,558.88,"Oh, hell yeah. I know I have my box too. I'm pretty sure my box in my room."],
+ [558.88,560.88,'But if you want to fight Russell, I could set it up.'],
+ [560.88,562.4,'No, he spared. He spared.'],
+ [562.4,565.52,'Because he was like, I never got it, so I was mad, but he spared.']
+].map(([start,end,text])=>({...cue(start,text,end-start),timing:'estimated',end}));
+test('a disputed plan opens on the named question and finishes the explanation before the next topic',()=>{
+ const previous=cue(537.7,'Tell him I want to fight him on brand rest or something.',2.28);
+ const again=cue(565.52,"Oh, so you don't want to fight Russell anymore?",1.84);
+ const after=cue(567.36,'No, but yes, I do want to give you a full day. I need the full day full health day.',4.64);
+ const found=select([previous,...call,again,after]);
+ assert.deepEqual(found.map(p=>p.kind),['withdrawn-plan']);
+ const [p]=found;
+ assert.deepEqual(p.segments,[{start:540.5,end:565.52}]);
+ assert.deepEqual(p.captions.map(r=>r.text),call.map(r=>r.text));
+ assert.equal(p.peak,560.88);
+ assert.equal(p.replyEvidence,call.at(-1).text);
+ assert.equal(require('../lib/moment-value').assess(p).tier,'strong');
+ assert.deepEqual(scan(call,{source,options,used:[p]}),[]);
+ assert.deepEqual(scan(call,{source,options,provisional:[p]}),[]);
+ assert.deepEqual(scan(call,{source,options,insets:new Set([548])}),[]);
+});
+test('a different proposal and corrected event can settle the same kind of misunderstanding',()=>{
+ const rows=[
+  'Do you want to report Emily?', 'Because I ordered the tickets yesterday.',
+  'Actually, they received them.', 'The tickets are on the table.',
+  'Do you still want to report Emily?', 'Nah, we’re good.',
+  'I thought they didn’t receive them, but we’re good.'
+ ].map((text,i)=>cue(10+2*i,text));
+ assert.deepEqual(select(rows).map(p=>p.kind),['withdrawn-plan']);
+ const explicit=rows.with(2,cue(14,'But they received the tickets.'))
+  .with(6,cue(22,'I thought they never received the tickets, but we’re good.'));
+ assert.deepEqual(select(explicit).map(p=>p.kind),['withdrawn-plan']);
+ rejectLines(rows,[[0,'Do you want to report her?'],[2,'Actually, they sent them.'],
+  [2,'But they received the flowers.'],[6,'I thought they never received the flowers, but we’re good.'],
+  [3,'The cards are on the table.'],[4,'Do you still want to report Sarah?'],
+  [4,'Do you still want to block Emily?'],[5,'No, I am still angry.'],
+  [6,'I thought they didn’t receive them, but we’re not good.']],select);
+});
+test('a skeptical reaction and a scheduling joke do not establish a withdrawn plan',()=>{
+ for(const lines of [
+  ["I want to get working out.","I want to be in the gym.","Why are you making that face?",
+   "Ah!","All right, continue.","I'm going to believe you.","I'm going to believe what you're saying."],
+  ["Okay, so, so, can we do something for sure in either January or February of the New Year?",
+   "No, we can do it in 2028.","That's up!","I'm not kidding, yes!","Okay, let's do it!"]
+ ]){
+  const rows=lines.map((text,i)=>cue(20+i*2,text));
+  assert.equal(select(rows).some(p=>p.kind==='withdrawn-plan'),false);
+ }
+});
+test('a disputed plan requires evidence, a matching withdrawal and an intact spoken setup',()=>{
+ rejectLines(call,[[1,'Yes, I do.'],[2,'No, we never got them.'],[3,"What's for lunch?"],
+  [4,'I think it is really interesting.'],[5,'Sure thing.'],[6,'What about tomorrow?'],
+  [7,'Yeah, I still want to.'],[8,'Because he was like, I never got it, so I was mad.'],
+  [8,'I never got it, but he spared...']],select);
+ assert.deepEqual(select(call.slice(0,-1)),[]);
+ assert.deepEqual(select(call.slice(1)),[]);
+ assert.deepEqual(select([...call,cue(565.52,'Just kidding!')]),[]);
+ assert.deepEqual(select(call.with(0,cue(539.5,call[0].text,2.94))),[]);
+ for(const [i,patch] of [[0,{quality:.55}],[0,{words:[]}],[4,{chapterEnd:true}],[7,{private:true}],[8,{blocked:true}]]){
+  assert.deepEqual(select(change(call,i,patch)),[]);
+ }
+});
+const bikes=['What do those bikes cost?','They are $600 each.','Wait, for one bike?','Yes.',
+ 'I’d rather rent a bike instead.'].map((text,i)=>cue(10+2*i,text));
+function pricePass(rows,extra={}){
+ const job={},trace=require('../lib/selection-trace').tracker(job);
+ const picks=scan(rows,{source,options,trace,...extra});
+ return {picks,review:job.selectionTrace?.events.filter(r=>r.status==='deferred')||[]};
+}
+test('a confirmed unit price needs an explicit choice on the same subject',()=>{
+ const {picks,review}=pricePass(bikes);
+ assert.deepEqual(picks.map(p=>p.kind),['unit-price']);
+ assert.deepEqual(review,[]);
+ assert.equal(picks[0].peak,bikes[2].start);
+ assert.equal(picks[0].replyEvidence,bikes.at(-1).text);
+ assert.deepEqual(picks[0].captions.map(c=>c.text),bikes.map(c=>c.text));
+ for(const extra of [{used:picks},{provisional:[{...picks[0],kind:'Prijscheck'}]},{blocked:()=>true},
+   {insets:new Set([14])},{options:{...options,threshold:100}}]){
+  assert.deepEqual(pricePass(bikes,extra),{picks:[],review:[]});
+ }
+});
+test('price context, unit and final choice survive shorter recognition cues without new text',()=>{
+ const rows=['How expensive is this trip?','I checked the flight prices.',
+  'How much?', 'The flights are around 10 K ish','each.', 'About 10k for everyone individually.',
+  'Wait for one','ticket?', 'Yeah, yeah.', 'I’m not trying to say 10k.', 'Okay.',
+  'I’m down to sit in','the back of the plane.'].map((text,i)=>cue(10+1.5*i,text,1.3));
+ const {picks,review}=pricePass(rows);
+ assert.deepEqual(picks,[]);
+ assert.deepEqual(review.map(r=>[r.reason,r.start,r.peak,r.end]),[['uncertain_outro',9.86,19,29.46]]);
+ assert.equal(JSON.stringify(review).includes('flight'),false);
+ assert.deepEqual(pricePass(rows.slice(0,-1)),{picks:[],review:[]});
+ for(const patch of [{timing:'estimated'},{quality:.65}]){
+  const uncertain=pricePass(change(bikes,4,patch));
+  assert.deepEqual(uncertain.picks,[]);
+  assert.equal(uncertain.review.length,1);
+ }
+});
+test('unit price does not promote an ad, chat estimate, hypothetical, generic or interrupted response',()=>{
+ for(const [i,text] of [[0,'How much?'],[0,'What do those bikes cost with a promo code?'],
+  [1,'Chat says $600 each.'],[1,'They are $600 each if you get a membership.'],
+  [1,'They are $600 per month.'],[1,'Each day I check the price. It is $600.'],
+  [1,'They cost $600 total.'],[1,'They are $600 each. No, $700 each.'],
+  [2,'Seriously?'],[2,'For one watch?'],[3,'Yes?'],[3,'Maybe.'],
+  [4,'Wow, that is expensive!'],[4,'I’d rather catch the train.'],[4,'I’d rather rent a bike but'],
+  [4,'I’d rather rent a bike because...'],[4,'I’d rather rent a bike instead of.'],
+  [4,'I’d rather rent a bike. Use my code.']]){
+  assert.deepEqual(pricePass(bikes.with(i,cue(bikes[i].start,text))),{picks:[],review:[]},text);
+ }
+ for(const rows of [bikes.slice(1),bikes.slice(0,-1),change(bikes,1,{chapterEnd:true}),
+  change(bikes,2,{privacyReview:true}),change(bikes,4,{blocked:true}),bikes.with(4,cue(33,bikes[4].text)),
+  [...bikes.slice(0,-1),cue(18,'I’d rather rent a bike but'),cue(20,'Okay.')],
+  [cue(8,'Sponsored by the shop.'),...bikes],[...bikes,cue(20,'Actually, I will buy it.')]]){
+  assert.deepEqual(pricePass(rows),{picks:[],review:[]});
+ }
+});
+test('a correction can be split mid-sentence with a brief echo of the same proof',()=>{
+ const rows=['You wanna report Maria?','Because I ordered a box of books and said','to hand them out.',
+  'No, we got them.','She’s reading them right now.','She’s reading it?','The box is right here.',
+  'Do you still want to report Maria?','No, we’re good.','We’re good.','I thought you never got it, but',
+  'we’re good.'].map((text,i)=>cue(10+1.5*i,text,1.4));
+ const [p]=select(rows);
+ assert.equal(p.kind,'withdrawn-plan');
+ assert.equal(p.peak,rows[8].start);
+ assert.deepEqual(p.captions.map(c=>c.text),rows.map(c=>c.text));
+ assert.deepEqual(select(rows.with(5,cue(rows[5].start,'Is he buying it?',1.4))),[]);
+ assert.deepEqual(select(change(rows,2,{chapterStart:true})),[]);
+});
 const advice=[
  cue(10,'Incognito?',.8),cue(11,'What does incognito mean?'),cue(19,'Let me try that.'),
  cue(31,'What are these ads?'),cue(33,'What is this?'),cue(42,'Hold on.'),

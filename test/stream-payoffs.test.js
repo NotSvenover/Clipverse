@@ -73,6 +73,18 @@ test('negotiation keeps the price, rejection and repeated agreement',()=>{
  assert.equal(p.captions.at(-1).text,rows.at(-1).text);
  assert.deepEqual(find(rows.with(2,row(14,'Nothing.'))),[]);
 });
+test('a same-value comeback keeps the changed unit and beats a later routine acceptance',()=>{
+ const lines=["I'll share if you do something for me.",'What do you need?','Five percent equity.','What the hell!',
+  'Listen to this.', 'My equity is worth 3 mil','one day.', 'My share will get you 3 million views.',
+  'Give me a mil?', "I'm not giving you a million dollars!", "I'll share."].map((s,i)=>row(10+i*2,s));
+ const last=rows=>find(rows)[0]?.captions.at(-1).text;
+ assert.equal(last(lines),lines[7].text);
+ for(const reply of ['My share will get you 3 thousand views.','My sale will get you 3 million views.',
+  'My share will get you 3 million dollars.','My share will get you 3 million views and']){
+  assert.equal(last(lines.with(7,row(24,reply))),lines.at(-1).text);
+ }
+ assert.equal(last(lines.slice(0,7)),lines[3].text);
+});
 test('a challenge needs a concrete counterargument, not just a denial',()=>{
  const rows=["I'm trying to beat a video record.",'Would you share it?', 'Can I be honest?', 'Yeah.',
  "You don't think I can get 8 million views?",'Not even close.', 'The outtakes will get more views than your video.'].map((s,i)=>row(10+i*2,s));

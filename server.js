@@ -25,7 +25,7 @@ const {openingQuestion,sparseSegment,draftName}=require('./lib/short-captions');
 const {setTimeout:delay}=require('node:timers/promises');
 const {analyzeSpeech}=require('./lib/semantic');
 const discourse=require('./lib/discourse');
-const {speechPass,detectLanguage,estimateWords,assessTranscript,decodeSpeech}=require('./lib/speech');
+const {loadWhisper,speechPass,detectLanguage,estimateCues,assessTranscript,decodeSpeech}=require('./lib/speech');
 const parakeet=require('./lib/parakeet');
 const cinematic=require('./lib/cinematic');
 const watermark=require('./lib/watermark');
@@ -207,10 +207,8 @@ async function loadTranscriber(job){
     await transcriber?.dispose();transcriber=undefined;
     whisperThreads=workSettings().cpuThreads;
 
-    const {pipeline,env}=await import('@huggingface/transformers');env.cacheDir=path.join(ROOT,'data','models');
-    const loadSpeech=size=>pipeline('automatic-speech-recognition','onnx-community/whisper-'+size,{device:'cpu',dtype:'q8',local_files_only:true,session_options:{intraOpNumThreads:whisperThreads}});
     let size='small';
-    try{transcriber=await loadSpeech(size)}catch{size='tiny';transcriber=await loadSpeech(size)}
+    try{transcriber=await loadWhisper(size,whisperThreads)}catch{size='tiny';transcriber=await loadWhisper(size,whisperThreads)}
     if(job)event(job,'Spraakmodel','Whisper '+size+' geladen.');
   }
   return transcriber;
@@ -248,12 +246,7 @@ async function decodeWindow(samples,detected,retry,job,warnings,translate,signal
   }
   const {segments:timed,confidence}=assessTranscript(result.chunks||[],samples,wordTimestamps);
   if(!wordTimestamps){
-   let estimated=false;
-   for(const segment of timed){
-    const words=estimateWords(segment,samples);
-    if(words){Object.assign(segment,{words,timing:'estimated'});estimated=true;}
-   }
-   if(estimated)warnings.push('Woordmarkering is geschat uit de segmenttijdcode en audiopauzes.');
+   if(estimateCues(timed,samples))warnings.push('Woordmarkering is geschat uit de segmenttijdcode en audiopauzes.');
    return {segments:timed,confidence};
   }
   const segments=[];

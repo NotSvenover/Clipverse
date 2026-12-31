@@ -29,6 +29,8 @@ The example directory is arbitrary. No network request, sign-in or paid key is r
 - If the model cannot open, the studio uses the existing Whisper route with a review notice. The worker backs off for 60 seconds after runtime errors. A cancellation is propagated to the caller. A fallback is never cached as a successful run of the optional model. When the model is absent at startup the normal Whisper route remains available.
 - **Ondertiteling** lists uncertain words in playback order. Select a word to hear it with context. Type a correction or choose **Klopt zo**. Undo restores review status. Repeated names, overlapping voices, accents and numerals require listening. A confidence flag is a prompt to check the recording.
 
+The live and archive queues share the local model loader. Each keeps its own model, thread count and queue. Playback timing and spelling remain separate. An estimated first or last word may move up to 520 ms instead of 320 ms only when the independent decoder hears the word and its neighbour in the same positions. Short lines, locked text and cut boundaries keep the conservative rule. A good time match still cannot resolve homophones or a wrong transcription.
+
 ## Reproducible checks
 
 ```powershell

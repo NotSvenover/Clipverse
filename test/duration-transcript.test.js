@@ -8,6 +8,39 @@ const {synchronize}=require('../lib/speech-parts');
 const token=(sub,step,length=1,p=.97)=>({sub,step,length,p});
 const spell=(...symbols)=>symbols.map((sub,i)=>token(sub,i));
 
+test('only independently heard edge pairs may close a long pause around estimated words',()=>{
+ const origin=13450,alphabet="....|ETAONIHSRDLUMWCFGYPBVK'XJQZ";
+ const scores=new Float32Array(105*32);
+ for(let i=0;i<105;i++)scores[i*32]=9;
+ const spans=['So','how','do','this?'].map((text,i)=>{
+  const at=[21,34,49,64][i],start=origin+at*.02;
+  for(const [k,ch] of [...text.toUpperCase().replace('?','')+'|'].entries())scores[(at+k)*32+alphabet.indexOf(ch)]=25;
+  return {text,start,end:start+.16};
+ });
+ const cue={start:origin,end:origin+2.1,language:'en',timing:'duration',words:spans.map((w,i)=>
+  i===0||i===3?{text:w.text,start:origin+(i?1.68:.02),end:origin+(i?1.9:.3),estimated:true}:w)};
+ const check=(row=cue,proposed=spans,logits=scores)=>refineWords(row,proposed,logits,origin);
+ assert.deepEqual(check(),spans);
+ assert.equal(cue.words[0].estimated,true);
+ assert.equal(refineWords(cue,spans),undefined);
+ assert.equal(check({...cue,beforeCut:origin+.2}),undefined);
+ assert.equal(check({...cue,spokenUntil:origin+1.6}),undefined);
+ assert.equal(canAlign({...cue,manual:true}),false);
+ for(const change of [{estimated:false},{checkText:true},{start:origin+1.92}]){
+  assert.equal(check({...cue,words:cue.words.with(3,{...cue.words[3],...change})}),undefined);
+ }
+ assert.equal(check(cue,spans.with(3,{...spans[3],estimated:true})),undefined);
+ assert.equal(check(cue,spans.with(1,{...spans[1],start:origin+.77})),undefined);
+ assert.equal(check(cue,spans.with(2,{...spans[2],start:origin+.6})),undefined);
+ for(const t of [21,34,49,64]){
+  const uncertain=scores.slice(),wrong=scores.slice();
+  uncertain[t*32]=24.9;
+  wrong[t*32+alphabet.indexOf('Z')]=35;
+  assert.equal(check(cue,spans,uncertain),undefined);
+  assert.equal(check(cue,spans,wrong),undefined);
+ }
+});
+
 test('preserves a separate SentencePiece break, apostrophes, decimals and isolated price sign',()=>{
  const words=splitWords(spell('▁they',"'",'re','▁say','ing','▁','$','1','2',',','0','0','0','.','5','0','.','<|en|>'),3);
  assert.deepEqual(words.map(w=>w.text),["they're",'saying','$12,000.50.']);

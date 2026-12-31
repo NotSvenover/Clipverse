@@ -84,14 +84,13 @@ function review(doc,clip={}){
  if(!recommend)return {enabled:false,skip:true,code:'unavailable',hook:'',hookAccent:'',
   reason:'Titeladvies kon niet laden. Vraag opnieuw advies of typ zelf een titel.'};
  const speed=doc.speed??1;
- const scale=x=>({...x,start:x.start/speed,end:x.end/speed});
- const captions=montageCaptions(doc).map(c=>({...scale(c),words:c.words?.map(scale)}));
+ const captions=montageCaptions(doc,speed);
  let end=0;
  const beats=[];
  for(const part of doc.segments){
   for(const beat of Array.isArray(clip?.narrative?.beats)?clip.narrative.beats:[]){
    const start=Math.max(part.start,beat.start),stop=Math.min(part.end,beat.end);
-   if(stop>start)beats.push(scale({start:end+start-part.start,end:end+stop-part.start}));
+   if(stop>start)beats.push({start:(end+start-part.start)/speed,end:(end+stop-part.start)/speed});
   }
   end+=part.end-part.start;
  }

@@ -14,6 +14,8 @@ Only a silent crop is saved in `data/context-video/`. A content hash identifies 
 
 Run `node --test test/context-video.test.js test/record-store.test.js` for selection and storage. Run `python test/context-video-e2e.py` with Playwright for timeline, preview, save, HTTP range and rendered frame checks in an isolated workspace.
 
+The exporter streams decoded frames through one reusable buffer and waits for each composite before accepting another. A Windows host that refuses anonymous pipes can still use the bounded file path. Intermediate PNGs are disposable. A short decode, excess frames or a failed write rejects the render. A stopped job releases the decoder and temporary files.
+
 ## Editing
 
 Choose **Lagen** to add text, a replay, local reaction video, sound, effect or transition at the playhead. The replay starts with the preceding piece of the original recording where possible. It covers the image for the selected interval. It does not extend the sequence or move captions. New video inserts and replays are silent by default.
@@ -50,6 +52,8 @@ The shared finished clock clips the visible interval to the cut before animating
 - The preview canvas follows the selected aspect ratio, up to 960 pixels on its longest side. Alternate ratios show the whole source image. Picture placement uses the even-pixel grid of the selected output size. Color changes preview during the drag and are saved on release.
 - An older automatic cutaway stays attached to its original caption and asset. It can be hidden, moved, shortened or replaced. A companion group shot can be hidden independently. These earlier suggestions require render control to review.
 
+The editor uses one playback loop, including after rapid pause and resume. It checks cuts on every display tick and limits duplicate redraws within an output frame. Source playback and isolated listening keep the source clock. Caption timing after reordering, trimming or changing speed is shared by the preview, title advice and export.
+
 ## Local checks
 
 Run the following from the repository root with the project's local FFmpeg installation. Run the two media tests separately because each isolates its own application state.
@@ -59,6 +63,8 @@ node --test --test-isolation=none test/layers.test.js test/preview-layout.test.j
 node --test test/layers-render.js
 node --test test/layers-e2e.js
 node --test --test-isolation=none test/context-layer*.test.js test/context-layer-motion-render.js
+node --test test/context-video.test.js test/preview-caption-clock.test.js test/claugh-word-captions.test.js
+python test/context-video-e2e.py
 python test/context-layer-e2e.py
 ```
 

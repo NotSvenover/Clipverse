@@ -46,6 +46,22 @@ test('short pauses remove the highlight, long pauses hide the caption even after
  assert.equal(plain(quiet[1].text),'A');
 });
 
+test('one speed conversion covers partial words, reordered shots, flags and untimed rows',()=>{
+ const cuts={segments:[{start:80,end:81},{start:5,end:6},{start:9,end:11}],captions:[
+  {text:'last',start:10,end:11},
+  {text:'A B C',manual:true,start:4,end:7,words:[
+   {text:'A',start:4.7,end:5.1},{text:'B',start:5.2,end:5.7,estimated:true},{text:'C',start:5.8,end:6.1}]},
+  {text:'First',start:80,end:81,words:[{text:'First',start:80.1,end:80.9,checkText:true}]}]};
+ const before=structuredClone(cuts);
+ const normal=montageCaptions(cuts);
+ assert.deepEqual(normal.map(c=>c.text),['First','B','last']);
+ for(const speed of [.5,1.25,2]){
+  const scale=x=>({...x,start:x.start/speed,end:x.end/speed});
+  assert.deepEqual(montageCaptions(cuts,speed),normal.map(c=>({...scale(c),words:c.words?.map(scale)})));
+ }
+ assert.deepEqual(cuts,before);
+});
+
 test('editing one word preserves its neighbours, sync and manual flag across montage cuts',()=>{
  const changed=editCaption(cue,'text','ticket',2);
  const timed=editCaption(changed,'start',1.08,2);

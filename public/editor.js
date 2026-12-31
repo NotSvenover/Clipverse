@@ -1616,10 +1616,10 @@ function elapsedAt(t,segments){return cvCut.position(segments,t).elapsed;}
 function captionFrameTime(elapsed,fps){
  return fps>0?Math.floor(elapsed*fps+1e-8)/fps:elapsed;
 }
-let titleDrag=null,captionDrag=null,captionHits=[];
+let textDrag=null,captionHits=[];
 function drawFrame(docOverride,clipOverride){
  if(!docOverride)captionHits=[];
- const doc=docOverride??titleDrag?.preview??captionDrag?.preview??window.cvFrames?.preview()??activeDraft();if(!doc||!video.videoWidth||video.readyState<2||mode!=='edit')return;
+ const doc=docOverride??textDrag?.preview??window.cvFrames?.preview()??activeDraft();if(!doc||!video.videoWidth||video.readyState<2||mode!=='edit')return;
  const {segments}=doc,t=video.currentTime;
  const clip=clipOverride??currentClip();
  const framingAsset=[clip.preview,clip.export].find(asset=>asset?.revision===current.revision);
@@ -1724,8 +1724,7 @@ function drawFrame(docOverride,clipOverride){
   if(cut||(doc.speed??1)!==1){
    const speed=doc.speed??1;
    clip.start=0;clip.end=durationOf(doc)/speed;
-   const scale=cue=>({...cue,start:cue.start/speed,end:cue.end/speed});
-   clip.captions=clipverseCaptions.montageCaptions(doc).map(cue=>({...scale(cue),words:cue.words?.map(scale)}));
+   clip.captions=clipverseCaptions.montageCaptions(doc,speed);
    clip.previewSourceAt=t=>sourceAt(t*speed,segments);
   }
   const {preview,titleWarnings}=clipverseCaptions.captionsFor({...clip,cutaway,soloCaptionY,storyEdit});
@@ -1883,93 +1882,62 @@ function titlePoint(event){
  const scale=Math.min(rect.width/1080,rect.height/1920);
  return {x:(event.clientX-rect.left-rect.width/2)/scale+540,y:(event.clientY-rect.top-rect.height/2)/scale+960};
 }
+// A tap opens the relevant text. Both kinds share capture, cancel and undo.
 canvas.addEventListener('pointerdown',event=>{
  const doc=activeDraft(),at=video.currentTime;
- if(titleDrag||event.button!==0||event.isPrimary===false||mode!=='edit'||!doc||!doc.hookEnabled||
-    !['vault','story'].includes(doc.titleStyle)||!doc.segments.some(p=>at>=p.start&&at<p.end))return;
- const t=captionFrameTime(elapsedAt(at,doc.segments)/(doc.speed??1),doc.outputFps),p=titlePoint(event);
- const events=(captionPreview.events||[]).filter(c=>t>=c.from&&t<c.to);
- const lines=events.filter(c=>c.titleBox).map(c=>c.titleBox);
- const hit=lines.find(b=>p.x>=b.left&&p.x<=b.right&&p.y>=b.top&&p.y<=b.bottom);
- const emoji=events.find(c=>c.style==='TitleEmoji'&&p.x>=c.x&&p.x<=c.x+c.size&&Math.abs(p.y-c.y)<=c.size/2);
- if(!hit&&!emoji)return;
- event.stopImmediatePropagation();event.preventDefault();
- window.cvFrames?.deselect();
- video.pause();canvas.setPointerCapture(event.pointerId);
- const center=hit||lines[0]||{x:emoji.x+emoji.size/2,y:emoji.y};
- titleDrag={id:event.pointerId,doc,p,center};
-},true);
-for(const name of ['pointermove','pointerup','pointercancel','lostpointercapture']){
- canvas.addEventListener(name,event=>{
-  const drag=titleDrag;
-  if(!drag||drag.id!==event.pointerId)return;
-  event.stopImmediatePropagation();
-  if(drag.doc!==activeDraft()||mode!=='edit'||name==='pointercancel'||name==='lostpointercapture'){
-   titleDrag=null;drawFrame();return;
-  }
-  if(name==='pointermove'){
-   const p=titlePoint(event),dx=p.x-drag.p.x,dy=p.y-drag.p.y;
-   if(!drag.preview&&Math.hypot(dx,dy)<5)return;
-   drag.preview={...drag.doc,titlePlacement:drag.doc.titlePlacement==='bands'?'overlay':drag.doc.titlePlacement,
-    titleX:Math.round(clamp(drag.center.x+dx,0,1080)),titleY:Math.round(clamp(drag.center.y+dy,120,1100)),titleManualPosition:true};
-   drawFrame();
-   return;
-  }
-  titleDrag=null;
-  if(drag.preview){
-   const box=captionPreview.events.find(c=>c.titleBox)?.titleBox;
-   if(box)drag.preview.titleX=box.x;
-   commit(structuredClone(drag.preview));
-  }else{window.cvWorkbench?.select('title');hookField.focus();}
- },true);
-}
-// A tap opens the spoken cue. A drag edits the subtitle track position,
-// using the same two numeric settings as the encoder and inspector.
-$('#captionInGame')?.addEventListener('click',event=>{
- const bottom=Number(event.currentTarget.dataset.bottom);
- if(bottom&&activeDraft()&&!activeDraft().locks?.captions)
-  editDoc(doc=>{doc.captionX=0;doc.captionBottom=bottom;});
-});
-$('#captionPositionReset')?.addEventListener('click',()=>{
- if(activeDraft()&&!activeDraft().locks?.captions)editDoc(doc=>{doc.captionX=0;doc.captionBottom=0;});
-});
-canvas.addEventListener('pointerdown',event=>{
- const doc=activeDraft();
- if(!doc||mode!=='edit'||event.button!==0||event.isPrimary===false||captionDrag||titleDrag||doc.hideCaptions)return;
- const p=titlePoint(event);
- const hit=captionHits.find(b=>p.x>=b.left&&p.x<=b.right&&p.y>=b.top&&p.y<=b.bottom);
+ if(textDrag||event.button!==0||event.isPrimary===false||mode!=='edit'||!doc)return;
+ const p=titlePoint(event),contains=b=>p.x>=b.left&&p.x<=b.right&&p.y>=b.top&&p.y<=b.bottom;
+ let title;
+ if(doc.hookEnabled&&['vault','story'].includes(doc.titleStyle)&&doc.segments.some(s=>at>=s.start&&at<s.end)){
+  const t=captionFrameTime(elapsedAt(at,doc.segments)/(doc.speed??1),doc.outputFps);
+  const events=(captionPreview.events||[]).filter(c=>t>=c.from&&t<c.to);
+  const lines=events.filter(c=>c.titleBox).map(c=>c.titleBox);
+  const emoji=events.find(c=>c.style==='TitleEmoji'&&p.x>=c.x&&p.x<=c.x+c.size&&Math.abs(p.y-c.y)<=c.size/2);
+  title=lines.find(contains)||(emoji&&(lines[0]||{x:emoji.x+emoji.size/2,y:emoji.y}));
+ }
+ const hit=title||(!doc.hideCaptions&&captionHits.find(contains));
  if(!hit)return;
  event.stopImmediatePropagation();event.preventDefault();
  video.pause();window.cvFrames?.deselect();
- if(doc.locks?.captions){$('#previewStatus').textContent='Ontgrendel de ondertiteling bij Versies om de tekst te wijzigen.';return;}
+ if(doc.locks?.[title?'title':'captions']){
+  $('#previewStatus').textContent='Ontgrendel de '+(title?'titel':'ondertiteling')+' bij Versies om de tekst te wijzigen.';
+  return;
+ }
  canvas.setPointerCapture(event.pointerId);
- captionDrag={id:event.pointerId,doc,p,hit,at:video.currentTime};
+ textDrag={id:event.pointerId,doc,p,hit,at,title:!!title};
 },true);
 for(const name of ['pointermove','pointerup','pointercancel','lostpointercapture']){
  canvas.addEventListener(name,event=>{
-  const drag=captionDrag;
+  const drag=textDrag;
   if(!drag||drag.id!==event.pointerId)return;
   event.stopImmediatePropagation();
-  if(drag.doc!==activeDraft()||mode!=='edit'||name==='pointercancel'||name==='lostpointercapture'){
-   captionDrag=null;drawFrame();return;
+  const {doc,hit,title}=drag;
+  if(doc!==activeDraft()||mode!=='edit'||name==='pointercancel'||name==='lostpointercapture'){
+   textDrag=null;drawFrame();return;
   }
   if(name==='pointermove'){
    const p=titlePoint(event),dx=p.x-drag.p.x,dy=p.y-drag.p.y;
-   if(!drag.preview&&Math.hypot(dx,dy)<6)return;
-   drag.preview={...drag.doc};
-   if(Math.abs(dx)>=4)drag.preview.captionX=Math.round(clamp(drag.hit.x+dx,1,1080));
-   if(Math.abs(dy)>=4)drag.preview.captionBottom=Math.round(clamp(1920-drag.hit.y-dy-drag.hit.seamOffset,1,1580));
+   if(!drag.preview&&Math.hypot(dx,dy)<(title?5:6))return;
+   if(title)drag.preview={...doc,titlePlacement:doc.titlePlacement==='bands'?'overlay':doc.titlePlacement,
+    titleX:Math.round(clamp(hit.x+dx,0,1080)),titleY:Math.round(clamp(hit.y+dy,120,1100)),titleManualPosition:true};
+   else{
+    drag.preview={...doc};
+    if(Math.abs(dx)>=4)drag.preview.captionX=Math.round(clamp(hit.x+dx,1,1080));
+    if(Math.abs(dy)>=4)drag.preview.captionBottom=Math.round(clamp(1920-hit.y-dy-hit.seamOffset,1,1580));
+   }
    drawFrame();return;
   }
-  captionDrag=null;
+  textDrag=null;
   if(drag.preview){
-   const hit=captionHits[0];
-   if(hit&&drag.preview.captionX!==drag.doc.captionX)drag.preview.captionX=hit.x;
-   if(hit&&drag.preview.captionBottom!==drag.doc.captionBottom)drag.preview.captionBottom=1920-hit.y;
+   const box=title?captionPreview.events.find(c=>c.titleBox)?.titleBox:captionHits[0];
+   if(box&&title)drag.preview.titleX=box.x;
+   if(box&&!title&&drag.preview.captionX!==doc.captionX)drag.preview.captionX=box.x;
+   if(box&&!title&&drag.preview.captionBottom!==doc.captionBottom)drag.preview.captionBottom=1920-box.y;
    commit(structuredClone(drag.preview));return;
   }
-  const i=drag.doc.captions.findIndex(c=>drag.at>=c.start-.005&&drag.at<c.end+.005);
-  window.cvWorkbench?.select('caption');
+  window.cvWorkbench?.select(title?'title':'caption');
+  if(title){hookField.focus();return;}
+  const i=doc.captions.findIndex(c=>drag.at>=c.start-.005&&drag.at<c.end+.005);
   const field=$('#captionList textarea[data-cue="'+i+'"]')||inspector.querySelector('[data-setting="captionBottom"]');
   const details=field?.closest('details');
   if(details)details.open=true;
@@ -1977,7 +1945,15 @@ for(const name of ['pointermove','pointerup','pointercancel','lostpointercapture
  },true);
 }
 canvas.addEventListener('keydown',event=>{
- if(event.key==='Escape'&&captionDrag){captionDrag=null;drawFrame();}
+ if(event.key==='Escape'&&textDrag){textDrag=null;drawFrame();}
+});
+$('#captionInGame')?.addEventListener('click',event=>{
+ const bottom=Number(event.currentTarget.dataset.bottom);
+ if(bottom&&activeDraft()&&!activeDraft().locks?.captions)
+  editDoc(doc=>{doc.captionX=0;doc.captionBottom=bottom;});
+});
+$('#captionPositionReset')?.addEventListener('click',()=>{
+ if(activeDraft()&&!activeDraft().locks?.captions)editDoc(doc=>{doc.captionX=0;doc.captionBottom=0;});
 });
 function cutAction(action,index){
  const doc=activeDraft();
@@ -2108,16 +2084,18 @@ async function youtubeCopy(id,shown){
  }catch(problem){note.textContent=problem.message;}
 }
 function updatePosition(){
- const t=player().currentTime||0;
+ const el=player(),t=el.currentTime||0;
  const at=sourcePosition();
  const doc=activeDraft(),where=doc&&cvCut.position(doc.segments,at);
  const editTime=mode==='edit'&&where?.inCut?where.elapsed/(doc.speed??1):t;
- $('#playPosition').value=editTime.toFixed(2)+' s';
- $('#playPosition').title=(mode==='edit'&&!where?.inCut||mode==='source'?'Bron':'Montage')+' · '+editTime.toFixed(2)+' s';
- if($('#sourceTime'))$('#sourceTime').textContent='Bron '+at.toFixed(2)+' s';
+ const stamp=editTime.toFixed(2)+' s',pos=$('#playPosition'),source=$('#sourceTime');
+ pos.value=stamp;
+ pos.title=(mode==='edit'&&!where?.inCut||mode==='source'?'Bron':'Montage')+' · '+stamp;
+ if(source)source.textContent='Bron '+at.toFixed(2)+' s';
  if($('#timelineZoom').value==='context')$('#timelinePan').value=at;
  if(windowEnd>windowStart)$('#playhead').style.left=clamp(pct(at),0,100)+'%';
- $('#togglePlay').textContent=player().paused?'Afspelen':'Pauzeren';
+ const toggle=$('#togglePlay'),label=el.paused?'Afspelen':'Pauzeren';
+ if(toggle.textContent!==label)toggle.textContent=label;
 }
 let playingPart=-1,listening;
 function cancelListen(){
@@ -2256,15 +2234,37 @@ function enforceSequence(ended=false){
  else video.pause();
 }
 video.addEventListener('ended',()=>enforceSequence(true));
-for(const el of [video,rendered]){
- for(const event of ['timeupdate','seeked','play','pause','loadeddata'])el.addEventListener(event,()=>{updatePosition();drawFrame();});
-}
+// Only one playback loop, even if pause and play land between two screen
+// refreshes. Check cuts every tick but paint each output frame just once.
+let playbackTick,lastPaint;
 function captureFrame(){
+ playbackTick=undefined;
  enforceSequence();
- if(!video.paused){drawFrame();updatePosition();}
- if(!video.paused)requestAnimationFrame(captureFrame);
+ if(video.paused)return;
+ const doc=activeDraft();
+ if(doc&&!video.seeking&&video.readyState>=2){
+  const edit=mode==='edit'&&!listening;
+  const frame=edit?captionFrameTime(elapsedAt(video.currentTime,doc.segments)/(doc.speed??1),doc.outputFps||60):video.currentTime;
+  if(frame!==lastPaint){
+   lastPaint=frame;
+   if(mode==='edit')drawFrame();
+   updatePosition();
+  }
+ }
+ playbackTick=requestAnimationFrame(captureFrame);
 }
-video.addEventListener('play',captureFrame);
+for(const name of ['play','pause','ended','emptied','seeked','loadeddata','timeupdate']){
+ rendered.addEventListener(name,()=>{if(player()===rendered)updatePosition();});
+ video.addEventListener(name,()=>{
+  if(name==='timeupdate'&&!video.paused&&!document.hidden)return;
+  if(name==='play'||name==='pause'||name==='ended'||name==='emptied'){
+   if(playbackTick!==undefined)cancelAnimationFrame(playbackTick);
+   playbackTick=lastPaint=undefined;
+   if(!video.paused)return captureFrame();
+  }
+  if(player()===video){updatePosition();drawFrame();}
+ });
+}
 async function togglePlayback(){
  if(!current)return;
  const el=player();

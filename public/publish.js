@@ -1,5 +1,5 @@
 (()=>{
-const box=$('#publishDialog'),cards=$('#accountCards'),msg=$('#accountMessage');
+const cards=$('#accountCards'),msg=$('#accountMessage');
 const send=(a,data={})=>post('/api/publishing/'+a,data);
 const names={youtube:'YouTube',tiktok:'TikTok'};
 const label=u=>u?[u.name,u.handle||u.id].join(' · '):'Geen account';

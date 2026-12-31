@@ -18,6 +18,32 @@ function matches(changes,y,insert){
   assert.ok(ass.includes(text),text);
  }
 }
+test('one sentence can leave a picture clear across preview, undo, cuts and export',()=>{
+ const {montageCaptions}=require('../lib/short-captions');
+ const captions=['top','bottom',undefined].map((position,i)=>({
+  start:.2+2*i,end:1.55+2*i,text:'Look at it.',position,
+  words:['Look','at','it.'].map((text,j)=>({text,start:.2+2*i+.4*j,end:.47+2*i+.4*j}))
+ }));
+ for(const captionStyle of ['minimal','claugh']){
+  const c={...clip,layout:'manual',preset:'clean',captions,end:6,safeZone:'shorts',captionStyle,
+   segments:[{start:2,end:4},{start:0,end:2},{start:4,end:6}],captionSize:76,captionOutline:6,captionBottom:512};
+  const stored=snapshot(c);
+  const extract=source=>{
+   const {ass,preview}=captionsFor(source);
+   const rows=preview.filter(x=>x.style==='Caption');
+   return [.3,2.3,4.3].map(at=>{
+    const cue=rows.find(item=>item.from<=at&&item.to>at);
+    assert.ok(cue&&ass.includes(cue.text));
+    return Number(cue.text.match(/\\pos\(\d+,(\d+)\)/)[1]);
+   });
+  };
+  const [top,bottom,normal]=extract(c);
+  assert.ok(top>=180&&top<470&&bottom>=1420&&bottom<=1590);
+  assert.equal(normal,1408);
+  assert.deepEqual(extract({...c,segments:undefined,captions:montageCaptions(c)}),[bottom,top,normal]);
+  assert.deepEqual(stored.captions,captions);
+ }
+});
 test('a stale title position no longer pushes the subtitles down when the title is absent',()=>{
  for(const a of [{},{hook:' '},{hook:'Hold on',hookEnabled:false},{captionFlow:'reveal'}])matches(a,768);
  assert.deepEqual(captionPlacement(clip),{automatic:768,game:1196});

@@ -21,6 +21,7 @@ const planFor=clip=>d.build(clip,track(),[]);
 test('call detection needs a complete exchange and an offline landscape input',()=>{
  const c=conversation();
  assert.ok(d.eligible(c,source));
+ assert.equal(d.eligible({...c,layout:'viral',storyEdit:{visual:'call'}},source),false);
  for(const k of ['sensitive','manual','privacyReview','liveWindow','monitorId','frameLayers','uncertainSpeech','locked','editorial'])
   assert.equal(d.eligible({...c,[k]:true},source),false,k);
  assert.equal(d.eligible(c,{...source,temporary:true}),false);

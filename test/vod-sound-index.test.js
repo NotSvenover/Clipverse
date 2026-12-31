@@ -232,3 +232,35 @@ test('an audio timing mismatch prevents writing cache and always removes the tem
  assert.deepEqual(await fs.readdir(path.join(f.DATA,'uploads')),[]);
  await assert.rejects(fs.stat(f.cache),{code:'ENOENT'});
 });
+
+test('one batch sees the current muted timeline and cannot share old search results with the next call',async t=>{
+ const f=await fixture(t);
+ await f.seed(0,80);
+ const original=audio.locateMany;
+ const batch=t.mock.method(audio,'locateMany',async(...args)=>original(...args));
+ const [a,b]=f.base.windows,query={...f.base,windows:[b,a,b],offline:true};
+ const first=await index.locate(query);
+ assert.deepEqual(first.map(h=>h.peak),[52,29,52]);
+ assert.equal(batch.mock.callCount(),1);
+ query.vod.muted=[{start:51,end:53}];
+ const second=await index.locate(query);
+ assert.deepEqual(second,[null,first[1],null]);
+ assert.equal(batch.mock.callCount(),2);
+ assert.equal(f.manifests.length,0);
+ assert.equal(f.requests.length,0);
+});
+
+test('even correctly hashed envelopes with invalid levels cannot establish offline coverage',async t=>{
+ const f=await fixture(t);
+ await f.seed(0,80);
+ const file=path.join(f.cache,(await fs.readdir(f.cache))[0]);
+ const data=await fs.readFile(file);
+ for(const value of [NaN,Infinity,-.1,11.1]){
+  data.writeFloatLE(value,data.indexOf(10,32)+1);
+  crypto.createHash('sha256').update(data.subarray(32)).digest().copy(data,0);
+  await fs.writeFile(file,data);
+  assert.deepEqual(await index.locate({...f.base,offline:true}),[null,null]);
+ }
+ assert.equal(f.manifests.length,0);
+ assert.equal(f.requests.length,0);
+});

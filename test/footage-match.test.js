@@ -136,3 +136,52 @@ test('rejects invalid clocks and insufficient evidence and yields to cancellatio
  await assert.rejects(fm.locate(a,b,rng(0,22,10),abort.signal),{name:'AbortError'});
  await assert.rejects(fm.read('test.mp4',abort.signal),{name:'AbortError'});
 });
+
+test('one sweep serves repeated queries, keeps mixed widths ordered and never memoizes a later search',async()=>{
+ const values=sequence(24,37),a=env(values);
+ const full=stream([sequence(82,4).slice(0,4091),values,sequence(164,71)]);
+ let reads=0;
+ // Count visits to the original clock without judging performance by wall time.
+ const original=env(new Proxy(full,{get(data,key){
+  if(key==='0')reads++;
+  return Reflect.get(data,key,data);
+ }}));
+ const range=rng(2,23,13.4);
+ const one=await fm.locate(a,original,range),single=reads;
+ assert.ok(single>0);
+ reads=0;
+ const copies=await fm.locateMany(a,original,[range,{...range},range]);
+ assert.equal(reads,single);
+ assert.deepEqual(copies,[one,one,one]);
+ assert.notEqual(copies[0].hits,copies[1].hits);
+ const mixed=await fm.locateMany(a,env(full),[rng(0,6,2.4),null,rng(1,8.52,4),range,rng(11,17.34,13)]);
+ assert.deepEqual(mixed.map(m=>m&&[m.start,m.end,m.peak,m.hits.length]),[
+  [81.82,87.82,84.22,7],null,[82.82,90.34,85.82,6],
+  [83.82,104.82,95.22,10],[92.82,99.16,94.82,6]
+ ]);
+ full.fill(0);
+ assert.equal(await fm.locate(a,original,range),null);
+});
+
+test('a later near-copy still competes across tiles and equal block averages are never proof',async()=>{
+ const values=sequence(24,37),a=env(values),range=rng(0,24,12.4);
+ const compare=amount=>env(stream([sequence(82,4).slice(0,4091),values,sequence(164,71).slice(0,8197),
+  values.map((v,i)=>v+amount*Math.sin(i*1.7))]));
+ // Expected anchors from the full per-frame scan on either side of the uniqueness margin.
+ assert.equal(await fm.locate(a,compare(.45),range),null);
+ const hit=await fm.locate(a,compare(.46),range);
+ assert.deepEqual([hit.start,hit.peak,hit.end,hit.confidence],[81.82,94.22,105.82,1]);
+ assert.deepEqual(hit.hits.map(h=>h.reference),[2.88,5.78,11.54,12.4,14.42,17.32,20.2]);
+ const reversed=values.map((_,i)=>values[i-i%10+9-i%10]);
+ assert.equal(await fm.locate(a,env(reversed),range),null);
+});
+
+test('large batches keep every requested result and respond to cancellation between probes',async()=>{
+ const a=env(sequence(50,81)),b=env(stream([sequence(6,72),a.levels]));
+ const ranges=Array.from({length:80},(_,i)=>rng(i/10,20+i/10,12+i/10));
+ const hits=await fm.locateMany(a,b,ranges);
+ assert.deepEqual(hits.map(hit=>hit.peak),ranges.map((_,i)=>18+i/10));
+ const abort=new AbortController();
+ setImmediate(()=>abort.abort());
+ await assert.rejects(fm.locateMany(a,b,ranges,abort.signal),{name:'AbortError'});
+});

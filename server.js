@@ -91,6 +91,7 @@ const versions=require('./lib/versions').register(app,{db,get});
 const evidence=require('./lib/evidence').register(app,{get,save,all,DATA,desktopRoot,versions,db});
 require('./lib/blind-review').register(app,{get,save,all,DATA});
 require('./lib/comparison-art').register(app,{get,save,DATA,disk});
+require('./lib/context-video').register(app,{get});
 const preflight=require('./lib/preflight');
 preflight.register(app,{get,save,all,DATA,media});
 require('./lib/remake').register(app,{get,save,all,enqueue,localLines,inspectSourceTracks});
@@ -1193,6 +1194,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
  // Short sources persist their transcript only after rendering. Check the
  // whole conversation once for sensitive speech spanning a cut.
  const privacyChecks=accepted.length?privacy.privacyRisks(spoken):[];
+ const context={source,spoken};
  for(let candidate of accepted){
    const analysisOrigin={start:candidate.start,end:candidate.end};
    if(job.clipIds.length>=limit){trace.mark(candidate,'deferred','render_limit','render');continue;}
@@ -1495,7 +1497,9 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
        await require('./lib/automatic-reaction').apply(clip,source,signal))
      event(job,'Verhaalmontage',clip.storyEdit.reason);
     const automatic=await require('./lib/automatic-layers').apply(clip,{
-     signal,
+     signal,context,
+     blocked:part=>!!conflict(job,part)||!!privacy.privacyRisk(spoken,part,privacyChecks)||
+      source.breaks?.some(r=>r.confirmed&&breaks.overlap(r,part)),
      skipChat:options.fastLive||live||options.reducedMotion,
      private:source.temporary||source.privacyReview||job.sensitive||job.privacyReview,
      bedId:options.bedCleared?options.bedId:undefined
@@ -1503,6 +1507,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     signal.throwIfAborted();
     if(automatic.art)event(job,'Vergelijking','Twee illustraties toegevoegd bij de gesproken vergelijking.');
     if(automatic.chat)event(job,'Streamchat','Originele chatberichten uit de opname als bewerkbare laag toegevoegd ('+automatic.chat+').');
+    if(automatic.details)event(job,'Momentbeeld','Bewegend beeld uit dezelfde opname op het gesproken woord gezet ('+automatic.details+'). Aanpasbaar in Lagen.');
     if(automatic.click)event(job,'Geluid','Zachte klik bij de herhaling. Je kunt deze geluidslaag aanpassen of uitzetten.');
     if(automatic.bed)event(job,'Muziek','Muzieklaag toegevoegd met automatisch zachter geluid bij spraak.');
     else if(automatic.bedReason)event(job,'Geluid',automatic.bedReason);
@@ -3124,6 +3129,8 @@ function purgeClips(ids,mine=null){
  const prefixes=clips.flatMap(c=>[c.id+'-','clip-'+c.id+'-','captions-'+c.id+'-','preview-clip-'+c.id+'-']);
  const files=fs.readdirSync(dir).filter(name=>prefixes.some(prefix=>name.startsWith(prefix)));
  const paths=files.map(name=>path.join(dir,name));
+ const details=require('./lib/context-video').purgeable(ids,{db,all,DATA});
+ paths.push(...details.map(a=>a.file));
  if(mine?.source){
   const {id,file,localThumbnail}=mine.source;
   if(!/^[a-f0-9-]{36}$/i.test(id))throw Error('Ongeldige bron-ID.');
@@ -3154,6 +3161,7 @@ function purgeClips(ids,mine=null){
     versions.purge(c.id);
     db.prepare("DELETE FROM records WHERE kind='clip' AND id=?").run(c.id);
    }
+   for(const rec of details)db.prepare("DELETE FROM records WHERE kind='context-video' AND id=?").run(rec.id);
    db.exec('COMMIT');
   }catch(error){
    db.exec('ROLLBACK');

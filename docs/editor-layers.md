@@ -1,5 +1,19 @@
 # Editor layers and sound
 
+## Automatic cutaways
+
+Open **Lagen → Momentbeeld** to move, shorten, hide or remove a silent picture from the same recording. The badge follows the spoken word. **Accent na start** moves the badge relative to the beginning of the layer. **Geen animatie** keeps the card still while the excerpt continues playing. The host's audio keeps playing throughout. A cutaway adds no time to the story.
+
+Automatic editing currently considers English speech in vertical streamer clips from local YouTube videos and Twitch replays. A request to repost something needs a matching discussion and a portrait post visible in the recording. A named animal needs repeated mentions, interaction and a visible animal. A small set of explicit object introductions can also qualify. The editor checks several frames for movement, cropping and room above the speaker. If a credible visual is missing, skip it. The model recognizes an object class and cannot certify identity. Review the match before sharing.
+
+An eligible story can link a goal, a proposed excuse, a later conversation that defeats the excuse and the speaker's final question. That proposal competes with the other moments. There is no requirement to add a cutaway. Source chat takes priority. Keep each subject to one appearance and allow at most two short cutaways per edit. These limits apply to layers only. Live capture, reduced motion, manually locked edits and private material are excluded.
+
+The local model is installed by the normal setup process. To repair only a missing model, run `node scripts/setup-context.js`. The installer verifies the NanoDet file and stores the accompanying license. The [OpenCV model and reference decoder](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_nanodet) describe the input normalization and detection outputs. No model or external video is fetched during an edit.
+
+Only a silent crop is saved in `data/context-video/`. A content hash identifies the file. The editor and exporter share the same drawing code. Removing a source handle does not invalidate this layer. Permanent deletion checks saved edits and version history before removing a shared crop. Preview and export remove their temporary frame sequences.
+
+Run `node --test test/context-video.test.js test/record-store.test.js` for selection and storage. Run `python test/context-video-e2e.py` with Playwright for timeline, preview, save, HTTP range and rendered frame checks in an isolated workspace.
+
 ## Editing
 
 Choose **Lagen** to add text, a replay, local reaction video, sound, effect or transition at the playhead. The replay starts with the preceding piece of the original recording where possible. It covers the image for the selected interval. It does not extend the sequence or move captions. New video inserts and replays are silent by default.

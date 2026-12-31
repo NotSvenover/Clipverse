@@ -192,7 +192,7 @@
   const control=document.querySelector('[data-setting="'+key+'"]')?.closest('label');
   if(control)by('Legacy').append(control);
  }
- const kinds={text:'Tekst',replay:'Herhaling',insert:'Reactiebeeld',comparison:'Vergelijking',sound:'Geluid',effect:'Beeldeffect',transition:'Overgang'};
+ const kinds={text:'Tekst',replay:'Herhaling',insert:'Reactiebeeld',detail:'Momentbeeld',comparison:'Vergelijking',sound:'Geluid',effect:'Beeldeffect',transition:'Overgang'};
  const styles={effect:{gray:'Zwart-wit',dim:'Donkerder',contrast:'Meer contrast'},
   transition:{black:'Via zwart',white:'Via wit',in:'Van zwart naar beeld',out:'Van beeld naar zwart'}};
  const message=text=>{by('Message').textContent=text||'';};
@@ -235,7 +235,8 @@
   const doc=editor.activeDraft(),total=duration(doc);
   const plan=row.kind==='text'&&clipverseCaptions.contextTiming(row,total);
   // Select an opaque frame so the text is immediately legible and draggable.
-  const t=Math.min(total-.001,plan?.enter?plan.from+plan.enter/100:row.at+Math.min(.1,row.duration/2));
+  const offset=row.kind==='detail'?Math.min(row.hit+.14,row.duration*.65):Math.min(.1,row.duration/2);
+  const t=Math.min(total-.001,plan?.enter?plan.from+plan.enter/100:row.at+offset);
   editor.seek(sourceAt(Math.max(0,t)*(doc.speed||1),doc.segments));
  }
  function select(id,seek=false){
@@ -338,6 +339,7 @@
  }
  for(const el of [root,canvas,lane])el.addEventListener('keydown',layerKey,true);
  function assetFor(row){
+  if(row.kind==='detail')return {audio:false,duration:row.available??row.duration};
   if(row.kind==='replay')return editor.srcInfo();
   if(row.kind==='insert')return videoAsset(row.assetId)?.media;
   if(row.kind==='sound')return tracks.find(it=>it.id===row.assetId);
@@ -371,7 +373,7 @@
   }catch(e){message(e.message);}
  }
  function canAdd(kind,doc,replace=false){
-  const layers=doc.layers||[],audio=kind==='sound',usesMedia=['sound','insert','replay','comparison'].includes(kind);
+  const layers=doc.layers||[],audio=kind==='sound',usesMedia=['sound','insert','replay','comparison','detail'].includes(kind);
   if(doc.locks?.[audio?'audio':'inserts'])throw Error('Ontgrendel eerst '+(audio?'geluid':'tussenbeelden')+'.');
   if(!replace&&layers.length>=limits.layers)throw Error('Er zijn al '+limits.layers+' lagen.');
   if(!replace&&usesMedia&&inputCount(layers)>=limits.inputs)
@@ -620,7 +622,7 @@
    toggle(fields,'enabled','Laag aan');
    const timing=pair();
    number(timing,'at','Start (s)',0,360);
-   number(timing,'duration','Duur (s)',.04,360);
+   number(timing,'duration','Duur (s)',.04,row.kind==='detail'?(row.available??row.duration)-row.seek:360);
    if(row.at+row.duration>total+.002)node('small','Buiten de montage. Je tijden blijven bewaard.',fields);
    const positions=pair();
    action('Ga naar laag',()=>jump(row),positions);
@@ -630,6 +632,18 @@
     for(const [key,name] of Object.entries(styles[row.kind]))select.add(new Option(name,key));
     select.value=row.style;select.dataset.layerField='style';
     select.onchange=()=>change({style:select.value});
+   }else if(row.kind==='detail'){
+    node('small','Kort fragment uit dezelfde opname. De stem loopt door. Sleep het beeld of de hoek om de plek en grootte te veranderen.',fields);
+    const motion=node('select',null,node('label','Animatie',fields));
+    for(const [key,name] of [['smooth','Zacht in en uit'],['none','Geen animatie']])motion.add(new Option(name,key));
+    motion.dataset.layerField='motion';
+    motion.value=row.motion??'smooth';
+    motion.onchange=()=>change({motion:motion.value},id);
+    if(row.badge!=='plain'&&row.motion!=='none')number(fields,'hit','Accent na start (s)',0,2.5);
+    number(fields,'size','Grootte',.1,1,true);
+    const position=pair();
+    number(position,'x','Links / rechts',0,1,true);
+    number(position,'y','Boven / onder',0,1,true);
    }else if(row.kind==='comparison'){
     node('small','Kies twee verschillende beelden. Ze verschijnen samen zodra beide bronnen en alle bevestigingen zijn ingevuld.',fields);
     const reason=node('select',null,node('label','Doel van de vergelijking',fields));
@@ -733,7 +747,7 @@
    if(!hasAudio)return;
    number(fields,'offset','Geluid verschuiven (s)',-30,30);
   }
-  if(!row||row.seek!==undefined){
+  if(!row||row.seek!==undefined&&row.kind!=='detail'){
    if(row?.freeze)node('small','Het oorspronkelijke geluid loopt door.',fields);
    else if(row&&row.kind!=='sound'&&assetFor(row)?.audio===false)node('small','Dit bestand heeft geen geluid.',fields);
    else{
@@ -1086,7 +1100,8 @@
    const chosen=trial?.id===row.id;
    const warm=trial&&players.has(row.id);
    if(t<-.5||comparison&&(t<0||sound)||sound&&(!row.volume||row.mute&&!chosen&&!warm))continue;
-   const path=row.kind==='replay'?video.getAttribute('src'):sound?'/api/cinematic/music/'+encodeURIComponent(row.assetId):
+   const path=row.kind==='detail'?'/api/context-video/'+encodeURIComponent(row.assetId):
+    row.kind==='replay'?video.getAttribute('src'):sound?'/api/cinematic/music/'+encodeURIComponent(row.assetId):
     '/api/sources/'+encodeURIComponent(row.assetId)+'/video';
    if(!path)continue;
    const alpha=gain(row,elapsed);
@@ -1096,6 +1111,15 @@
    const p=play(row.id,path,sound?'audio':'video',sourceTime(row,t),clamp(rate*rateOf(row),.0625,16),quiet?0:scale*row.volume*alpha*focus,!row.freeze&&!comparison&&t>=0,comparison,
     row.kind==='insert'?videoAsset(row.assetId):null);
    if(t<0||sound||p.readyState<2||!p.videoWidth)continue;
+   if(row.kind==='detail'){
+    const animation=window.cvContextMotion;
+    const frame=previewBox(row,w,h,animation.width,animation.height,window.cvPreviewLayout?.raster(doc,editor.srcInfo()));
+    ctx.save();ctx.translate(frame.x,frame.y);
+    animation.paint(ctx,p,t,row,frame.w,frame.h);
+    ctx.restore();
+    if(!comparison)markPicture(doc,row,frame,w,h);
+    continue;
+   }
    let crop;
    if(row.crop){
     const media=assetFor(row);

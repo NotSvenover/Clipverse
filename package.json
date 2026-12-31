@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test --test-isolation=none test/*.test.js",
-    "setup": "node scripts/setup.js && node scripts/setup-ingest.js && node scripts/setup-faces.js && node scripts/setup-alignment.js"
+    "setup": "node scripts/setup.js && node scripts/setup-ingest.js && node scripts/setup-faces.js && node scripts/setup-context.js && node scripts/setup-alignment.js"
   },
   "keywords": [],
   "author": "",
@@ -14,6 +14,7 @@
   "type": "commonjs",
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
+    "@napi-rs/canvas": "1.2.1",
     "archiver": "^8.0.0",
     "express": "^5.3.0",
     "multer": "^2.5.0",

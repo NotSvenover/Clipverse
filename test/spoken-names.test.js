@@ -5,6 +5,23 @@ const {correct}=require('../lib/spoken-names');
 const {timedWords,spellingChecks,captionsFor}=require('../lib/short-captions');
 
 const group={id:'a',creator:'CORE'};
+test('a contact has to be named and confirmed nearby, a reporting verb stays a verb',()=>{
+ const source={...group,platform:'Twitch',creator:'Lacy'};
+ const at=(s,t)=>{const a=cue(t);return {...a,start:s+1,end:s+a.end,quality:.9,
+  words:a.words.map(w=>({...w,start:s+w.start,end:s+w.end}))}};
+ const call=at(10,"I'll call Said then."),voice=at(14,'FaceTime Saeed.'),reply=at(16,'Ready to call Said using FaceTime?');
+ const before=at(5,'Ron said I had to walk Pepper.'),why=at(22,'Wait if Said walked her why should I go?');
+ const captions=[before,call,why,at(80,'Said already knew.')];
+ const original=structuredClone(captions),rows=correct(captions,[voice,reply],source);
+ assert.deepEqual(rows.map(c=>c.text),[before.text,"I'll call Saeed then.",'Wait if Saeed walked her why should I go?',captions[3].text]);
+ assert.deepEqual(captions,original);
+ assert.deepEqual(rows[1].words.map(w=>w.start),call.words.map(w=>w.start));
+ for(const ctx of [[voice],[reply],[voice,{...reply,private:true}],[voice,{...reply,sourceId:'b'}],[{...voice,manual:true},reply]])
+  assert.deepEqual(correct(captions,ctx,source),original);
+ const name=at(44,'I tell Laze I am leaving.');
+ assert.deepEqual(correct([name],[at(2,'Hey, Laze!')],source),[name]);
+ assert.equal(correct([name],[at(2,'Hey, Laze!'),at(22,'Yo, Laze.')],source)[0].text,'I tell Laz I am leaving.');
+});
 const context=['Marlon called.','Find Lacey now.','Where is Lacey?', 'Jason went left.',
  'I saw Jason.','Jason the weed!'].map(text=>({text}));
 function cue(text){

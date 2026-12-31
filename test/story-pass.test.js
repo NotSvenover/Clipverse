@@ -47,6 +47,26 @@ test('Only eligible long landscape recordings with audible English stories can e
   assert.equal(pass.permitted({},source,{...options,...patch}),false);
 });
 
+test('ready native clips go first, never a search proxy or unverified master',async()=>{
+ const item=scene(),calls=[];
+ const beforeRead=async()=>{calls.push('clips')};
+ const read=reader([]);
+ const find=read.find;
+ read.find=(...args)=>{calls.push('reader');return find(...args)};
+ for(const mode of ['native','proxy','reference','empty']){
+  const f=fixture();
+  if(mode==='proxy')f.source.media.height=360;
+  if(mode==='reference')f.job.originalVod='123456';
+  if(mode!=='empty')f.picks=[item];
+  calls.length=0;
+  await pass.search({...f,beforeRead,read});
+  assert.deepEqual(calls,mode==='native'?['clips','reader']:['reader']);
+ }
+ const state={...fixture(),picks:[item],read};
+ await assert.rejects(pass.search({...state,beforeRead:async()=>{throw Error('export failure')}}),/export failure/);
+ const abort=new AbortController();
+ await assert.rejects(pass.search({...state,signal:abort.signal,beforeRead:async()=>abort.abort()}),{name:'AbortError'});
+});
 test('Gaming and low-power modes keep deterministic story hints without invoking the reader',async()=>{
  for(const settings of [{gamingMode:true},{mode:'eco'}]){
   let calls=0;
@@ -125,6 +145,34 @@ test('Only words rechecked on the actual master may appear in the final suggesti
  assert.deepEqual(rows,before);
  assert.deepEqual((await develop(rows,{review:async()=>scene(80)})).picks,[]);
  assert.deepEqual((await develop(rows,{used:[{...scene(),id:'previous'}]})).picks,[]);
+});
+
+test('a fresh action needs visible movement in the master, including during a later story search',async t=>{
+ const state=fixture(),calls=[];
+ const rows=[...lines(30,['I have to build a tunnel.']),...lines(112,['It fell apart!']),...lines(123,['Why did I try this?'])];
+ const window={start:29,peak:112,end:125,kind:'physical-attempt',reference:scene(300)};
+ let moving=false;
+ t.mock.method(require('../lib/media'),'run',async(args,_,limit,dir,signal)=>{
+  const file=args[args.indexOf('-i')+1],start=Number(args[args.indexOf('-ss')+1]),duration=Number(args[args.indexOf('-t')+1]);
+  calls.push({file,start,signal});
+  const data=Buffer.alloc(duration*2*2304);
+  if(moving)for(let i=1;i<duration*2;i+=2)data.fill(105,i*2304+400,i*2304+900);
+  return {data};
+ });
+ const input={...state,window,read:async()=>rows,review:assert.fail};
+ assert.deepEqual((await pass.develop(input)).picks,[]);
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].file,state.source.file);
+ assert.equal(calls[0].signal,state.signal);
+ assert.ok(calls[0].start<30);
+ moving=true;
+ const {picks}=await pass.develop(input);
+ assert.equal(picks.length,1);
+ assert.equal(picks[0].segments.length,5);
+ assert.equal(picks[0].checkBeforeUse,true);
+ moving=false;
+ assert.deepEqual(await pass.extend(input,[window]),[]);
+ assert.equal(calls.length,3);
 });
 
 test('A positive review cannot rescue estimated timing, invalid words or protected edits',async()=>{

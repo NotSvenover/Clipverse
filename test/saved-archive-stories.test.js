@@ -60,24 +60,27 @@ function part(from,to){
  assert.ok(i>=0&&j>i);
  return server.slice(i,j);
 }
-function request(f,analysisFrames=()=>assert.fail('unexpected image pass')){
+function request(f,analysisFrames=()=>assert.fail('unexpected image pass'),body={extraStories:true,threshold:0,language:'nl'}){
  let handler,work,result;
  const app={post(route,fn){assert.equal(route,'/api/sources/:id/analyze');handler=fn}};
  const res={status(code){this.code=code;return this},json(body){this.body=body}};
- const api={app,fs,archiveStories,analysisRecovery:require('../lib/analysis-recovery'),reveals,breaks,
-  vodContext:require('../lib/vod-context'),faces:{analysisFrames},get:f.get,
-  require:name=>require(name.startsWith('node:')?name:'../'+name.slice(2)),all:type=>type==='job'?[f.parent]:f.clips,
+ const api={app,fs,archiveStories,analysisRecovery:require('../lib/analysis-recovery'),reveals,breaks,originals:require('../lib/original-montage'),
+  vodContext:require('../lib/vod-context'),faces:{analysisFrames},get:f.get,localLines:()=>f.rows,
+  require:name=>require(name.startsWith('node:')?name:'../'+name.slice(2)),all:type=>type==='job'?[f.parent,...(f.jobs||[])]:f.clips,
   schedule:(job,fn)=>{work=()=>fn(new AbortController().signal)},
   newJob:data=>({...data,id:'new',clipIds:[]}),event(){},enqueue:fn=>fn(),limit:10,lookup:null,
   conflict:(job,p)=>job.breaks?.some(b=>b.confirmed&&breaks.overlap(b,p)),
+  finishStories:()=>0,
   rankAll:(pool,trace,blocked)=>offline.ranked(pool,trace,blocked,{storyMix:true}),
   renderHighlights:(pool,job)=>{result=pool;job.clipIds=pool.map((_,i)=>String(i))}};
- const script=part('function sourceIssue(','function exportClip(')+
+ const script=part('const newest=','const {presets,presetSettings}=')+part('function sourceIssue(','function exportClip(')+
   part('function optionsFor(','const breaks=')+part('function savedStories(','async function recoverAnalysis(')+
   part("app.post('/api/sources/:id/analyze'","function schedule(")+
-  'async function analyze(job,source,options,signal){'+part('if(job.extraStories){','const fullSearch=')+'}';
+  'async function analyze(job,source,options,signal){'+
+  part("if(Object.hasOwn(job,'originalVod'))",'if(resuming)await recoverAnalysis(')+
+  part('if(job.extraStories){','const fullSearch=')+'}';
  Function(...Object.keys(api),script)(...Object.values(api));
- handler({params:{id:f.source.id},body:{extraStories:true,threshold:0,language:'nl'}},res);
+ handler({params:{id:f.source.id},body},res);
  return {res,run:async()=>{await work();return result}};
 }
 function frames(length,inset=false){
@@ -89,6 +92,55 @@ function frames(length,inset=false){
  }
  return {data,width,height,fps:1};
 }
+function reference(t){
+ const f=fixture(t);
+ delete f.source.radar;
+ delete f.parent.archiveVersion;
+ Object.assign(f.source,{platform:'YouTube',kind:'video',media:{width:640,height:360,duration:450,audio:true}});
+ f.rows.at(-1).transcriptOrigin={scanComplete:true,jobId:f.parent.id};
+ return f;
+}
+test('a later search on a low-resolution reference preserves and revalidates the full HD source',t=>{
+ const f=reference(t);
+ f.parent.originalVod='2972493901';
+ const {res}=request(f);
+ assert.equal(res.code,202);
+ assert.equal(res.body.originalVod,f.parent.originalVod);
+ for(const value of ['not-a-vod','',false,null,'https://example.test/12345']){
+  f.parent.originalVod=value;
+  assert.equal(request(f).res.code,422);
+ }
+ f.parent.originalVod='2972493901';
+ f.source.media.width=1920;f.source.media.height=1080;
+ assert.equal(request(f).res.code,422);
+});
+test('linking an existing transcript keeps the newest completed match and never renders the proxy',async t=>{
+ const f=reference(t);
+ const old=request(f);
+ assert.equal(old.res.body.originalVod,undefined);
+ const link=request(f,undefined,{originalVod:'https://www.twitch.tv/videos/123456789'}).res.body;
+ assert.equal(link.extraStories,f.parent.id);
+ assert.equal(link.originalVod,'123456789');
+ const latest={...link,id:'latest',status:'done',created:'2026-03-01'};
+ f.jobs=[latest,{...latest,id:'later',created:'2026-04-01',status:'cancelled',originalVod:'999'},
+  {...latest,id:'earlier',created:'2026-02-01',originalVod:'888'},
+  {...latest,id:'other',created:'2026-05-01',extraStories:'other',originalVod:'777'},
+  {...latest,id:'different',created:'2026-06-01',sourceId:'other',originalVod:'666'}];
+ const {res,run}=request(f);
+ assert.equal(res.code,202);
+ assert.equal(res.body.originalVod,'123456789');
+ assert.equal(res.body.extraStories,f.parent.id);
+ assert.equal(await run(),undefined);
+ await assert.rejects(old.run(),/gekoppeld/);
+ old.res.body.started='2026-01-01';
+ await assert.rejects(old.run(),/gekoppeld/);
+ for(const patch of [{analysisSource:'stale'},{originalVod:null},{originalVod:''},{status:'failed'},{status:'cancelled'}]){
+  f.jobs=[{...latest,...patch}];
+  assert.equal(request(f).res.code,422);
+ }
+ f.jobs=[];
+ assert.equal((await request(f).run()).length,1);
+});
 test('a completed Twitch window uses only its owned transcript and the selected local pictures',async t=>{
  for(const short of [false,true]){
   const f=fixture(t,short),calls=[];

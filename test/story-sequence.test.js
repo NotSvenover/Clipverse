@@ -18,6 +18,39 @@ function fixture(start,end,lines){
   start,end,captions:rows.filter(r=>r.start>=start&&r.end<=end)};
  return {rows,clip};
 }
+function prediction(){
+ const f=fixture(60,83,[[8,'Six weeks to train?'],[10.5,'The fight is in May?'],[13,'A hundred pounds.'],
+  [15.5,"I'm not taking less."],[40,"They're asking me about it."],[60,'It depends.'],[63,"If it like Well you wouldn't lose.",3],
+  [67,'I might.'],[70,"That's what Sam said."],[72,'Did he lose?'],[74,'He lost.'],[76,"I'd win."],
+  [81,'Wait what?'],[83,'What?'],[85,'You just proved my point.'],[88,'Next game.']]);
+ const q=f.rows[6];
+ q.words.slice(3).forEach(w=>{w.start+=.4;w.end+=.4});
+ q.end+=.4;
+ return f;
+}
+test('a prediction recovers the actual terms, the other voice and the completed retort',()=>{
+ const {clip,rows}=prediction(),snapshot=structuredClone({clip,rows});
+ const edit=build(clip,source,rows);
+ assert.equal(edit.storyEdit.kind,'fight-prediction');
+ assert.equal(edit.segments.length,2);
+ assert.ok(edit.segments[0].start<8&&edit.segments[0].end>=17.5&&edit.segments[1].start>rows[6].words[2].end);
+ assert.equal(edit.captions[4].text,"Well you wouldn't lose.");
+ assert.deepEqual(edit.captions[4].words,rows[6].words.slice(3));
+ assert.equal(edit.captions.at(-1).text,'You just proved my point.');
+ assert.ok(edit.end>87&&edit.end<88);
+ assert.equal(edit.vodEditDuration,durationOf(edit));
+ assert.deepEqual({clip,rows},snapshot);
+ assert.equal(build(clip,source,rows,{blocked:p=>p.end>85}),undefined);
+});
+test('a boast alone, unclear voice boundary, chapter break or missing response cannot assemble this story',()=>{
+ for(const change of [r=>r.splice(2,1),r=>r.splice(-2),r=>r[4].chapterEnd=true,r=>r[6].words[1].private=true,
+  r=>r[6].words[2].end=r[6].words[3].start,r=>r[6].words[3].estimated=true,r=>r[6].words=null,
+  r=>r[4].text='Different opponent now.',r=>r[6].text='If you train well you would not lose.']){
+  const {clip,rows}=prediction();
+  change(rows);
+  assert.equal(build(clip,source,rows),undefined);
+ }
+});
 test('a late named plea can open immediately with a legible game premise and the whole response',()=>{
  const {clip,rows}=fixture(1,14,[[1,'Where is my ride?'],[3,"I'm coming guys!"],[10,'Nico I need help!'],
   [23,'Say it again please.'],[26,'Help me!'],[29,'What?'],[82,'Nico help me!'],[86,'I need help!'],[89,'There you are!']]);

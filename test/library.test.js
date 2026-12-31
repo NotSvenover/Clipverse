@@ -24,6 +24,21 @@ function library(){
  context.state={clips:[{id:'a',title:'Café',ready:true},{id:'b',title:'Finale',ready:true}],trash:[{id:'old'}]};
  return {...context,context,api:context.window.clipLibrary,listeners,requests,tick:()=>timer?.(),changed};
 }
+test('the same master clip is discoverable via the search video and its own Twitch recording',()=>{
+ const {api,$}=library();
+ const sources=new Map([['hd',{title:'Original'}],['ref',{title:'YouTube challenge'}]]);
+ const c={id:'copy',sourceId:'hd',sourceMatch:{referenceId:'ref'}};
+ for(const id of ['hd','ref','other']){
+  $('#projectClipPicker').value=id;
+  assert.equal(api.predicate(sources)(c),id!=='other');
+ }
+ $('#projectClipPicker').value='';
+ $('#clipSearch').value='challenge';
+ assert.equal(api.predicate(sources)(c),true);
+ sources.get('ref').mineHidden=true;
+ assert.equal(api.predicate(sources)(c),false);
+ assert.equal(c.sourceId,'hd');
+});
 test('Alleen een lege bibliotheek met beschikbare bronvideo’s biedt doorgaan aan',()=>{
  const {$,api,state,context,window,listeners,requests}=library();
  context.location={get hash(){return '#library'},set hash(value){assert.equal(value,'library')}};

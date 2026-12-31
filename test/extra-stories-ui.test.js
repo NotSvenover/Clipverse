@@ -3,6 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const {request}=require('../public/queue');
+const {project}=require('../lib/state-index');
 const mine=new vm.Script(fs.readFileSync(require.resolve('../public/mine.js'),'utf8'));
 
 const media={duration:600,width:1920,height:1080,audio:true};
@@ -10,13 +11,13 @@ const source={id:'video',name:'Sample',sha256:'abc',media};
 const options={preset:'viral-streamer',selection:'auto',storyMix:true,range:'story',language:'auto',asr:true};
 const scan={id:'scan',type:'url',sourceId:'video',status:'done',created:'2025-01-01',options,
  analysisSeconds:600,totalAnalysisSeconds:600,analysisSource:'video:abc',checkpoint:{offset:600,transcriptCount:80}};
-function page({sources=[source],jobs=[scan],send}={}){
+function page({sources=[source],jobs=[scan],clips=[],send}={}){
  const calls=[],opened=[],updates=[],fields={},status={isConnected:true},location={hash:'#library'};
  const document={addEventListener(name,fn){this[name]=fn},querySelectorAll:()=>[]};
  const button={dataset:{extraStories:source.id},closest:()=>({querySelector:()=>status})};
  const click=()=>document.click({target:{closest:()=>button}});
  let html;
- const context={window:{},document,location,state:{sources,jobs,clips:[]},$:key=>fields[key]??={value:''},
+ const context={window:{},document,location,state:{sources,jobs,clips},$:key=>fields[key]??={value:''},
   esc:String,when:()=>'',time:String,safeUrl:()=>'',directButtons:()=>'',update:(_,content)=>{html=content},
   post:(url,body)=>request(url,{method:'POST',body:JSON.stringify(body)},{},(path,init)=>{
    calls.push([path,JSON.parse(init.body)]);
@@ -27,6 +28,44 @@ function page({sources=[source],jobs=[scan],send}={}){
  return {html,click,button,status,location,calls,opened,updates};
 }
 
+test('one visible clip per copy on the original search card, regardless of render source',()=>{
+ const ref={referenceId:'video'};
+ const clips=[{sourceId:'HD',sourceMatch:ref},{sourceId:'video',sourceMatch:ref},{sourceId:'unrelated'}];
+ const {html}=page({clips,jobs:[{...scan,originalVod:'456'}]});
+ assert.match(html,/data-project-clips="video">2 clips bekijken/);
+ assert.match(html,/Twitch-opname in Full HD/);
+ assert.match(html,/data-extra-stories="video"/);
+});
+const linked={id:'link',type:'analyze',sourceId:scan.sourceId,extraStories:scan.id,analysisSource:scan.analysisSource,
+ status:'done',created:'2025-01-02',originalVod:'456'};
+test('a later Twitch link survives a reload without replacing the original transcript job',()=>{
+ const direct=page({jobs:[{...scan,originalVod:linked.originalVod}]}).html;
+ const failed={...linked,id:'retry',created:'2025-01-03',status:'failed'};
+ const extra={...linked,id:'extra',created:'2025-01-04'};
+ delete extra.originalVod;
+ for(const jobs of [[scan,linked],[extra,failed,linked,scan],[scan,failed,linked,extra]]){
+  const {html,calls}=page({jobs:jobs.map(job=>project('job',JSON.stringify(job)))});
+  assert.equal(html,direct);
+  assert.deepEqual(calls,[]);
+ }
+});
+test('a Twitch link belongs only to its own completed analysis and unchanged source',()=>{
+ for(const patch of [{sourceId:'other'},{extraStories:'other'},{type:'export'},{analysisSource:'video:other'},
+  {status:'running'},{status:'queued'},{status:'paused'},{status:'cancelled'},{status:'failed'},{originalVod:'bad'}]){
+  assert.doesNotMatch(page({jobs:[scan,{...linked,...patch}]}).html,/Twitch-opname/);
+ }
+ const next={...scan,id:'next',created:'2025-01-03'};
+ assert.doesNotMatch(page({jobs:[scan,next,linked]}).html,/Twitch-opname/);
+ assert.doesNotMatch(page({jobs:[linked]}).html,/Twitch-opname|data-extra-stories/);
+});
+test('the latest completed Twitch link takes precedence by creation time and job ID',()=>{
+ const stale={...linked,id:'z',analysisSource:'video:other',updated:'2025-01-04'};
+ for(const jobs of [[scan,stale,linked],[scan,linked,stale]]){
+  assert.doesNotMatch(page({jobs}).html,/Twitch-opname/);
+  const latest={...linked,id:'a',created:'2025-01-03'};
+  assert.match(page({jobs:[latest,...jobs]}).html,/Twitch-opname in Full HD/);
+ }
+});
 test('completed Twitch windows can search the same footage again without claiming complete VOD coverage',()=>{
  const version='twitch-archive-2';
  const radar={version,origin:0,mediaEnd:210,scan:{start:0,end:60},identity:{sha256:'abc',stamp:'ok'}};

@@ -21,6 +21,17 @@ const reader=(overrides={})=>({
 });
 const query=(rows,overrides)=>director.find(rows,reader(overrides));
 
+test('the reader yields between expensive reads and rechecks gaming mode afterwards',async()=>{
+ let work=0;
+ const opts=reader({betweenReads:async()=>{work++}});
+ await director.find(lines(),opts);
+ await director.find(lines(),opts);
+ assert.equal(work,1);
+ const settings={mode:'normal'};
+ const paused=await query(lines(),{settings,betweenReads:async()=>{settings.gamingMode=true},ask:assert.fail});
+ assert.equal(paused.stats.state,'interrupted');
+ assert.equal(paused.stats.read,0);
+});
 test('A proposal uses spoken line numbers and a whole quote from the actual pivot',()=>{
  const rows=lines(),parse=s=>director.parse({scenes:[{...scene,...s}]},rows);
  assert.deepEqual(parse({quote:'AN EMPTY parking LOT!',start:-1,end:999}),[window]);
@@ -191,6 +202,46 @@ test('Aborting the last model response suppresses the result and leaves no reusa
  assert.equal(cache.size,0);
 });
 
+test('cached reviews store only indexes and still enforce the source clock, privacy and verified speech',async()=>{
+ const rows=lines(),cache=new Map();
+ let calls=0;
+ const run=(overrides={},target=window)=>director.review(rows,target,reader({cache,ask:async()=>{calls++;return verdict},...overrides}));
+ assert.deepEqual(await run(),window);
+ assert.deepEqual(await run(),window);
+ assert.equal(calls,1);
+ assert.deepEqual([...cache.values()],[[[0,2,3]]]);
+ const [key]=cache.keys();
+ assert.match(key,/^[a-f0-9]{64}$/);
+ rows[2].chapterStart=true;
+ assert.equal(await run(),undefined);
+ delete rows[2].chapterStart;
+ assert.equal(await run({blocked:r=>r===rows[2]}),undefined);
+ assert.equal(await run({verifiedOnly:true}),undefined);
+ assert.equal(await run({settings:{gamingMode:true}}),undefined);
+ assert.equal(calls,1);
+ cache.set(key,[[0,2,40]]);
+ assert.deepEqual(await run(),window);
+ assert.deepEqual(cache.get(key),[[0,2,3]]);
+ await run({},{...window,peak:window.peak+.1});
+ rows[0].text='Did you teach your sister to drive?';
+ await run();
+ assert.equal(calls,4);
+});
+test('reviews remember explicit rejections but do not cache partial or interrupted decisions',async()=>{
+ const cache=new Map(),rows=lines();
+ let calls=0;
+ const run=(reply,t={})=>director.review(rows,window,reader({cache,ask:async()=>{calls++;return reply},...t}));
+ assert.equal(await run({verdict:'unclear'}),undefined);
+ assert.equal(await run({...verdict,last:50}),undefined);
+ assert.equal(cache.size,0);
+ const abort=new AbortController();
+ await assert.rejects(run(verdict,{signal:abort.signal,ask:async()=>{abort.abort();return verdict}}),{name:'AbortError'});
+ assert.equal(cache.size,0);
+ assert.equal(await run({...verdict,ending:false,verdict:'unresolved'}),undefined);
+ assert.equal(await run(verdict),undefined);
+ assert.equal(calls,3);
+ assert.deepEqual([...cache.values()],[[]]);
+});
 test('The independent verdict rejects incomplete, displaced, split or gapped stories',async()=>{
  const review=(patch,rows=lines(),target=window)=>director.review(rows,target,
   {...reader(),ask:async()=>({...verdict,...patch})});

@@ -2,6 +2,11 @@
 (()=>{
  'use strict';
  const limits={layers:24,inputs:8};
+ const kinds={text:'Tekst',replay:'Herhaling',insert:'Reactiebeeld',detail:'Momentbeeld',comparison:'Vergelijking',sound:'Geluid',effect:'Beeldeffect',transition:'Overgang'};
+ function layerName(row){
+  if(!row.freeze)return kinds[row.kind];
+  return row.editorial_reason==='source_confirmation'?'Bevestigingsvenster':'Chatbericht';
+ }
  // The layer occupies finished seconds. Its source clock runs independently.
  const speeds=[.5,.75,1,1.25,1.5,2];
  const rateOf=row=>row.kind==='replay'&&speeds.includes(row.rate)?row.rate:1;
@@ -145,7 +150,7 @@
   return result;
  }
  if(typeof module!=='undefined'&&module.exports){
-  module.exports={limits,speeds,sourceTime,sourceLength,box,previewBox,span,gain,opacity,bars,graphic,inputCount,ducking};
+  module.exports={limits,layerName,speeds,sourceTime,sourceLength,box,previewBox,span,gain,opacity,bars,graphic,inputCount,ducking};
   return;
  }
  const editor=window.cvEditor;
@@ -192,7 +197,6 @@
   const control=document.querySelector('[data-setting="'+key+'"]')?.closest('label');
   if(control)by('Legacy').append(control);
  }
- const kinds={text:'Tekst',replay:'Herhaling',insert:'Reactiebeeld',detail:'Momentbeeld',comparison:'Vergelijking',sound:'Geluid',effect:'Beeldeffect',transition:'Overgang'};
  const styles={effect:{gray:'Zwart-wit',dim:'Donkerder',contrast:'Meer contrast'},
   transition:{black:'Via zwart',white:'Via wit',in:'Van zwart naar beeld',out:'Van beeld naar zwart'}};
  const message=text=>{by('Message').textContent=text||'';};
@@ -269,7 +273,7 @@
   lane.style.height=30*(1+Math.max(-1,...parts.map(item=>item.lane)))+'px';
   for(const part of parts){
    const {row,start,end}=part;
-   const label=(row.freeze?'Chatbericht':kinds[row.kind])+(rateOf(row)!==1?' '+row.rate+'×':'')+' · '+row.at.toFixed(2)+' s';
+   const label=layerName(row)+(rateOf(row)!==1?' '+row.rate+'×':'')+' · '+row.at.toFixed(2)+' s';
    const button=action(label,()=>{select(row.id);editor.seek(start);reveal();},lane);
    button.dataset.id=row.id;button.dataset.kind=row.kind;button.dataset.start=start;
    button.dataset.enabled=String(row.enabled);
@@ -570,7 +574,7 @@
   const id=row?.id??null;
   panel.replaceChildren();
   const heading=node('div',null,panel);heading.className='layerBar';
-  node('strong',row?kinds[row.kind]:'Oorspronkelijk geluid',heading);
+  node('strong',row?layerName(row):'Oorspronkelijk geluid',heading);
   const fields=node('fieldset',null,panel);
   fields.disabled=!editable(doc,row);
   if(fields.disabled)node('small','Vergrendeld in versiebeheer.',panel);
@@ -709,7 +713,7 @@
      action('Bestand vervangen',()=>pick(row.kind,row.id).catch(e=>message(e.message)),fields);
     }
     number(fields,'seek','Vanaf bron (s)',0,604800);
-    if(row.freeze)node('small','Echt chatbericht uit één beeld van de opname. Pas de uitsnede, positie of duur aan.',fields);
+    if(row.freeze)node('small',layerName(row)+' uit één beeld van de opname. Pas de uitsnede, positie of duur aan.',fields);
     else if(row.kind==='replay'){
      const choice=node('label','Snelheid herhaling',fields),speed=node('select',null,choice);
      speed.dataset.layerField='rate';
@@ -821,7 +825,7 @@
    sourceButton.setAttribute('aria-pressed',String(!selection));
   }
   for(const item of layers){
-   const title=(item.kind==='text'?item.text:soundNames?.get(item.id)||kinds[item.kind])+(item.enabled?'':' · uit');
+   const title=(item.kind==='text'?item.text:soundNames?.get(item.id)||layerName(item))+(item.enabled?'':' · uit');
    const button=action(title,()=>select(item.id,true),rows);
    button.dataset.layerId=item.id;
    button.setAttribute('aria-pressed',String(selection===item.id));

@@ -145,10 +145,12 @@
   $('#collectionFilters').hidden=!saved.expanded;
   $('#moreFilters').setAttribute('aria-expanded',String(!!saved.expanded));
  }
+ // This is a second way to find the same clip, never an ownership change.
+ const fromSource=(c,id)=>id===c.sourceId||id===c.sourceMatch?.referenceId;
  function belongs(c){
   if(scope.ids&&!scope.ids.has(c.id))return false;
   if(scope.jobId&&scope.jobId!==c.analysisJobId&&!scope.jobIds?.has(c.id))return false;
-  if(scope.sourceId&&scope.sourceId!==c.sourceId)return false;
+  if(scope.sourceId&&!fromSource(c,scope.sourceId))return false;
   return !round.value||c.roundId===round.value||roundJobs.get(c.analysisJobId)===round.value||roundClips.get(round.value)?.has(c.id);
  }
  function predicate(sources){
@@ -157,12 +159,14 @@
   return c=>{
    if(!belongs(c))return false;
    if(view==='drafts'&&exported(c)||view==='exports'&&!exported(c)||view==='favorites'&&!c.favorite)return false;
-   if(view==='sources'||view==='trash'||sourceId&&c.sourceId!==sourceId)return false;
+   if(view==='sources'||view==='trash'||sourceId&&!fromSource(c,sourceId))return false;
    const tags=values(c.id,'tags'),collections=values(c.id,'collections');
    if((tag&&!tags.includes(tag))||(collection&&!collections.includes(collection)))return false;
    if(!search)return true;
    const src=sources?sources.get(c.sourceId):source(c.sourceId);
-   const text=normalize([c.title,c.hook,...(c.categories||[]),src?.title,src?.name,src?.creator,src?.owner,src?.platform,src?.originPlatform,...tags.map(t=>'#'+t),...collections].join(' '));
+   const id=c.sourceMatch?.referenceId,ref=id&&(sources?sources.get(id):source(id));
+   const origin=ref&&!ref.mineHidden&&!ref.trashedAt?[ref.title,ref.name,ref.creator,ref.platform]:[];
+   const text=normalize([c.title,c.hook,...(c.categories||[]),src?.title,src?.name,src?.creator,src?.owner,src?.platform,src?.originPlatform,...origin,...tags.map(t=>'#'+t),...collections].join(' '));
    return words.every(word=>text.includes(word));
   };
  }
@@ -221,7 +225,8 @@
   if(oldRound)round.value=oldRound;
   $('#latestRound').hidden=!latest;
   const sourceIds=new Set(clips.map(c=>c.sourceId)),oldSource=picker.value;
-  const sources=(state.sources||[]).filter(s=>sourceIds.has(s.id));
+  for(const c of clips)if(c.sourceMatch?.referenceId)sourceIds.add(c.sourceMatch.referenceId);
+  const sources=(state.sources||[]).filter(s=>sourceIds.has(s.id)&&!s.mineHidden&&!s.trashedAt);
   update('#projectClipPicker','<option value="">Alle bronnen</option>'+sources.map(s=>'<option value="'+esc(s.id)+'">'+esc([s.creator||s.owner,s.title||s.name,stampOf(s.created)].filter(Boolean).join(' · '))+'</option>').join(''));
   if(sourceIds.has(oldSource))picker.value=oldSource;
   for(const [field,selector,title] of [['collections','#clipCollection','Alle collecties'],['tags','#clipTag','Alle tags']]){

@@ -2,6 +2,26 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {scheduler}=require('../lib/live-review');
 
+test('a reader lends the worker to exactly one direct editor render, without overlapping work',async()=>{
+ const schedule=scheduler(),order=new Map([['paused',{paused:true}]]),seen=[],stop=new AbortController();
+ function item(id,kind,interactive=true){
+  return {id,kind,interactive,async run(){
+   assert.ok(!queue.includes(this));
+   seen.push(id);await Promise.resolve();seen.push(id+' done');
+  }};
+ }
+ const queue=[item('scan','analyze'),item('paused','preview'),item('storage','storage'),item('automatic','export',false),
+  item('cut','export'),item('draft','preview')];
+ const step=()=>schedule.betweenReads(queue,order,new Map(),stop.signal);
+ await step();
+ assert.deepEqual(seen,['cut','cut done']);
+ await step();await step();
+ assert.deepEqual(seen,['cut','cut done','draft','draft done']);
+ assert.deepEqual(queue.map(q=>q.id),['scan','paused','storage','automatic']);
+ stop.abort();
+ await assert.rejects(step(),{name:'AbortError'});
+});
+
 test('a preview of the worker order is stable, side-effect free and reflects actual turns',()=>{
  const next=scheduler(),order=new Map([['paused',{paused:true}],['a',{priority:9}],['z',{priority:-1}]]);
  const q=['job','a','z','live','clip','paused','live','clip2','live','live','job2'].map(id=>({id,kind:id.startsWith('clip')?'export':'analyze'}));

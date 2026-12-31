@@ -38,11 +38,20 @@
   }
   if(!rows.size)return rows;
   const newer=(job,previous)=>!previous||(job.updated||job.created||'')>(previous.updated||previous.created||'');
+  // savedOriginal orders links by creation time and ID, ignoring later edits.
+  const linkOrder=(a,b)=>String(a.created||'').localeCompare(String(b.created||''))||String(a.id).localeCompare(String(b.id));
   for(const job of state.jobs||[]){
    const row=rows.get(job.sourceId);
    if(!row)continue;
    if(['running','queued','paused'].includes(job.status))row.busy=true;
-   if(job.prepareOnly||job.extraStories||job.callback||!['url','analyze'].includes(job.type))continue;
+   if(job.extraStories){
+    if(job.type!=='analyze'||job.status!=='done'||!Object.hasOwn(job,'originalVod'))continue;
+    row.links??=new Map();
+    const previous=row.links.get(job.extraStories);
+    if(!previous||linkOrder(job,previous)>0)row.links.set(job.extraStories,job);
+    continue;
+   }
+   if(job.prepareOnly||job.callback||!['url','analyze'].includes(job.type))continue;
    const s=row.source,total=s.media.duration;
    if(s.radar?(s.radar.version!==job.archiveVersion||!job.radarAudit||!job.analysisSource||job.type!=='analyze'):job.archiveVersion)continue;
    if(job.analysisSource&&s.sha256&&job.analysisSource!==s.id+':'+s.sha256)continue;
@@ -102,6 +111,9 @@
   const total=row.source.media.duration,end=job.analysisSeconds,point=job.checkpoint;
   if(end===total&&job.status==='done'){
    const part=row.source.radar?.scan;
+   const link=row.links?.get(job.id)||job;
+   if(link.analysisSource===job.analysisSource&&typeof link.originalVod==='string'&&/^[1-9]\d{0,19}$/.test(link.originalVod))
+    return '<p>Zoekvideo onderzocht. Nieuwe clips komen uit de gekoppelde Twitch-opname in Full HD.</p>';
    return part?'<p>Twitch-fragment onderzocht van '+time(part.start)+' tot '+time(part.end)+'.</p>':'<p>Lokale analyse afgerond.</p>';
   }
   const label=row.complete?'Eerdere analyse afgerond. Heranalyse ':'Lokale analyse ';
@@ -157,7 +169,11 @@
   const query=normalize($('#mineSearch').value.trim()),words=query.split(/\s+/);
   const filter=$('#mineAvailability').value,sort=$('#mineSort').value;
   const counts=new Map();
-  for(const c of state.clips)counts.set(c.sourceId,(counts.get(c.sourceId)||0)+1);
+  for(const c of state.clips){
+   counts.set(c.sourceId,(counts.get(c.sourceId)||0)+1);
+   const ref=c.sourceMatch?.referenceId;
+   if(ref&&ref!==c.sourceId)counts.set(ref,(counts.get(ref)||0)+1);
+  }
   const entries=[];
   const sources=typeof filtered==='function'?filtered(all,'#projectFilters',false):all;
   for(const s of sources){

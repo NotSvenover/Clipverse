@@ -5,8 +5,8 @@
  // The layer occupies finished seconds. Its source clock runs independently.
  const speeds=[.5,.75,1,1.25,1.5,2];
  const rateOf=row=>row.kind==='replay'&&speeds.includes(row.rate)?row.rate:1;
- const sourceTime=(row,elapsed)=>round(row.seek+Math.max(0,elapsed)*rateOf(row));
- const sourceLength=row=>round(row.duration*rateOf(row));
+ const sourceTime=(row,elapsed)=>round(row.seek+(row.freeze?0:Math.max(0,elapsed)*rateOf(row)));
+ const sourceLength=row=>row.freeze ? .12 : round(row.duration*rateOf(row));
  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
  const round=n=>+n.toFixed(5);
  // One square per subject and one transparent square between them. The
@@ -268,7 +268,7 @@
   lane.style.height=30*(1+Math.max(-1,...parts.map(item=>item.lane)))+'px';
   for(const part of parts){
    const {row,start,end}=part;
-   const label=kinds[row.kind]+(rateOf(row)!==1?' '+row.rate+'×':'')+' · '+row.at.toFixed(2)+' s';
+   const label=(row.freeze?'Chatbericht':kinds[row.kind])+(rateOf(row)!==1?' '+row.rate+'×':'')+' · '+row.at.toFixed(2)+' s';
    const button=action(label,()=>{select(row.id);editor.seek(start);reveal();},lane);
    button.dataset.id=row.id;button.dataset.kind=row.kind;button.dataset.start=start;
    button.dataset.enabled=String(row.enabled);
@@ -351,7 +351,7 @@
   const start=key(row),size=[media.width,media.height];
   if(trial)endTrial(false);
   video.pause();
-  const to=sourceTime(row,row.duration);
+  const to=row.freeze?row.seek+sourceLength(row):sourceTime(row,row.duration);
   const t=clock(editor.activeDraft())-row.at;
   const at=sourceTime(row,t>=0&&t<row.duration?t:Math.min(.1,row.duration/2));
   try{
@@ -695,7 +695,8 @@
      action('Bestand vervangen',()=>pick(row.kind,row.id).catch(e=>message(e.message)),fields);
     }
     number(fields,'seek','Vanaf bron (s)',0,604800);
-    if(row.kind==='replay'){
+    if(row.freeze)node('small','Echt chatbericht uit één beeld van de opname. Pas de uitsnede, positie of duur aan.',fields);
+    else if(row.kind==='replay'){
      const choice=node('label','Snelheid herhaling',fields),speed=node('select',null,choice);
      speed.dataset.layerField='rate';
      for(const value of speeds)speed.add(new Option(value===1?'Normaal':String(value).replace('.',',')+'×',value));
@@ -717,7 +718,7 @@
      if(row.crop){
       const size=pair();
       node('small',row.crop.width+' × '+row.crop.height+' px',size);
-      action('Volledig beeld',()=>change({crop:undefined},id),size);
+      if(!row.freeze)action('Volledig beeld',()=>change({crop:undefined},id),size);
      }
      node('small','Sleep het beeld in de preview. Sleep de hoek om te schalen.',fields);
      number(fields,'size','Grootte',.1,1,true);
@@ -733,7 +734,8 @@
    number(fields,'offset','Geluid verschuiven (s)',-30,30);
   }
   if(!row||row.seek!==undefined){
-   if(row&&row.kind!=='sound'&&assetFor(row)?.audio===false)node('small','Dit bestand heeft geen geluid.',fields);
+   if(row?.freeze)node('small','Het oorspronkelijke geluid loopt door.',fields);
+   else if(row&&row.kind!=='sound'&&assetFor(row)?.audio===false)node('small','Dit bestand heeft geen geluid.',fields);
    else{
     toggle(fields,'mute','Geluid uit');
     if(row?.kind==='sound')toggle(fields,'duck','Automatisch zachter bij spraak');
@@ -1091,7 +1093,7 @@
    used.add(row.id);
    const quiet=comparison||(trial?!sound||!chosen:row.mute);
    const focus=sound&&row.duck&&!quiet?voiceGain(speech??=voiceWindows(doc,total,editor.srcInfo()?.audio,original),elapsed):1;
-   const p=play(row.id,path,sound?'audio':'video',sourceTime(row,t),clamp(rate*rateOf(row),.0625,16),quiet?0:scale*row.volume*alpha*focus,!comparison&&t>=0,comparison,
+   const p=play(row.id,path,sound?'audio':'video',sourceTime(row,t),clamp(rate*rateOf(row),.0625,16),quiet?0:scale*row.volume*alpha*focus,!row.freeze&&!comparison&&t>=0,comparison,
     row.kind==='insert'?videoAsset(row.assetId):null);
    if(t<0||sound||p.readyState<2||!p.videoWidth)continue;
    let crop;
@@ -1103,6 +1105,11 @@
    }
    const frame=previewBox(row,w,h,crop?.w||p.videoWidth,crop?.h||p.videoHeight,window.cvPreviewLayout?.raster(doc,editor.srcInfo()));
    ctx.save();ctx.globalAlpha=alpha;
+   if(row.freeze){
+    const pad=w/54;
+    ctx.beginPath();ctx.roundRect(frame.x-pad,frame.y-pad,frame.w+2*pad,frame.h+2*pad,pad);
+    ctx.fillStyle='#0a090d';ctx.fill();
+   }
    if(crop)ctx.drawImage(p,crop.sx,crop.sy,crop.sw,crop.sh,frame.x,frame.y,frame.w,frame.h);
    else ctx.drawImage(p,frame.x,frame.y,frame.w,frame.h);
    ctx.restore();

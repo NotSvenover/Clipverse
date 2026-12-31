@@ -1498,11 +1498,13 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
      event(job,'Verhaalmontage',clip.storyEdit.reason);
     const automatic=await require('./lib/automatic-layers').apply(clip,{
      signal,
+     skipChat:options.fastLive||live||options.reducedMotion,
      private:source.temporary||source.privacyReview||job.sensitive||job.privacyReview,
      bedId:options.bedCleared?options.bedId:undefined
     },{get,save,DATA,disk});
     signal.throwIfAborted();
     if(automatic.art)event(job,'Vergelijking','Twee illustraties toegevoegd bij de gesproken vergelijking.');
+    if(automatic.chat)event(job,'Streamchat','Originele chatberichten uit de opname als bewerkbare laag toegevoegd ('+automatic.chat+').');
     if(automatic.click)event(job,'Geluid','Zachte klik bij de herhaling. Je kunt deze geluidslaag aanpassen of uitzetten.');
     if(automatic.bed)event(job,'Muziek','Muzieklaag toegevoegd met automatisch zachter geluid bij spraak.');
     else if(automatic.bedReason)event(job,'Geluid',automatic.bedReason);

@@ -29,6 +29,51 @@ function cue(text){
  return {text,words,start:1,end:words.at(-1).end,language:'en',timing:'aligned'};
 }
 const lines=(text,source=group,rows=context)=>correct([cue(text)],rows,source)[0].text;
+test('a timed event title fixes just the name on the saved clip and a fresh local transcript',()=>{
+ const text="to the Sideman charity match this year, so I don't know if";
+ const times=[182.33,182.43,182.55,182.85,183.15,183.33,183.47,183.67,183.85,183.91,184.09,184.23,184.32];
+ const c={text,start:182.16,end:184.32,language:'en',timing:'aligned',quality:.973,
+  words:text.split(' ').map((text,i)=>({text,start:times[i],end:times[i+1]}))};
+ const before=structuredClone(c);
+ for(const source of [{id:'a',platform:'Twitch',creator:'Lacy'},{id:'b',platform:'Lokaal'}]){
+  const [out]=correct([c],[],source);
+  assert.equal(out.text,"to the Sidemen charity match this year, so I don't know if");
+  assert.deepEqual(timedWords(out),c.words.map((w,i)=>i===2?{...w,text:'Sidemen'}:w));
+  assert.equal(out.start,c.start);assert.equal(out.end,c.end);
+  assert.equal(correct([out],[],source)[0],out);
+  assert.deepEqual(c,before);
+ }
+ const quote=cue('The “Sideman Charity Match!”');
+ quote.words[1].emphasis=true;
+ const [out]=correct([quote],[],{id:'other'});
+ assert.equal(out.text,'The “Sidemen Charity Match!”');
+ assert.deepEqual(out.words[1],{...quote.words[1],text:'“Sidemen'});
+ assert.equal(lines('A sideman saw the sideman charity match.',{},[]),'A sideman saw the Sidemen charity match.');
+});
+test('an occupation, loose mention, edit, conflicting name or uncertain event is never enough',()=>{
+ const text='The Sideman charity match.';
+ for(const s of ['I was a sideman.','The Sideman match.','The Sideman charity.','Sideman. Charity match.',
+   'Sideman, charity match.','Sideman charity matchups.','The Sideman charity match-day.',
+   'Sideman’s charity match.','My sideman played a charity match.']){
+  assert.equal(lines(s,{title:'Sidemen Charity Match'},[cue(text)]),s);
+ }
+ assert.equal(lines(text,{creator:'Sideman'},[]),text);
+ for(const flags of [{manual:true},{timing:'estimated'},{locked:true},{quality:.5},{language:'nl'},
+   {privacyReview:true},{translated:true},{sourceId:'b'},{sourceSpelling:'original'}]){
+  const row={...cue(text),...flags};
+  assert.equal(correct([row],[],group)[0],row);
+ }
+ for(const [i,flags] of [[1,{estimated:true}],[2,{breakBefore:true}],[2,{checkText:true}],
+   [3,{speaker:'other'}],[3,{protected:true}],[3,{estimated:true}]]){
+  const row=cue(text);Object.assign(row.words[i],flags);
+  assert.equal(correct([row],[],group)[0],row);
+ }
+ const gap=cue(text);gap.words[3].start+=.6;gap.words[3].end+=.6;gap.end+=.6;
+ assert.equal(correct([gap],[],group)[0],gap);
+ const merged=cue('The Sideman charity match tonight.');
+ merged.words.splice(2,2,{...merged.words[2],text:'charity match',end:merged.words[3].end});
+ assert.equal(correct([merged],[],group)[0],merged);
+});
 test('a short restart is scoped to the repeated line and leaves the source clock intact',()=>{
  const text="I one more, I'm not addicted, I swear.";
  const src={id:'a',creator:'Jynxzi',platform:'Twitch'};

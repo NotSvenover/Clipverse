@@ -17,20 +17,37 @@ function validate(p){
  for(const [w,h,x,y] of [p.board,p.face]){
   if(![x,y,w,h].every(n=>Number.isSafeInteger(n)&&n>=0&&n%2===0)||w<128||h<128||x+w>1920||y+h>1080)throw Error('Check 1080p crop');
  }
+ if(p.mouthTrack!==undefined){
+  const [w,h]=p.face;
+  if(!Array.isArray(p.mouthTrack)||!p.mouthTrack.length||p.mouthTrack.some((key,i)=>
+   !Array.isArray(key)||key.length!==3||!key.every(Number.isFinite)||
+   (i>0&&key[0]<=p.mouthTrack[i-1][0])||key[1]<0||key[1]>=w||key[2]<0||key[2]>=h))
+   throw Error('Check face keyframes');
+  if(!Number.isFinite(p.mouthStrength)||p.mouthStrength<0||p.mouthStrength>1)throw Error('Check face strength');
+ }
  const {cuts,turn,take,escape,mate}=p;
  if(!cuts.length||cuts.some(([a,b],i)=>!Number.isFinite(a)||!Number.isFinite(b)||a<0||b<=a||i&&a<cuts[i-1][1])||cuts.at(-1)[1]-cuts[0][0]>120)throw Error('Check cut order or length');
  if(!(turn<take&&take<escape&&escape<mate)||![turn,take,escape,mate].every(t=>cuts.some(([a,b])=>a<=t&&t<b)))throw Error('Missing move');
  [p.knight,...p.targets,p.check,p.king,p.finish].forEach(square);
 }
+// Coordinates are in the unscaled face crop, before any camera zoom.
+function mouthAt(keys,t){
+ const i=keys.findIndex(k=>k[0]>=t);
+ if(i<=0)return keys[i===0?0:keys.length-1].slice(1);
+ const [s,x,y]=keys[i-1],[end,u,v]=keys[i];
+ const f=(t-s)/(end-s);
+ return [x+(u-x)*f,y+(v-y)*f];
+}
 // Remap the lower half of a live camera crop. Blend back to the untouched
 // frame at the oval edge, so neither the split nor the chessboard moves.
-function bulge(src,dst,w,h,amount,cx,cy){
+function bulge(src,dst,w,h,amount,cx,cy,wide=false){
  dst.set(src);
  if(amount<.01)return;
+ const rx=w*(wide ? .505:.41),ry=h*(wide ? .51:.55);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  const dx=x-cx,dy=y-cy,d=1-(dx/(w*.41))**2-(dy/(h*.55))**2;
+  const dx=x-cx,dy=y-cy,d=1-(dx/rx)**2-(dy/ry)**2;
   if(d<=0||x===w-1||y===h-1)continue;
-  const k=amount*d*d,xx=x-dx*k*.63,yy=y-dy*k*.37;
+  const k=amount*d*d,xx=x-dx*k*(wide ? .88 : .63),yy=y-dy*k*(wide ? .54 : .37);
   const i=Math.floor(xx),j=Math.floor(yy),fx=xx-i,fy=yy-j;
   const a=4*(i+w*j),b=a+w*4,o=4*(x+y*w);
   for(let n=0;n<3;n++)dst[o+n]=((1-fx)*src[a+n]+fx*src[a+n+4])*(1-fy)+((1-fx)*src[b+n]+fx*src[b+n+4])*fy;
@@ -74,8 +91,13 @@ function painter(p){
   for(let j=0;j<bh;j++)grid.data.set(bytes.subarray(j*row,j*row+bw*4),4*bw*j);
   board.getContext('2d').putImageData(grid,0,0);
   for(let j=0;j<fh;j++)bytes.copy(raw,4*fw*j,(bh+j)*row,(bh+j)*row+fw*4);
-  const fx=pulse(t,turn-3.25,turn+.3,.38)*.7+pulse(t,take-.05,mate+1.6,.25)*.99;
-  bulge(raw,pixels.data,fw,fh,fx,fw*((t>take&&t<escape+.6) ? .59 : .51),fh*(t>escape+.6 ? .42 : .32));
+  if(p.mouthTrack){
+   const [x,y]=mouthAt(p.mouthTrack,t);
+   bulge(raw,pixels.data,fw,fh,p.mouthStrength,x,y,true);
+  }else{
+   const fx=pulse(t,turn-3.25,turn+.3,.38)*.7+pulse(t,take-.05,mate+1.6,.25)*.99;
+   bulge(raw,pixels.data,fw,fh,fx,fw*((t>take&&t<escape+.6) ? .59 : .51),fh*(t>escape+.6 ? .42 : .32));
+  }
   cam.getContext('2d').putImageData(pixels,0,0);
   ctx.save();ctx.beginPath();ctx.rect(0,0,1080,1080);ctx.clip();
   const z=1+.22*pulse(t,turn-.12,take-.03)+.53*pulse(t,take+.68,escape+.54,.23)+.76*pulse(t,mate-.64,mate+.56,.12);
@@ -131,7 +153,7 @@ async function render(src,dst,p){
  }finally{enc.kill();dec.kill()}
  console.log(count+' frames');
 }
-module.exports={render,square,cutClock,validate,bulge};
+module.exports={render,square,cutClock,validate,bulge,mouthAt};
 if(require.main===module){
  const [src,dst,plan]=process.argv.slice(2);
  render(src,dst,JSON.parse(fs.readFileSync(plan,'utf8'))).catch(e=>{console.error(e);process.exitCode=1});

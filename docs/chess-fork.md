@@ -15,3 +15,7 @@ Run `node scripts/chess-fork.cjs source.mp4 new-file.mp4 review.json` from the r
 - Board graphics, face distortion and camera movement are rendered into this intermediate. Regenerate it when changing the cut plan or moving these effects. Captions, sound layers and trim points stay separate in Clipverse. The intermediate is not a finished export.
 
 Verify the timer reaches zero at the check and play through the last two moves at full speed. Inspect the final edit on a vertical screen. Test with `node --test test/chess-fork.test.js`.
+
+## Continuous face effect
+
+To replace the timed effect, set `mouthStrength` from 0 to 1 and supply `mouthTrack` as ordered triples of source seconds and x, y pixels in the face crop. Mark the centre between nose and upper lip at each change of direction and on both sides of cuts. The renderer interpolates between those marks and holds the first and last positions outside them. The filter only changes the camera. Omit both fields to retain the original timed effect.

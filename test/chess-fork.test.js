@@ -28,3 +28,21 @@ test('camera bulge is local and can be switched off',()=>{
  assert.deepEqual(Buffer.from(output.subarray(0,48)),pixels.subarray(0,48));
  assert.notEqual(output[4*(64*32+22)],pixels[4*(64*32+22)]);
 });
+test('continuous face effect tracks the mouth and holds its position outside the keys',()=>{
+ const {mouthAt}=require('../scripts/chess-fork.cjs');
+ const mouthTrack=[[148,190,170],[152,290,130]], tracked={...plan,mouthTrack,mouthStrength:1};
+ validate(tracked);
+ assert.deepEqual(mouthAt(mouthTrack,147),[190,170]);
+ assert.deepEqual(mouthAt(mouthTrack,150),[240,150]);
+ assert.deepEqual(mouthAt(mouthTrack,156),[290,130]);
+ assert.throws(()=>validate({...tracked,mouthTrack:mouthTrack.slice().reverse()}));
+ assert.throws(()=>validate({...tracked,mouthStrength:1.5}));
+ assert.throws(()=>validate({...tracked,mouthTrack:[[150,540,418]]}));
+ const pixels=Buffer.from(Array.from({length:64*64*4},(_,i)=>i%256));
+ const normal=new Uint8ClampedArray(pixels.length),strong=new Uint8ClampedArray(pixels.length);
+ bulge(pixels,normal,64,64,1,32,32);
+ bulge(pixels,strong,64,64,1,32,32,true);
+ const left=4*(64*32+22);
+ assert.ok(strong[left]>normal[left]);
+ assert.equal(strong[left+3],pixels[left+3]);
+});

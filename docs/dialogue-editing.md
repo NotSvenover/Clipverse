@@ -27,6 +27,14 @@ The sound-test case needs an acoustic claim, a request to speak, repeated replie
 
 Run `node --test test/answer-framing.test.js test/wide-backdrop-editor.test.js test/story-edit.test.js` in the isolated test workspace to reproduce these cases.
 
+## Picking a complete reaction
+
+The offline story pass proposes three additional patterns in English. A challenge finish needs a spoken duration and completion, plus an earlier celebration and a moment of disbelief. A second pattern starts with a time check and follows a quoted audience count through its confirmation and reaction. An alternative guest needs a proposed change, an exit, a return, a surprise and an answer. These are review suggestions. A quoted count never updates channel analytics.
+
+Use the full time range containing the reaction for a Twitch scan. Footage retained outside the selected interval can supply the setup but cannot own another clip's peak. A private segment, interruption or saved overlapping edit can prevent a match. When reviewing an edit, check the original for interruptions that change the meaning, speaker names and numbers. Listen across both sides of each cut. The editor can retain extra lead-in footage where the door opens or a silent reaction begins before the first recognized word.
+
+Run `node --test test/stream-contrasts.test.js` for the recognition, exclusion and ending cases. This checks proposals, not viewer retention or publication eligibility.
+
 ## Local archive
 
 The operator may provide a private `approved-dialogue-archive.json` in the active data directory. Keep it out of Git. The supported schema and rejection cases are in `lib/dialogue-archive.js` and `test/dialogue-archive.test.js`. Each approved source consists of a local relative MP4, a digest and byte size, two entities, relationship phrases, one or two reviewed clean ranges with source pixel crops, and optionally an exact question and reply for the second range. Up to 64 sources are accepted. Use only material authorized for this purpose.

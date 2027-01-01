@@ -18,6 +18,44 @@ const label=()=>rows('Everybody is saying check the scoreboard.','Let me look.',
  'What is on the scoreboard?','We earned 160 points.','The scoreboard originally said we earned 460 points.',
  'Are you saying we lost 300 points?','We had 460 points!','On to the next thing.');
 const run=(lines,extra={})=>scan(lines,{source,options,...extra});
+test('a time check needs a confirmed audience reveal and preserves the second platform reaction',()=>{
+ const lines=rows('How long was I in there?','72 hours.','There are 200,000 people watching?',
+  'Yes.','No way!','There are more on YouTube.','People are watching!');
+ const pick=r=>run(r).find(p=>p.kind==='audience-reveal');
+ assert.equal(pick(lines).captions.length,7);
+ assert.equal(pick(lines.slice(0,5)).captions.length,5);
+ for(const [i,text] of [[1,'72 points.'],[2,'Imagine 200 viewers.'],[3,'Yes?'],[4,'Whatever.'],[5,'Just kidding.']])
+  assert.equal(pick(lines.with(i,{...lines[i],text})),undefined,text);
+});
+test('a celebration skips the interruption but keeps the confirmation and the answered follow-up',()=>{
+ const lines=rows('Happy New Year!','Oh my God.','Say on God it is New Years.',
+  'Check the monitor!','What was that?','Is it actually 2027?','You did it.',
+  'Seventy two hours on the dot.','Do I look insane?','You do, yeah.','Next round.');
+ const pick=r=>run(r).find(p=>p.kind==='milestone-reaction');
+ const result=pick(lines);
+ assert.deepEqual(result.captions.map(c=>c.text),[0,1,2,5,6,7,8,9].map(i=>lines[i].text));
+ assert.equal(result.segments.length,2);
+ assert.equal(pick(lines.slice(0,9)).captions.at(-1).text,lines[7].text);
+ for(const [i,text] of [[2,'Are you serious about the score?'],[3,'I lied!'],[5,'What time is it?'],[6,'He almost did it.'],[7,'Seventy two dollars.']]){
+  assert.equal(pick(lines.with(i,{...lines[i],text})),undefined,text);
+ }
+ assert.equal(pick(lines.with(3,{...lines[3],private:true})),undefined);
+ assert.equal(run(lines,{used:[result]}).some(p=>p.kind===result.kind),false);
+});
+test('a redirected surprise needs a new guest, a return and a first-person response',()=>{
+ const lines=rows('I threw a whole party!','Who else can we give this to?','Let me think.',
+  'Tom, go downstairs.','Just a minute.','Tom, come up!','Wait.','Surprise!','Is this for me?');
+ const pick=r=>run(r).find(p=>p.kind==='surprise-switch');
+ const p=pick(lines);
+ assert.equal(p.segments.length,3);
+ assert.deepEqual(p.captions.map(x=>x.text),[0,1,3,5,6,7,8].map(i=>lines[i].text));
+ for(const [i,text] of [[0,'What a party!'],[1,'Who else is there?'],[3,'Stay here.'],[4,'Never mind.'],[5,'Hello!'],[7,'Happy birthday!'],[8,'This is not for me.']]){
+  assert.equal(pick(lines.with(i,{...lines[i],text})),undefined,text);
+ }
+ assert.equal(pick(lines.slice(0,8)),undefined);
+ assert.equal(pick(lines.with(4,{...lines[4],chapterStart:true})),undefined);
+ assert.equal(run(lines,{blocked:()=>true}).some(c=>c.kind===p.kind),false);
+});
 test('a brief milestone needs matching values, an attempted save and a confirmed loss',()=>{
  const milestone=()=>rows('We finally hit','nine hundred points','after three months.',
   'Can we please draw?', 'Come on.', 'I need 900 points.', 'Come on!',

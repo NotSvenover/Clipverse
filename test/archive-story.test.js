@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {identity}=require('../lib/archive-file');
 const {version}=require('../lib/archive');
-const {discover,narration,original}=require('../lib/archive-story');
+const {discover,narration,original,context,closing,visible}=require('../lib/archive-story');
 const {crossing,read}=require('../lib/archive-timer');
 const {service}=require('../lib/archive-story-job');
 
@@ -70,6 +70,30 @@ test('the setup can include an interruption, a loose shared phrase is not proof'
  assert.equal(s.lead.start,30);
  assert.equal(s.spoken[0].text,'You');
  assert.deepEqual(original([line(50,'I saw the other side open.')],s.quote),[]);
+});
+test('duration exchange requires the actual reply, shared question and total challenge duration',()=>{
+ const {store}=example();
+ const [p]=discover('111',store);
+ p.event.a.title='48 hours inside';
+ p.base.rows.unshift(line(8,'How long was I in there?'),line(10,'48 hours.'));
+ p.camera.rows.unshift(line(9,'How long was I in there?'));
+ assert.deepEqual(context(p).map(q=>q.id),['question','duration']);
+ p.base.rows[1]=line(10,'12 hours.');
+ assert.equal(context(p),undefined);
+ p.base.rows[1]=line(10,'48 hours.');
+ p.camera.rows[0].start+=3;
+ assert.equal(context(p),undefined);
+});
+test('the ending returns to the reaction without dragging in a new subject',()=>{
+ const {store}=example(),[p]=discover('111',store);
+ const t=p.story.end+.1;
+ p.base.rows.push(line(t,'No way!'),line(t+.6,'That timing was crazy.'),line(t+1.7,'Someone open the door.'));
+ const reaction=closing(p);
+ assert.equal(reaction.rows.length,2);
+ assert.ok(reaction.end<t+1.7);
+ reaction.rows[1].private=true;
+ assert.equal(visible(p.base,reaction.start,reaction.end,true),false);
+ assert.equal(closing(p),undefined);
 });
 test('the elapsed hour must actually advance on screen with stable geometry',()=>{
  const samples=Array.from({length:18},(_,i)=>({x:88,y:87,h:53,period:86,value:43199+Math.floor(i/6)}));

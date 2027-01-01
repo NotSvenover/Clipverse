@@ -165,6 +165,14 @@ test('source gain and fades are separate from insert timing and preview volume',
  assert.match(compile(c)('anull')[1],/anullsrc/);
 });
 
+test('archive dialogue inserts soften only audio at hard camera cuts',()=>{
+ const item={...sound,kind:'insert',size:1,at:0,volume:.22,mute:false,editorial_reason:'archive_dialogue'};
+ const graph=compile({layers:[item]},()=>source)('anull')[1];
+ assert.match(graph,/afade=t=in:d=0.008,afade=t=out:st=0.282:d=0.018/);
+ assert.doesNotMatch(graph,/fade=alpha/);
+ const custom=compile({layers:[{...item,fadeOut:.12}]},()=>source)('anull')[1];
+ assert.match(custom,/fade=alpha=1:t=out/);
+});
 test('spoken full-frame opening and original answers keep relative levels through normalization',()=>{
  const plan=require('../lib/finishing').audioPlan(clip,true);
  const build=change=>compile({layers:[{...sound,kind:'insert',size:1,at:0,volume:.22,mute:false,...change}]},()=>source);

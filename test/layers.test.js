@@ -165,6 +165,15 @@ test('source gain and fades are separate from insert timing and preview volume',
  assert.match(compile(c)('anull')[1],/anullsrc/);
 });
 
+test('spoken full-frame opening and original answers keep relative levels through normalization',()=>{
+ const plan=require('../lib/finishing').audioPlan(clip,true);
+ const build=change=>compile({layers:[{...sound,kind:'insert',size:1,at:0,volume:.22,mute:false,...change}]},()=>source);
+ const graph=build({})(plan.filter)[1];
+ assert.match(graph,/volume=0\.22.*amix=.*loudnorm=.*aresample=48000,alimiter=/);
+ assert.equal(graph.split('loudnorm=').length,2);
+ assert.ok(!build({})(plan.fallback)[1].includes('loudnorm='));
+ for(const change of [{size:.55},{at:.1}])assert.match(build(change)(plan.filter)[1],/loudnorm=.*amix=/);
+});
 test('AAC headroom is applied once at the final gain and does not normalize opted-out source audio',()=>{
  const {audioPlan,limiter}=require('../lib/finishing');
  const plan=audioPlan(clip,true);

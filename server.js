@@ -1277,7 +1277,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
  // Short sources persist their transcript only after rendering. Check the
  // whole conversation once for sensitive speech spanning a cut.
  const privacyChecks=accepted.length?privacy.privacyRisks(spoken):[];
- const context={source,spoken};
+ const context={source,spoken,archives:()=>all('archive-search')};
  for(let candidate of accepted){
    const analysisOrigin={start:candidate.start,end:candidate.end};
    if(job.clipIds.length>=limit){trace.mark(candidate,'deferred','render_limit','render');continue;}
@@ -1604,6 +1604,11 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     if(automatic.chat)event(job,'Streamchat','Originele chatberichten uit de opname als bewerkbare laag toegevoegd ('+automatic.chat+').');
     if(automatic.confirmation)event(job,'Momentbeeld','Het originele bevestigingsvenster staat bij de uitleg. Aanpasbaar in Lagen.');
     if(automatic.details)event(job,'Momentbeeld','Bewegend beeld uit dezelfde opname op het gesproken woord gezet ('+automatic.details+'). Aanpasbaar in Lagen.');
+    if(automatic.linked){
+     const {kind,creator,at}=automatic.linked;
+     event(job,'Streams gekoppeld',(kind==='sync'?'Tweede camerahoek':'Terugblik')+' uit de stream van '+creator+
+      ' op '+at.toFixed(1)+' s. Het oorspronkelijke gesprek blijft hoorbaar. Aanpasbaar in Lagen.');
+    }
     if(automatic.click)event(job,'Geluid','Zachte klik bij de herhaling. Je kunt deze geluidslaag aanpassen of uitzetten.');
     if(automatic.bed)event(job,'Muziek','Muzieklaag toegevoegd met automatisch zachter geluid bij spraak.');
     else if(automatic.bedReason)event(job,'Geluid',automatic.bedReason);

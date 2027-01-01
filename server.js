@@ -457,6 +457,8 @@ const vodContext=require('./lib/vod-context');
 const storyPass=require('./lib/story-pass');
 const originals=require('./lib/original-montage');
 const archiveStories=require('./lib/saved-archive-stories');
+const archiveMontage=require('./lib/archive-story-job').service({get,all,save,DATA,newJob,schedule,enqueue,event,
+ check:()=>disk.check(),recover:recoverAnalysis,autoRenders,render:exportClip});
 const callbacks=require('./lib/callback-job').service({get,all,save,read:savedStories,DATA,newJob,event,schedule,enqueue,
  render:renderHighlights,check:n=>disk.check(n),recover:recoverAnalysis,thumbnail:sourceThumbnail,
  assemble:require('./lib/callback-media').assemble,beforeJoin:require('./lib/stream-panels').beforeJoin});
@@ -2131,6 +2133,11 @@ app.post('/api/comedy-batch',(req,res)=>{
  if(!ids.length)return res.status(400).json({error:'Geen nieuwe momenten gevonden. Voeg een Engelstalige YouTube-video van minstens 3 minuten toe.'});
  res.status(202).json({ids,roundId});
 });
+app.post('/api/sources/:id/archive-stories',(req,res)=>{
+ const source=get(req.params.id,'source');
+ if(!source?.radar||source.trashedAt)return res.sendStatus(404);
+ res.json({jobs:archiveMontage.queue(source.id).map(j=>j.id)});
+});
 app.post('/api/sources/:id/analyze',(req,res)=>{
  const source=get(req.params.id,'source');if(!source)return res.sendStatus(404);
  const jobs=all('job');
@@ -2182,6 +2189,8 @@ function schedule(job,work,queued=true){
     // finished archive coverage or retries a failed network import.
     try{callbacks.onComplete(get(job.sourceId,'source'))}
     catch{console.warn('Controle op terugkerende momenten overgeslagen. De vensters blijven bewaard.')}
+    try{archiveMontage.queue(job.sourceId)}
+    catch{console.warn('Controle op gekoppelde uitzendingen overgeslagen. De vensters blijven bewaard.')}
    }
    // Automatic analysis jobs enqueue their own work. Do not recurse into
    // the queue from a worker, or turn a storage failure into a failed export.
@@ -2432,6 +2441,10 @@ app.post('/api/jobs/:id/retry',(req,res)=>{
  }
  if(job.type==='watermark'&&source){
   startWatermark(job,source);return res.status(202).json(job);
+ }
+ if(job.type==='montage'&&job.archiveStory){
+  job.status='queued';delete job.error;save('job',job);
+  archiveMontage.start(job);return res.status(202).json(job);
  }
  if(job.type==='montage')return res.status(400).json({error:'Start de montagecontrole opnieuw in de editor.'});
  if(!source || ['export','preview'].includes(job.type))return res.status(400).json({error:'Gebruik Opnieuw renderen bij de clip.'});
@@ -3661,6 +3674,7 @@ async function recoverState(updating){
  for(const job of all('job')){
   if(!['queued','running'].includes(job.status))continue;
   if(job.callback&&job.type==='analyze'){callbacks.start(job);continue;}
+  if(job.archiveStory&&job.type==='montage'){archiveMontage.start(job);continue;}
   const source=get(job.sourceId,'source');
   if(source?.temporary&&!fs.existsSync(source.file)){
    const archive=path.join(DATA,'uploads',source.id+'.mp4');

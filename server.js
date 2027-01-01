@@ -1131,7 +1131,9 @@ async function syncWords(captions,source,start,end,signal,warnings,refine,candid
    const lines=captions.filter(r=>r.start>=part.start-.001&&r.end<=part.end+.001);
    aligned.push(...await syncWords(lines,source,part.start,part.end,signal,warnings,undefined,{reactionPass:true}));
   }
-  return aligned;
+  // Persist cues on the source clock. Only the editor projects them
+  // onto the playback clock, including a question moved to the front.
+  return aligned.sort((a,b)=>a.start-b.start);
  }
  try{
   const onset=require('./lib/story-onset');
@@ -1598,6 +1600,7 @@ async function renderHighlights(candidates,job,source,options,signal,warnings,li
     },{get,save,DATA,disk});
     signal.throwIfAborted();
     if(automatic.art)event(job,'Vergelijking','Twee illustraties toegevoegd bij de gesproken vergelijking.');
+    if(automatic.rewind)event(job,'Terugblik','Vraag, antwoord en aftelling gekoppeld. Bewerkbare lagen toegevoegd ('+automatic.rewind+').');
     if(automatic.chat)event(job,'Streamchat','Originele chatberichten uit de opname als bewerkbare laag toegevoegd ('+automatic.chat+').');
     if(automatic.confirmation)event(job,'Momentbeeld','Het originele bevestigingsvenster staat bij de uitleg. Aanpasbaar in Lagen.');
     if(automatic.details)event(job,'Momentbeeld','Bewegend beeld uit dezelfde opname op het gesproken woord gezet ('+automatic.details+'). Aanpasbaar in Lagen.');
